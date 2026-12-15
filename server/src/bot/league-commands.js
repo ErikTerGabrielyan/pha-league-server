@@ -58,17 +58,20 @@ async function syncRoles(interaction, linking, who, { addTeam, removeTeam }) {
   }
   const byName = (name) => interaction.guild.roles.cache.find((r) => r.name === name);
   const fa = byName(config.freeAgentRoleName);
+  const signed = config.signedRoleName ? byName(config.signedRoleName) : null;
   const ops = [];
   if (addTeam) {
     const r = byName(addTeam);
     if (r) ops.push(['add', r]);
     else notes.push(`No "${addTeam}" role in this server yet`);
     if (fa) ops.push(['remove', fa]);
+    if (signed) ops.push(['add', signed]);
   }
   if (removeTeam) {
     const r = byName(removeTeam);
     if (r) ops.push(['remove', r]);
     if (fa && !addTeam) ops.push(['add', fa]);
+    if (signed && !addTeam) ops.push(['remove', signed]);
   }
   for (const [op, role] of ops) {
     try {

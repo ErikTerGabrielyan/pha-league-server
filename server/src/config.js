@@ -34,6 +34,8 @@ export const config = {
   discordGuildId: process.env.DISCORD_GUILD_ID || '',
   linkedRoleName: process.env.LINKED_ROLE_NAME ?? 'Registered',
   freeAgentRoleName: process.env.FREE_AGENT_ROLE_NAME ?? 'Free Agent',
+  // Optional role for every player on a team (PHA: "Signed Player"). Swapped with Free Agent on sign and release.
+  signedRoleName: process.env.SIGNED_ROLE_NAME || '',
   setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
   linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel
   logChannelId: process.env.LINK_LOG_CHANNEL_ID || '', // optional: staff log of links/unlinks
