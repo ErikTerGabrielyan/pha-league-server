@@ -20,8 +20,7 @@ Already done for you:
 
 Then the welcome message appears in #getting-started, and `/link`, `/whois`, `/sign`, `/release`, `/trade`, `/roster`, `/welcome` work.
 
-**Registering slash commands** happens once: after the first deploy, open the service's **Settings > Deploy > Custom Start Command**, set it to
-`npm run register-commands && node src/index.js`, and redeploy. (You can leave it like that; registering again is harmless.)
+Slash commands register themselves every time it starts.
 
 ## How the server works
 - Linked players get **Free Agent** (your private channels already open for that role) and their nickname set to their Roblox name.

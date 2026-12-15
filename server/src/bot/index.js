@@ -1,5 +1,6 @@
 // Discord bot: /link, /whois, /unlink. Runs in the same process as the API and shares the database.
-import { Client, Events, GatewayIntentBits, EmbedBuilder, MessageFlags } from 'discord.js';
+import { Client, Events, GatewayIntentBits, EmbedBuilder, MessageFlags, REST, Routes } from 'discord.js';
+import { commandDefinitions } from './commands.js';
 import { config } from '../config.js';
 import { LinkError } from '../linking.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
@@ -199,6 +200,16 @@ export async function startBot({ linking, league, db, logger = console }) {
 
   client.once(Events.ClientReady, async (c) => {
     logger.log(`[bot] logged in as ${c.user.tag}`);
+    // Keep the slash commands in step with this version on every start (server commands update instantly).
+    if (config.discordGuildId && config.registerCommandsOnStart) {
+      try {
+        const rest = new REST().setToken(config.discordToken);
+        const data = await rest.put(Routes.applicationGuildCommands(c.user.id, config.discordGuildId), { body: commandDefinitions });
+        logger.log(`[bot] registered ${data.length} slash commands`);
+      } catch (e) {
+        logger.warn(`[bot] could not register slash commands: ${e.message}`);
+      }
+    }
     if (db) await syncWelcomeOnStart(c, db, logger);
   });
 

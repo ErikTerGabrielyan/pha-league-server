@@ -32,6 +32,7 @@ export const config = {
   discordToken: process.env.DISCORD_TOKEN || '',
   discordClientId: process.env.DISCORD_CLIENT_ID || '',
   discordGuildId: process.env.DISCORD_GUILD_ID || '',
+  registerCommandsOnStart: (process.env.REGISTER_COMMANDS_ON_START ?? 'true') !== 'false',
   linkedRoleName: process.env.LINKED_ROLE_NAME ?? 'Registered',
   freeAgentRoleName: process.env.FREE_AGENT_ROLE_NAME ?? 'Free Agent',
   // Optional role for every player on a team (PHA: "Signed Player"). Swapped with Free Agent on sign and release.
