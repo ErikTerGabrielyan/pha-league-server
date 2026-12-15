@@ -1,0 +1,27 @@
+{
+  "name": "pha-league-server",
+  "version": "0.1.0",
+  "description": "League server for PHA (and FBL): database, game API and Discord bot",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "register-commands": "node src/bot/register-commands.js",
+    "simulate-game": "node scripts/simulate-game.js",
+    "import-league": "node scripts/import-league.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "knex": "^3.3.0",
+    "pg": "^8.23.1"
+  }
+}

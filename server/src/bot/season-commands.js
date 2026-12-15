@@ -1,0 +1,84 @@
+// /new-season and /export-history.
+import fs from 'node:fs';
+import path from 'node:path';
+import { AttachmentBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
+import { config } from '../config.js';
+import { theme } from './theme.js';
+
+export async function handleNewSeason(interaction, { league }) {
+  const name = interaction.options.getString('name', true);
+  const number = interaction.options.getInteger('number') ?? undefined;
+  const cap = interaction.options.getNumber('cap') ?? undefined;
+  const copy = interaction.options.getBoolean('copy_rosters') ?? false;
+  const test = interaction.options.getBoolean('test') ?? undefined;
+  const short = interaction.options.getString('short') ?? undefined;
+  const cur = await league.currentSeason();
+  const r = await league.startSeason({ name, number, cap, short, test, copyRostersFrom: copy ? cur.number : undefined });
+  const embed = new EmbedBuilder()
+    .setColor(theme.accent)
+    .setTitle(`${r.name} is now the current season`)
+    .setDescription(
+      [
+        `Season number **${r.number}** · star cap **${r.cap}★**${r.test ? ' · test season (kept out of career totals)' : ''}`,
+        copy ? `Copied **${r.copied}** roster spots from Season ${r.previous}.` : 'Rosters start empty. Use /sign and /trade, or the transactions reader, to fill them.',
+        `Season ${r.previous} and older stay in the history on the website.`,
+      ].join('\n'),
+    );
+  return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+}
+
+function toPlain(m) {
+  return {
+    id: m.id,
+    at: new Date(m.createdTimestamp).toISOString(),
+    edited: m.editedTimestamp ? new Date(m.editedTimestamp).toISOString() : null,
+    author: { id: m.author?.id, name: m.author?.username, display: m.member?.displayName ?? m.author?.globalName ?? null, bot: !!m.author?.bot },
+    content: m.content,
+    embeds: (m.embeds ?? []).map((e) => ({
+      title: e.title ?? null,
+      description: e.description ?? null,
+      author: e.author?.name ?? null,
+      footer: e.footer?.text ?? null,
+      color: e.color ?? null,
+      fields: (e.fields ?? []).map((f) => ({ name: f.name, value: f.value, inline: !!f.inline })),
+      image: e.image?.url ?? null,
+      thumbnail: e.thumbnail?.url ?? null,
+    })),
+    attachments: [...(m.attachments?.values?.() ?? [])].map((a) => ({ name: a.name, url: a.url })),
+    mentions: { users: [...(m.mentions?.users?.values?.() ?? [])].map((u) => ({ id: u.id, name: u.username })), roles: [...(m.mentions?.roles?.values?.() ?? [])].map((r) => r.name) },
+  };
+}
+
+/** /export-history channel [limit]: saves a channel's messages, oldest first, to server/exports and attaches the file. */
+export async function handleExportHistory(interaction) {
+  const channel = interaction.options.getChannel('channel', true);
+  const limit = interaction.options.getInteger('limit') ?? 5000;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  if (!channel.isTextBased?.() || !channel.messages) return interaction.editReply('That channel has no messages I can read.');
+  const out = [];
+  let before;
+  try {
+    while (out.length < limit) {
+      const batch = await channel.messages.fetch({ limit: Math.min(100, limit - out.length), ...(before ? { before } : {}) });
+      if (batch.size === 0) break;
+      for (const m of batch.values()) out.push(toPlain(m));
+      before = batch.last().id;
+    }
+  } catch (err) {
+    if (out.length === 0) return interaction.editReply(`Couldn't read that channel: ${err.message}. Check that I can view it and read its history.`);
+  }
+  out.reverse();
+  const dir = path.resolve('exports');
+  fs.mkdirSync(dir, { recursive: true });
+  const safe = String(channel.name || channel.id).replace(/[^a-z0-9_-]+/gi, '-');
+  const file = path.join(dir, `${safe}-${new Date().toISOString().slice(0, 10)}.json`);
+  const json = JSON.stringify({ channel: { id: channel.id, name: channel.name, guild: interaction.guild?.name }, exportedAt: new Date().toISOString(), count: out.length, messages: out }, null, 2);
+  fs.writeFileSync(file, json);
+  const empty = out.length > 0 && out.every((m) => !m.content && m.embeds.length === 0 && m.attachments.length === 0);
+  const hint = empty || (!config.readMessages && config.resultsChannelIds.length === 0)
+    ? '\nIf the messages look empty, set READ_MESSAGES=true in .env, switch on "Message Content Intent" for the bot, and restart.'
+    : '';
+  const reply = { content: `Saved ${out.length} messages from #${channel.name} to \`exports/${path.basename(file)}\` on the league server.${hint}` };
+  if (Buffer.byteLength(json) < 8 * 1024 * 1024) reply.files = [new AttachmentBuilder(Buffer.from(json), { name: path.basename(file) })];
+  return interaction.editReply(reply);
+}

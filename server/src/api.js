@@ -1,0 +1,142 @@
+// HTTP API that Roblox game servers call. Every /v1 route needs the X-FBL-Game-Key header.
+import crypto from 'node:crypto';
+import express from 'express';
+import { LinkError } from './linking.js';
+import { LeagueError } from './league.js';
+
+function safeEqual(a, b) {
+  const ab = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+const STATUS_FOR = {
+  bad_request: 400,
+  unauthorized: 401,
+  not_linked: 404,
+  rate_limited: 429,
+  server_error: 500,
+  no_game: 404,
+  no_team: 404,
+  game_final: 409,
+};
+
+export function createApi({ linking, league, gameApiKey, publicCorsOrigin = '*', logger = console }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '64kb' }));
+
+  app.get('/health', (_req, res) => res.json({ ok: true, service: 'fbl-league-server' }));
+
+  const v1 = express.Router();
+  v1.use((req, res, next) => {
+    const key = req.get('X-FBL-Game-Key');
+    if (!key || !gameApiKey || !safeEqual(key, gameApiKey)) {
+      return res.status(401).json({ error: 'unauthorized', message: 'Missing or wrong X-FBL-Game-Key.' });
+    }
+    next();
+  });
+
+  // Game server asks for a code for one player. Returns { status: 'linked', link } or { status: 'code', code, expiresAt, ttlSeconds }.
+  v1.post('/link/code', async (req, res, next) => {
+    try {
+      const { robloxUserId, robloxUsername } = req.body ?? {};
+      res.json(await linking.issueCode({ robloxUserId: String(robloxUserId ?? ''), robloxUsername }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Batch status check: GET /v1/link/status?ids=1,2,3 (up to 100 ids).
+  v1.get('/link/status', async (req, res, next) => {
+    try {
+      const ids = String(req.query.ids ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      res.json({ statuses: await linking.getStatuses(ids) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Single status check: GET /v1/link/status/123
+  v1.get('/link/status/:robloxUserId', async (req, res, next) => {
+    try {
+      const link = await linking.getLinkByRoblox(req.params.robloxUserId);
+      res.json(link ? { linked: true, discordUsername: link.discordUsername, linkType: link.linkType } : { linked: false });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- Official games, sent by the arena server ----
+  if (league) {
+    v1.post('/games', async (req, res, next) => {
+      try {
+        res.json({ game: await league.startGame(req.body ?? {}) });
+      } catch (err) {
+        next(err);
+      }
+    });
+    v1.post('/games/:id/live', async (req, res, next) => {
+      try {
+        res.json({ game: await league.updateLive(req.params.id, req.body ?? {}) });
+      } catch (err) {
+        next(err);
+      }
+    });
+    v1.post('/games/:id/final', async (req, res, next) => {
+      try {
+        const game = await league.finishGame(req.params.id, req.body ?? {});
+        res.json({ game });
+        app.emit('game-final', game);
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
+  app.use('/v1', v1);
+
+  // ---- Public, read-only feeds for the website (CORS on these routes only) ----
+  if (league) {
+    const pub = express.Router();
+    pub.use((req, res, next) => {
+      res.set('Access-Control-Allow-Origin', publicCorsOrigin);
+      res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.set('Cache-Control', 'public, max-age=15');
+      if (req.method === 'OPTIONS') return res.sendStatus(204);
+      if (req.method !== 'GET') return res.status(405).json({ error: 'read_only' });
+      next();
+    });
+    pub.get('/league', async (_req, res, next) => {
+      try {
+        res.json(await league.publicLeague());
+      } catch (err) {
+        next(err);
+      }
+    });
+    pub.get('/live', async (_req, res, next) => {
+      try {
+        res.json(await league.publicLive());
+      } catch (err) {
+        next(err);
+      }
+    });
+    app.use('/public', pub);
+  }
+
+  app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err instanceof LinkError || err instanceof LeagueError) {
+      return res.status(STATUS_FOR[err.code] ?? 400).json({ error: err.code, message: err.message });
+    }
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'bad_request', message: 'Body must be JSON.' });
+    }
+    logger.error('[api] unexpected error', err);
+    res.status(500).json({ error: 'server_error', message: 'Something went wrong on the league server.' });
+  });
+
+  return app;
+}

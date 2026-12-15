@@ -1,0 +1,15 @@
+{
+  "league": { "name": "Professional Handball Association", "short": "PHA", "currentSeason": 0, "starCap": 25, "historyFrom": 0 },
+  "teams": {
+    "DCP": { "name": "DC Phantoms", "city": "DC", "nick": "Phantoms", "primary": "#6A2BE0", "secondary": "#E8E4FF" }
+  },
+  "seasons": [ { "n": 0, "name": "PHA Test Season 0", "short": "TS0", "test": true, "teams": ["DCP"], "standings": [] } ],
+  "players": [],
+  "awards": {},
+  "champions": [],
+  "hof": [],
+  "rosters": { "0": { "DCP": [] } },
+  "draft": {},
+  "transactions": [],
+  "avatars": {}
+}

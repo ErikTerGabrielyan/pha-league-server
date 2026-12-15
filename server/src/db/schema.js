@@ -1,0 +1,225 @@
+// Database tables. Times are stored as epoch milliseconds (bigint) so SQLite and Postgres behave the same.
+// Roblox and Discord IDs are stored as strings: Discord IDs are too big for JavaScript numbers.
+
+export async function migrate(knex) {
+  const s = { hasTable: (t) => knex.schema.hasTable(t), createTable: (t, fn) => knex.schema.createTable(t, fn) };
+
+  // ---- Account linking (phase 1) ----
+  if (!(await s.hasTable('account_links'))) {
+    await s.createTable('account_links', (t) => {
+      t.string('roblox_user_id', 20).primary();
+      t.string('roblox_username', 40).notNullable();
+      t.string('discord_user_id', 25).notNullable().index();
+      t.string('discord_username', 64);
+      t.string('link_type', 8).notNullable(); // 'main' | 'alt'
+      t.bigInteger('linked_at').notNullable();
+    });
+  }
+
+  if (!(await s.hasTable('link_codes'))) {
+    await s.createTable('link_codes', (t) => {
+      t.string('code', 16).primary();
+      t.string('roblox_user_id', 20).notNullable().index();
+      t.string('roblox_username', 40).notNullable();
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('expires_at').notNullable();
+      t.bigInteger('used_at');
+      t.string('used_by_discord_id', 25);
+    });
+  }
+
+  if (!(await s.hasTable('link_attempts'))) {
+    await s.createTable('link_attempts', (t) => {
+      t.increments('id');
+      t.string('discord_user_id', 25).notNullable().index();
+      t.boolean('success').notNullable();
+      t.bigInteger('attempted_at').notNullable();
+    });
+  }
+
+  if (!(await s.hasTable('audit_log'))) {
+    await s.createTable('audit_log', (t) => {
+      t.increments('id');
+      t.string('action', 40).notNullable();
+      t.string('actor', 64); // who did it: 'game', 'discord:<id>', 'admin:<id>'
+      t.text('details'); // JSON
+      t.bigInteger('created_at').notNullable();
+    });
+  }
+
+  // ---- League data (filled from the S21+ spreadsheet and, later, by the arena) ----
+  if (!(await s.hasTable('seasons'))) {
+    await s.createTable('seasons', (t) => {
+      t.increments('id');
+      t.integer('number').notNullable().unique(); // 21, 22, ...
+      t.string('name', 64);
+      t.boolean('is_current').notNullable().defaultTo(false);
+      t.integer('team_star_cap').defaultTo(25);
+    });
+  }
+
+  if (!(await s.hasTable('teams'))) {
+    await s.createTable('teams', (t) => {
+      t.increments('id');
+      t.string('slug', 40).notNullable().unique(); // 'atlantic'
+      t.string('name', 64).notNullable(); // 'Atlantic Astros'
+      t.string('abbreviation', 6);
+      t.string('primary_color', 9);
+      t.string('secondary_color', 9);
+      t.string('logo_asset_id', 20); // Roblox image asset id
+      t.string('discord_role_id', 25);
+      t.boolean('active').notNullable().defaultTo(true);
+    });
+  }
+
+  if (!(await s.hasTable('players'))) {
+    await s.createTable('players', (t) => {
+      t.string('roblox_user_id', 20).primary();
+      t.string('roblox_username', 40).notNullable();
+      t.string('main_roblox_user_id', 20); // set for alts: stats credit the main
+      t.float('star_rating');
+      t.string('position', 8); // 'GK' | 'SK' (skater)
+      t.bigInteger('registered_at').notNullable();
+    });
+  }
+
+  // The first version had a roster_spots table keyed to Roblox IDs. Rosters imported from the spreadsheet only have
+  // usernames, so it's replaced by `roster` below. Drop the old one if nothing was ever written to it.
+  if (await s.hasTable('roster_spots')) {
+    const row = await knex('roster_spots').count({ c: '*' }).first();
+    if (Number(row?.c ?? 0) === 0) await knex.schema.dropTable('roster_spots');
+  }
+
+  // Roblox username -> user ID cache, and the name a stat line was posted under when it differs.
+  if (!(await s.hasTable('roblox_names'))) {
+    await s.createTable('roblox_names', (t) => {
+      t.string('name_key', 40).primary();
+      t.string('user_id', 20);
+      t.string('current_name', 40);
+      t.bigInteger('checked_at').notNullable();
+    });
+  }
+
+  // Short label (TS0) and a test flag, so test-season stats stay out of career totals on the website.
+  if (!(await knex.schema.hasColumn('seasons', 'short'))) {
+    await knex.schema.alterTable('seasons', (t) => {
+      t.string('short', 16);
+      t.boolean('is_test').notNullable().defaultTo(false);
+    });
+  }
+
+  // Team abbreviation code (PHI, NYK...) matches the website's team keys.
+  if (!(await knex.schema.hasColumn('teams', 'code'))) {
+    await knex.schema.alterTable('teams', (t) => {
+      t.string('code', 6);
+      t.string('city', 40);
+      t.string('nick', 40);
+    });
+  }
+
+  if (!(await s.hasTable('roster'))) {
+    await s.createTable('roster', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable(); // team code
+      t.string('player_name', 40).notNullable(); // Roblox username at the time
+      t.string('player_key', 40).notNullable(); // lower-case username, for lookups
+      t.string('roblox_user_id', 20);
+      t.float('stars');
+      t.string('role', 6).notNullable().defaultTo('P'); // P | HC | AHC
+      t.bigInteger('joined_at').notNullable();
+      t.bigInteger('left_at'); // null = still on the team
+      t.index(['season', 'team']);
+      t.index(['season', 'player_key']);
+    });
+  }
+
+  if (!(await s.hasTable('transactions'))) {
+    await s.createTable('transactions', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.bigInteger('created_at').notNullable();
+      t.string('type', 10).notNullable(); // SIGN | RELEASE | TRADE | HIRE | FIRE
+      t.string('player', 200).notNullable(); // one name, or "a, b" for trades
+      t.string('from_team', 6);
+      t.string('to_team', 6);
+      t.string('role', 6);
+      t.float('stars');
+      t.string('note', 200);
+      t.string('made_by', 64); // 'discord:<id>' or 'import'
+      t.index(['season']);
+    });
+  }
+
+  if (!(await s.hasTable('games'))) {
+    await s.createTable('games', (t) => {
+      t.string('id', 32).primary(); // e.g. S30W6G1
+      t.integer('season').notNullable();
+      t.integer('week');
+      t.string('home', 6).notNullable();
+      t.string('away', 6).notNullable();
+      t.string('status', 10).notNullable().defaultTo('scheduled'); // scheduled | live | final
+      t.integer('home_score').notNullable().defaultTo(0);
+      t.integer('away_score').notNullable().defaultTo(0);
+      t.integer('period');
+      t.integer('clock'); // seconds left in the period
+      t.string('venue', 40);
+      t.bigInteger('starts_at'); // epoch ms
+      t.bigInteger('updated_at').notNullable();
+      t.index(['season', 'status']);
+    });
+  }
+
+  if (!(await s.hasTable('stat_lines'))) {
+    await s.createTable('stat_lines', (t) => {
+      t.increments('id');
+      t.string('game_id', 32).notNullable().references('games.id');
+      t.string('team', 6).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('roblox_user_id', 20);
+      t.string('pos', 3).notNullable(); // F | GK
+      t.float('min').defaultTo(0);
+      for (const c of ['pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga']) t.integer(c).defaultTo(0);
+      t.index(['game_id']);
+    });
+  }
+
+  if (!(await s.hasTable('stories'))) {
+    await s.createTable('stories', (t) => {
+      t.string('id', 64).primary();
+      t.bigInteger('created_at').notNullable();
+      t.string('kicker', 80);
+      t.string('title', 200).notNullable();
+      t.string('dek', 300);
+      t.text('body'); // JSON array of paragraphs
+      t.string('team', 6);
+      t.string('player', 40);
+      t.string('game_id', 32);
+    });
+  }
+
+  // Seasons 1-30 as imported from the spreadsheet (standings, totals, awards, champions, hall of fame...).
+  if (!(await s.hasTable('league_archive'))) {
+    await s.createTable('league_archive', (t) => {
+      t.string('key', 40).primary();
+      t.text('json').notNullable();
+      t.bigInteger('updated_at').notNullable();
+    });
+  }
+
+  // Small key/value store for the bot (e.g. where the #getting-started message lives, so it can be edited in place).
+  if (!(await s.hasTable('bot_settings'))) {
+    await s.createTable('bot_settings', (t) => {
+      t.string('key', 80).primary();
+      t.text('value').notNullable();
+      t.bigInteger('updated_at').notNullable();
+    });
+  }
+
+  // The name a stat line was posted under, when it differs from the player's current name.
+  if (!(await knex.schema.hasColumn('stat_lines', 'as_name'))) {
+    await knex.schema.alterTable('stat_lines', (t) => {
+      t.string('as_name', 40);
+    });
+  }
+}

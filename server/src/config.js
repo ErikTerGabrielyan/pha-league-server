@@ -1,0 +1,90 @@
+// All settings come from environment variables (or a .env file next to package.json).
+// Every default here is chosen so the server runs locally with zero setup.
+import 'dotenv/config';
+
+function int(name, fallback) {
+  const v = process.env[name];
+  if (v === undefined || v === '') return fallback;
+  const n = Number.parseInt(v, 10);
+  if (Number.isNaN(n)) throw new Error(`${name} must be a whole number, got "${v}"`);
+  return n;
+}
+
+export const config = {
+  port: int('PORT', 3000),
+
+  // Database. Leave DATABASE_URL empty to use a local SQLite file (great for testing).
+  // Set it to a Postgres URL (Supabase, Railway, Neon...) for the real league.
+  databaseUrl: process.env.DATABASE_URL || '',
+  sqliteFile: process.env.SQLITE_FILE || './data/fbl.sqlite',
+
+  // Shared secret the Roblox game server sends in the X-FBL-Game-Key header.
+  gameApiKey: process.env.GAME_API_KEY || '',
+
+  // Link code rules.
+  codeLength: int('LINK_CODE_LENGTH', 6),
+  codeTtlSeconds: int('LINK_CODE_TTL_SECONDS', 600), // 10 minutes
+  maxFailedAttemptsPerWindow: int('LINK_MAX_FAILED_ATTEMPTS', 5),
+  failedAttemptWindowSeconds: int('LINK_FAILED_ATTEMPT_WINDOW_SECONDS', 600),
+  maxAltsPerDiscord: int('LINK_MAX_ALTS', 1),
+
+  // Discord bot. Leave DISCORD_TOKEN empty to run the API only.
+  discordToken: process.env.DISCORD_TOKEN || '',
+  discordClientId: process.env.DISCORD_CLIENT_ID || '',
+  discordGuildId: process.env.DISCORD_GUILD_ID || '',
+  linkedRoleName: process.env.LINKED_ROLE_NAME ?? 'Registered',
+  freeAgentRoleName: process.env.FREE_AGENT_ROLE_NAME ?? 'Free Agent',
+  setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
+  linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel
+  logChannelId: process.env.LINK_LOG_CHANNEL_ID || '', // optional: staff log of links/unlinks
+
+  // League office.
+  // Discord roles allowed to run /sign, /release and /trade (server admins always can). Comma separated.
+  transactionRoleNames: (process.env.TRANSACTION_ROLE_NAMES ?? 'Commissioner,Board')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  transactionsChannelId: process.env.TRANSACTIONS_CHANNEL_ID || '', // optional: post every move here
+  // Which website may read /public/league and /public/live. "*" lets any site read them (they're public anyway).
+  publicCorsOrigin: process.env.PUBLIC_CORS_ORIGIN || '*',
+
+  // Channels where "FBL League Results" posts final box scores (#league-games). Comma separated channel IDs.
+  // Setting this makes the bot read messages, so "Message Content Intent" must be on in the Developer Portal.
+  resultsChannelIds: (process.env.RESULTS_CHANNEL_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  // Season number to file those games under when the post doesn't say a number (e.g. "Season Test Season").
+  // Empty = the season after the current one, so test games stay out of the real season's history.
+  // Ask Discord for message contents (needs "Message Content Intent" on in the developer portal).
+  readMessages: /^(1|true|yes)$/i.test(process.env.READ_MESSAGES || ''),
+  // Other names a results post may use for a team, e.g. an old arena team name or a typo: "Miami Flamingos=KYO,Edmonton Eiders=EDM".
+  teamAliases: Object.fromEntries(
+    (process.env.TEAM_ALIASES ?? 'Miami Flamingos=KYO,Edmonton Eiders=EDM')
+      .split(',')
+      .map((pair) => pair.split('=').map((x) => x.trim()))
+      .filter(([name, code]) => name && code)
+      .map(([name, code]) => [name.toLowerCase(), code.toUpperCase()]),
+  ),
+  // League brand, used in bot messages and logs. The PHA install sets these in .env.
+  leagueName: process.env.LEAGUE_NAME || 'Flickball League',
+  leagueShort: process.env.LEAGUE_SHORT || 'FBL',
+  // Which seed files load on first start. PHA uses seed/pha-league.json and no live seed.
+  seedFile: process.env.SEED_FILE || './seed/league.json',
+  seedLiveFile: process.env.SEED_LIVE_FILE ?? './seed/live.json',
+
+  // #getting-started welcome message. The bot posts it once and edits that same message on every start,
+  // so changing a link here and restarting updates the post in place.
+  welcomeChannelId: process.env.WELCOME_CHANNEL_ID || '',
+  robloxGroupUrl: process.env.ROBLOX_GROUP_URL || '',
+  gameUrl: process.env.GAME_URL || '',
+  gameName: process.env.GAME_NAME || '',
+  helpChannelId: process.env.HELP_CHANNEL_ID || '',
+
+  resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
+};
+
+export function requireGameKey() {
+  if (!config.gameApiKey || config.gameApiKey.length < 24) {
+    throw new Error(
+      'GAME_API_KEY is missing or shorter than 24 characters. Run "node scripts/new-key.js" to make one and put it in .env.'
+    );
+  }
+}

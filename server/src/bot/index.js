@@ -1,0 +1,239 @@
+// Discord bot: /link, /whois, /unlink. Runs in the same process as the API and shares the database.
+import { Client, Events, GatewayIntentBits, EmbedBuilder, MessageFlags } from 'discord.js';
+import { config } from '../config.js';
+import { LinkError } from '../linking.js';
+import { theme, robloxHeadshot, profileUrl } from './theme.js';
+import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
+import { watchResults, handleImportResults } from './results-watch.js';
+import { handleNewSeason, handleExportHistory } from './season-commands.js';
+import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
+
+const ERROR_TITLES = {
+  invalid_code: 'Code not recognised',
+  expired_code: 'Code expired',
+  rate_limited: 'Slow down',
+  roblox_taken: 'Already linked elsewhere',
+  discord_full: 'Link limit reached',
+};
+
+function errorEmbed(err) {
+  return new EmbedBuilder()
+    .setColor(err.code === 'rate_limited' ? theme.warning : theme.danger)
+    .setAuthor({ name: `${theme.brand}  ·  ACCOUNT LINK` })
+    .setTitle(ERROR_TITLES[err.code] ?? 'Could not link')
+    .setDescription(err.message)
+    .setFooter({ text: theme.footer });
+}
+
+async function applyMemberUpdates(interaction, link, logger) {
+  const notes = [];
+  const member = interaction.member;
+  if (!member || !interaction.guild) return notes;
+  const guild = interaction.guild;
+  const me = guild.members.me;
+
+  const roleNames = [config.linkedRoleName];
+  if (link.linkType === 'main') roleNames.push(config.freeAgentRoleName);
+  for (const name of roleNames.filter(Boolean)) {
+    const role = guild.roles.cache.find((r) => r.name === name);
+    if (!role) {
+      notes.push(`Role "${name}" doesn't exist yet`);
+      continue;
+    }
+    if (member.roles.cache.has(role.id)) continue;
+    try {
+      await member.roles.add(role, `${config.leagueShort} account link`);
+    } catch (e) {
+      logger.warn(`[bot] could not add role ${name}:`, e.message);
+      notes.push(`Couldn't give the "${name}" role (move the bot's role above it)`);
+    }
+  }
+
+  if (config.setNickname && link.linkType === 'main') {
+    if (member.id === guild.ownerId) {
+      notes.push("Discord doesn't let bots rename the server owner");
+    } else if (me && member.roles.highest.position >= me.roles.highest.position) {
+      notes.push("Couldn't set your nickname (your role is above the bot's)");
+    } else {
+      try {
+        await member.setNickname(link.robloxUsername, `${config.leagueShort} account link`);
+      } catch (e) {
+        logger.warn('[bot] could not set nickname:', e.message);
+        notes.push("Couldn't set your nickname");
+      }
+    }
+  }
+  return notes;
+}
+
+async function staffLog(client, text) {
+  if (!config.logChannelId) return;
+  try {
+    const ch = await client.channels.fetch(config.logChannelId);
+    if (ch?.isTextBased()) await ch.send({ content: text, allowedMentions: { parse: [] } });
+  } catch {
+    /* logging must never break linking */
+  }
+}
+
+async function handleLink(interaction, linking, logger) {
+  if (config.linkChannelId && interaction.channelId !== config.linkChannelId) {
+    return interaction.reply({
+      content: `Use this command in <#${config.linkChannelId}>.`,
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    const { link, alreadyLinked } = await linking.redeemCode({
+      discordUserId: interaction.user.id,
+      discordUsername: interaction.user.username,
+      code: interaction.options.getString('code', true),
+    });
+    const [notes, headshot] = await Promise.all([
+      alreadyLinked ? [] : applyMemberUpdates(interaction, link, logger),
+      robloxHeadshot(link.robloxUserId),
+    ]);
+    const embed = new EmbedBuilder()
+      .setColor(theme.success)
+      .setAuthor({ name: `${theme.brand}  ·  ACCOUNT LINK` })
+      .setTitle(alreadyLinked ? 'Already linked' : link.linkType === 'alt' ? 'Alt account linked' : "You're linked")
+      .setDescription(
+        `**[${link.robloxUsername}](${profileUrl(link.robloxUserId)})** is now tied to your Discord.\n` +
+          (link.linkType === 'alt'
+            ? 'This is your **alt**. It plays for your main\'s team and its stats count for your main.'
+            : 'Head back into the game, your front office will update in a few seconds.')
+      )
+      .addFields(
+        { name: 'Roblox ID', value: `\`${link.robloxUserId}\``, inline: true },
+        { name: 'Type', value: link.linkType === 'alt' ? 'Alt' : 'Main', inline: true }
+      )
+      .setFooter({ text: theme.footer })
+      .setTimestamp(new Date(link.linkedAt));
+    if (headshot) embed.setThumbnail(headshot);
+    if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((n) => `• ${n}`).join('\n') });
+    await interaction.editReply({ embeds: [embed] });
+    if (!alreadyLinked) {
+      await staffLog(interaction.client, `🔗 <@${interaction.user.id}> linked **${link.robloxUsername}** (\`${link.robloxUserId}\`, ${link.linkType})`);
+    }
+  } catch (err) {
+    if (err instanceof LinkError) return interaction.editReply({ embeds: [errorEmbed(err)] });
+    throw err;
+  }
+}
+
+async function handleWhois(interaction, linking) {
+  const user = interaction.options.getUser('member') ?? interaction.user;
+  const links = await linking.getLinksByDiscord(user.id);
+  if (links.length === 0) {
+    return interaction.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(theme.muted)
+          .setAuthor({ name: `${theme.brand}  ·  PLAYER LOOKUP` })
+          .setDescription(`<@${user.id}> hasn't linked a Roblox account yet.`),
+      ],
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+  }
+  const headshot = await robloxHeadshot(links[0].robloxUserId);
+  const embed = new EmbedBuilder()
+    .setColor(theme.accent)
+    .setAuthor({ name: `${theme.brand}  ·  PLAYER LOOKUP` })
+    .setTitle(links[0].robloxUsername)
+    .setURL(profileUrl(links[0].robloxUserId))
+    .setDescription(
+      links
+        .map((l) => `${l.linkType === 'main' ? '**MAIN**' : '`ALT`'}  [${l.robloxUsername}](${profileUrl(l.robloxUserId)})  ·  linked <t:${Math.floor(l.linkedAt / 1000)}:R>`)
+        .join('\n')
+    )
+    .setFooter({ text: theme.footer });
+  if (headshot) embed.setThumbnail(headshot);
+  return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+}
+
+async function handleUnlink(interaction, linking) {
+  const robloxId = interaction.options.getString('roblox_id');
+  const member = interaction.options.getUser('member');
+  if (!robloxId && !member) {
+    return interaction.reply({ content: 'Give a `roblox_id` or a `member`.', flags: MessageFlags.Ephemeral });
+  }
+  const targets = robloxId ? [robloxId] : (await linking.getLinksByDiscord(member.id)).map((l) => l.robloxUserId);
+  if (targets.length === 0) {
+    return interaction.reply({ content: 'Nothing to unlink.', flags: MessageFlags.Ephemeral });
+  }
+  const removed = [];
+  for (const id of targets) {
+    try {
+      removed.push(await linking.unlink({ robloxUserId: id, actor: `admin:${interaction.user.id}` }));
+    } catch (err) {
+      if (!(err instanceof LinkError)) throw err;
+    }
+  }
+  if (removed.length === 0) {
+    return interaction.reply({ content: 'That Roblox account is not linked.', flags: MessageFlags.Ephemeral });
+  }
+  const text = removed.map((l) => `**${l.robloxUsername}** (\`${l.robloxUserId}\`) from <@${l.discordUserId}>`).join('\n');
+  await staffLog(interaction.client, `✂️ <@${interaction.user.id}> unlinked ${text}`);
+  return interaction.reply({
+    embeds: [
+      new EmbedBuilder()
+        .setColor(theme.warning)
+        .setAuthor({ name: `${theme.brand}  ·  STAFF` })
+        .setTitle('Unlinked')
+        .setDescription(text),
+    ],
+    flags: MessageFlags.Ephemeral,
+    allowedMentions: { parse: [] },
+  });
+}
+
+export async function startBot({ linking, league, db, logger = console }) {
+  // Reading result posts needs message intents; only ask for them when a results channel is set,
+  // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
+  const intents = [GatewayIntentBits.Guilds];
+  if (config.resultsChannelIds.length > 0 || config.readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
+  const client = new Client({ intents });
+  if (league) watchResults(client, league, logger);
+
+  client.once(Events.ClientReady, async (c) => {
+    logger.log(`[bot] logged in as ${c.user.tag}`);
+    if (db) await syncWelcomeOnStart(c, db, logger);
+  });
+
+  client.on(Events.InteractionCreate, async (interaction) => {
+    if (interaction.isAutocomplete()) {
+      try {
+        if (league) await leagueAutocomplete(interaction, { league });
+      } catch (err) {
+        logger.warn('[bot] autocomplete failed', err.message);
+      }
+      return;
+    }
+    if (!interaction.isChatInputCommand()) return;
+    try {
+      if (interaction.commandName === 'link') return await handleLink(interaction, linking, logger);
+      if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
+      if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
+      if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league });
+      if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
+      if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
+      if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
+      const leagueHandler = league && leagueHandlers[interaction.commandName];
+      if (leagueHandler) return await leagueHandler(interaction, { linking, league });
+    } catch (err) {
+      logger.error(`[bot] /${interaction.commandName} failed`, err);
+      const payload = { content: 'Something went wrong on the league server. Try again in a minute.', embeds: [] };
+      try {
+        if (interaction.deferred || interaction.replied) await interaction.editReply(payload);
+        else await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+      } catch {
+        /* interaction may have expired */
+      }
+    }
+  });
+
+  await client.login(config.discordToken);
+  return client;
+}

@@ -1,0 +1,2940 @@
+{
+ "_note": "FBL Test Season 0, built from the #league-games and #transactions posts (tools/ts0_build.py). The league server replaces this once it is connected.",
+ "sample": false,
+ "games": [
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "KYO": [
+     {
+      "name": "osiones",
+      "pos": "F",
+      "min": 10.1,
+      "pts": 1,
+      "ast": 1,
+      "sm": 1,
+      "sa": 7,
+      "tka": 0,
+      "int": 0,
+      "to": 1
+     },
+     {
+      "name": "firezoom3",
+      "pos": "F",
+      "min": 18.42,
+      "pts": 12,
+      "ast": 3,
+      "sm": 10,
+      "sa": 22,
+      "tka": 2,
+      "int": 3,
+      "to": 8
+     },
+     {
+      "name": "Ashtzaph",
+      "pos": "F",
+      "min": 20.93,
+      "pts": 2,
+      "ast": 5,
+      "sm": 2,
+      "sa": 6,
+      "tka": 0,
+      "int": 4,
+      "to": 4
+     },
+     {
+      "name": "rifIestore",
+      "pos": "F",
+      "min": 10.53,
+      "pts": 4,
+      "ast": 0,
+      "sm": 4,
+      "sa": 11,
+      "tka": 1,
+      "int": 2,
+      "to": 1
+     },
+     {
+      "name": "306mystic",
+      "pos": "GK",
+      "min": 19.25,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 10,
+      "ga": 7
+     },
+     {
+      "name": "noliee1021",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ],
+    "EDM": [
+     {
+      "name": "HonorableMatthew9000",
+      "pos": "GK",
+      "min": 20.93,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 12,
+      "ga": 18
+     },
+     {
+      "name": "zYoIo",
+      "pos": "F",
+      "min": 8.92,
+      "pts": 1,
+      "ast": 0,
+      "sm": 1,
+      "sa": 3,
+      "tka": 0,
+      "int": 1,
+      "to": 1
+     },
+     {
+      "name": "toncah",
+      "pos": "F",
+      "min": 18.48,
+      "pts": 0,
+      "ast": 2,
+      "sm": 0,
+      "sa": 3,
+      "tka": 0,
+      "int": 4,
+      "to": 5
+     },
+     {
+      "name": "Crazytimeman",
+      "pos": "F",
+      "min": 9.67,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 2,
+      "tka": 2,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "PBLMilk",
+      "pos": "F",
+      "min": 19.02,
+      "pts": 5,
+      "ast": 0,
+      "sm": 5,
+      "sa": 18,
+      "tka": 3,
+      "int": 2,
+      "to": 2
+     },
+     {
+      "name": "Caz_Ez",
+      "pos": "F",
+      "min": 0.5,
+      "pts": 1,
+      "ast": 0,
+      "sm": 1,
+      "sa": 4,
+      "tka": 0,
+      "int": 0,
+      "to": 2
+     }
+    ]
+   },
+   "date": "2026-12-06",
+   "time": "22:56",
+   "tz": "ET",
+   "away": "KYO",
+   "home": "EDM",
+   "score": {
+    "KYO": 20,
+    "EDM": 7
+   },
+   "ot": false,
+   "mvp": "firezoom3",
+   "id": "20261207-035630-fc2824",
+   "gameNo": 1
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "KYO": [
+     {
+      "name": "osiones",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "firezoom3",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 8,
+      "ast": 4,
+      "sm": 6,
+      "sa": 18,
+      "tka": 5,
+      "int": 3,
+      "to": 3
+     },
+     {
+      "name": "Ashtzaph",
+      "pos": "F",
+      "min": 21.9,
+      "pts": 0,
+      "ast": 3,
+      "sm": 0,
+      "sa": 13,
+      "tka": 2,
+      "int": 3,
+      "to": 2
+     },
+     {
+      "name": "rifIestore",
+      "pos": "F",
+      "min": 21.9,
+      "pts": 7,
+      "ast": 0,
+      "sm": 7,
+      "sa": 21,
+      "tka": 3,
+      "int": 6,
+      "to": 4
+     },
+     {
+      "name": "306mystic",
+      "pos": "GK",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 14,
+      "ga": 14
+     },
+     {
+      "name": "blondedkar",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ],
+    "EDM": [
+     {
+      "name": "HonorableMatthew9000",
+      "pos": "GK",
+      "min": 21.92,
+      "pts": 0,
+      "ast": 2,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 16,
+      "ga": 13
+     },
+     {
+      "name": "zYoIo",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "toncah",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 5,
+      "ast": 5,
+      "sm": 5,
+      "sa": 13,
+      "tka": 0,
+      "int": 4,
+      "to": 4
+     },
+     {
+      "name": "Crazytimeman",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "PBLMilk",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 4,
+      "ast": 1,
+      "sm": 4,
+      "sa": 19,
+      "tka": 0,
+      "int": 3,
+      "to": 3
+     },
+     {
+      "name": "Caz_Ez",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 5,
+      "ast": 0,
+      "sm": 5,
+      "sa": 11,
+      "tka": 2,
+      "int": 8,
+      "to": 6
+     }
+    ]
+   },
+   "date": "2026-12-06",
+   "time": "23:26",
+   "tz": "ET",
+   "away": "KYO",
+   "home": "EDM",
+   "score": {
+    "KYO": 15,
+    "EDM": 14
+   },
+   "ot": true,
+   "mvp": "firezoom3",
+   "id": "20261207-042610-fc2824",
+   "gameNo": 2
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "KYO": [
+     {
+      "name": "osiones",
+      "pos": "F",
+      "min": 18.65,
+      "pts": 3,
+      "ast": 3,
+      "sm": 3,
+      "sa": 14,
+      "tka": 1,
+      "int": 4,
+      "to": 3
+     },
+     {
+      "name": "firezoom3",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 7,
+      "ast": 3,
+      "sm": 7,
+      "sa": 21,
+      "tka": 2,
+      "int": 2,
+      "to": 5
+     },
+     {
+      "name": "Ashtzaph",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "rifIestore",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "306mystic",
+      "pos": "GK",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 3,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 12,
+      "ga": 16
+     },
+     {
+      "name": "blondedkar",
+      "pos": "F",
+      "min": 22.3,
+      "pts": 7,
+      "ast": 3,
+      "sm": 7,
+      "sa": 19,
+      "tka": 2,
+      "int": 4,
+      "to": 5
+     },
+     {
+      "name": "Columnes",
+      "pos": "F",
+      "min": 2.72,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 1,
+      "to": 0
+     }
+    ],
+    "EDM": [
+     {
+      "name": "HonorableMatthew9000",
+      "pos": "F",
+      "min": 22.3,
+      "pts": 0,
+      "ast": 2,
+      "sm": 0,
+      "sa": 1,
+      "tka": 0,
+      "int": 0,
+      "to": 1,
+      "sv": 16,
+      "ga": 17
+     },
+     {
+      "name": "zYoIo",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "toncah",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 5,
+      "ast": 1,
+      "sm": 5,
+      "sa": 11,
+      "tka": 3,
+      "int": 1,
+      "to": 2
+     },
+     {
+      "name": "Crazytimeman",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "PBLMilk",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 3,
+      "ast": 6,
+      "sm": 3,
+      "sa": 14,
+      "tka": 1,
+      "int": 2,
+      "to": 1
+     },
+     {
+      "name": "Caz_Ez",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 8,
+      "ast": 1,
+      "sm": 8,
+      "sa": 17,
+      "tka": 5,
+      "int": 2,
+      "to": 3
+     },
+     {
+      "name": "mznnyy",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ]
+   },
+   "date": "2026-12-06",
+   "time": "23:55",
+   "tz": "ET",
+   "away": "KYO",
+   "home": "EDM",
+   "score": {
+    "KYO": 17,
+    "EDM": 16
+   },
+   "ot": true,
+   "mvp": "Caz_Ez",
+   "id": "20261207-045540-fc2824",
+   "gameNo": 3
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "NOR": [
+     {
+      "name": "JT2416",
+      "pos": "F",
+      "min": 10.15,
+      "pts": 2,
+      "ast": 2,
+      "sm": 2,
+      "sa": 8,
+      "tka": 0,
+      "int": 5,
+      "to": 1
+     },
+     {
+      "name": "CommissarClash",
+      "pos": "GK",
+      "min": 20.2,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 6,
+      "ga": 16
+     },
+     {
+      "name": "yorobbie132",
+      "pos": "F",
+      "min": 4.95,
+      "pts": 1,
+      "ast": 0,
+      "sm": 1,
+      "sa": 1,
+      "tka": 0,
+      "int": 1,
+      "to": 0
+     },
+     {
+      "name": "Watchcar2",
+      "pos": "F",
+      "min": 5.13,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 3,
+      "int": 1,
+      "to": 1
+     },
+     {
+      "name": "FreeHvnter",
+      "pos": "F",
+      "min": 20.18,
+      "pts": 3,
+      "ast": 2,
+      "sm": 3,
+      "sa": 8,
+      "tka": 2,
+      "int": 4,
+      "to": 3
+     },
+     {
+      "name": "s0nguapo",
+      "pos": "F",
+      "min": 20.2,
+      "pts": 5,
+      "ast": 3,
+      "sm": 5,
+      "sa": 12,
+      "tka": 1,
+      "int": 6,
+      "to": 2
+     }
+    ],
+    "KYO": [
+     {
+      "name": "osiones",
+      "pos": "F",
+      "min": 20.17,
+      "pts": 2,
+      "ast": 8,
+      "sm": 2,
+      "sa": 6,
+      "tka": 3,
+      "int": 7,
+      "to": 5
+     },
+     {
+      "name": "rifIestore",
+      "pos": "F",
+      "min": 20.2,
+      "pts": 5,
+      "ast": 2,
+      "sm": 5,
+      "sa": 15,
+      "tka": 1,
+      "int": 9,
+      "to": 3
+     },
+     {
+      "name": "blondedkar",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "FearIsAlwaysNear",
+      "pos": "F",
+      "min": 20.2,
+      "pts": 9,
+      "ast": 2,
+      "sm": 9,
+      "sa": 13,
+      "tka": 2,
+      "int": 9,
+      "to": 2
+     },
+     {
+      "name": "306mystic",
+      "pos": "F",
+      "min": 20.2,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 1,
+      "tka": 0,
+      "int": 1,
+      "to": 0,
+      "sv": 5,
+      "ga": 11
+     }
+    ]
+   },
+   "date": "2026-12-07",
+   "time": "21:53",
+   "tz": "ET",
+   "away": "NOR",
+   "home": "KYO",
+   "score": {
+    "NOR": 11,
+    "KYO": 16
+   },
+   "ot": false,
+   "mvp": "FearIsAlwaysNear",
+   "id": "20261208-025329-7c7cfc",
+   "gameNo": 4
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "NOR": [
+     {
+      "name": "JT2416",
+      "pos": "F",
+      "min": 20.63,
+      "pts": 5,
+      "ast": 5,
+      "sm": 3,
+      "sa": 14,
+      "tka": 1,
+      "int": 5,
+      "to": 3
+     },
+     {
+      "name": "CommissarClash",
+      "pos": "GK",
+      "min": 20.63,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 13,
+      "ga": 14
+     },
+     {
+      "name": "Watchcar2",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "FreeHvnter",
+      "pos": "F",
+      "min": 20.63,
+      "pts": 5,
+      "ast": 5,
+      "sm": 5,
+      "sa": 11,
+      "tka": 1,
+      "int": 3,
+      "to": 5
+     },
+     {
+      "name": "s0nguapo",
+      "pos": "F",
+      "min": 20.6,
+      "pts": 8,
+      "ast": 2,
+      "sm": 8,
+      "sa": 15,
+      "tka": 0,
+      "int": 9,
+      "to": 6
+     }
+    ],
+    "KYO": [
+     {
+      "name": "osiones",
+      "pos": "F",
+      "min": 20.62,
+      "pts": 3,
+      "ast": 0,
+      "sm": 3,
+      "sa": 10,
+      "tka": 0,
+      "int": 4,
+      "to": 5
+     },
+     {
+      "name": "rifIestore",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "blondedkar",
+      "pos": "GK",
+      "min": 20.63,
+      "pts": 0,
+      "ast": 2,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 13,
+      "ga": 16
+     },
+     {
+      "name": "FearIsAlwaysNear",
+      "pos": "F",
+      "min": 20.62,
+      "pts": 3,
+      "ast": 3,
+      "sm": 3,
+      "sa": 10,
+      "tka": 5,
+      "int": 7,
+      "to": 2
+     },
+     {
+      "name": "306mystic",
+      "pos": "F",
+      "min": 20.63,
+      "pts": 10,
+      "ast": 3,
+      "sm": 8,
+      "sa": 23,
+      "tka": 2,
+      "int": 5,
+      "to": 1
+     },
+     {
+      "name": "charlieandboomer",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ]
+   },
+   "date": "2026-12-07",
+   "time": "22:19",
+   "tz": "ET",
+   "away": "NOR",
+   "home": "KYO",
+   "score": {
+    "NOR": 18,
+    "KYO": 16
+   },
+   "ot": true,
+   "mvp": "306mystic",
+   "id": "20261208-031927-7c7cfc",
+   "gameNo": 5
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "PHI": [
+     {
+      "name": "dunndeaI",
+      "pos": "F",
+      "min": 9.88,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 4,
+      "tka": 0,
+      "int": 5,
+      "to": 0
+     },
+     {
+      "name": "bobe_rt",
+      "pos": "F",
+      "min": 19.87,
+      "pts": 5,
+      "ast": 0,
+      "sm": 5,
+      "sa": 19,
+      "tka": 0,
+      "int": 7,
+      "to": 6
+     },
+     {
+      "name": "shopsovereign",
+      "pos": "GK",
+      "min": 19.88,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 16,
+      "ga": 13
+     },
+     {
+      "name": "cchoate01",
+      "pos": "F",
+      "min": 13.2,
+      "pts": 0,
+      "ast": 2,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 7,
+      "to": 0
+     },
+     {
+      "name": "scodeur",
+      "pos": "F",
+      "min": 16.63,
+      "pts": 2,
+      "ast": 2,
+      "sm": 2,
+      "sa": 20,
+      "tka": 0,
+      "int": 6,
+      "to": 2
+     },
+     {
+      "name": "Wehawk",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ],
+    "TOR": [
+     {
+      "name": "SuorinAir",
+      "pos": "GK",
+      "min": 19.88,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 1,
+      "sv": 16,
+      "ga": 7
+     },
+     {
+      "name": "beysann",
+      "pos": "F",
+      "min": 19.85,
+      "pts": 6,
+      "ast": 3,
+      "sm": 6,
+      "sa": 23,
+      "tka": 3,
+      "int": 8,
+      "to": 0
+     },
+     {
+      "name": "GoatedErik",
+      "pos": "F",
+      "min": 19.88,
+      "pts": 2,
+      "ast": 3,
+      "sm": 2,
+      "sa": 7,
+      "tka": 2,
+      "int": 5,
+      "to": 1
+     },
+     {
+      "name": "buklau_01",
+      "pos": "F",
+      "min": 19.8,
+      "pts": 5,
+      "ast": 2,
+      "sm": 5,
+      "sa": 16,
+      "tka": 0,
+      "int": 6,
+      "to": 1
+     }
+    ]
+   },
+   "date": "2026-12-10",
+   "time": "19:22",
+   "tz": "ET",
+   "away": "PHI",
+   "home": "TOR",
+   "score": {
+    "PHI": 7,
+    "TOR": 13
+   },
+   "ot": false,
+   "mvp": "beysann",
+   "id": "20261211-002233-d0aa91",
+   "gameNo": 6
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "PHI": [
+     {
+      "name": "dunndeaI",
+      "pos": "F",
+      "min": 3.45,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 1,
+      "to": 0
+     },
+     {
+      "name": "bobe_rt",
+      "pos": "F",
+      "min": 20.25,
+      "pts": 5,
+      "ast": 2,
+      "sm": 5,
+      "sa": 16,
+      "tka": 3,
+      "int": 6,
+      "to": 2
+     },
+     {
+      "name": "shopsovereign",
+      "pos": "GK",
+      "min": 20.25,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 11,
+      "ga": 13
+     },
+     {
+      "name": "cchoate01",
+      "pos": "F",
+      "min": 16.77,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 5,
+      "tka": 2,
+      "int": 10,
+      "to": 3
+     },
+     {
+      "name": "scodeur",
+      "pos": "F",
+      "min": 20.22,
+      "pts": 4,
+      "ast": 2,
+      "sm": 4,
+      "sa": 17,
+      "tka": 2,
+      "int": 5,
+      "to": 1
+     },
+     {
+      "name": "Wehawk",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ],
+    "TOR": [
+     {
+      "name": "SuorinAir",
+      "pos": "F",
+      "min": 20.25,
+      "pts": 1,
+      "ast": 6,
+      "sm": 1,
+      "sa": 8,
+      "tka": 1,
+      "int": 8,
+      "to": 6
+     },
+     {
+      "name": "beysann",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "GoatedErik",
+      "pos": "F",
+      "min": 20.25,
+      "pts": 3,
+      "ast": 3,
+      "sm": 3,
+      "sa": 5,
+      "tka": 1,
+      "int": 6,
+      "to": 3
+     },
+     {
+      "name": "buklau_01",
+      "pos": "F",
+      "min": 20.03,
+      "pts": 9,
+      "ast": 1,
+      "sm": 9,
+      "sa": 23,
+      "tka": 1,
+      "int": 6,
+      "to": 0
+     },
+     {
+      "name": "girattiina",
+      "pos": "GK",
+      "min": 20.25,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 1,
+      "int": 0,
+      "to": 0,
+      "sv": 13,
+      "ga": 9
+     }
+    ]
+   },
+   "date": "2026-12-10",
+   "time": "19:48",
+   "tz": "ET",
+   "away": "PHI",
+   "home": "TOR",
+   "score": {
+    "PHI": 9,
+    "TOR": 13
+   },
+   "ot": false,
+   "mvp": "buklau_01",
+   "id": "20261211-004804-d0aa91",
+   "gameNo": 7
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "PHI": [
+     {
+      "name": "dunndeaI",
+      "pos": "F",
+      "min": 16.52,
+      "pts": 2,
+      "ast": 2,
+      "sm": 2,
+      "sa": 8,
+      "tka": 0,
+      "int": 3,
+      "to": 3
+     },
+     {
+      "name": "bobe_rt",
+      "pos": "F",
+      "min": 20.17,
+      "pts": 10,
+      "ast": 1,
+      "sm": 10,
+      "sa": 23,
+      "tka": 2,
+      "int": 7,
+      "to": 5
+     },
+     {
+      "name": "shopsovereign",
+      "pos": "GK",
+      "min": 10.07,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 10,
+      "ga": 7
+     },
+     {
+      "name": "cchoate01",
+      "pos": "F",
+      "min": 20.17,
+      "pts": 4,
+      "ast": 4,
+      "sm": 4,
+      "sa": 9,
+      "tka": 0,
+      "int": 6,
+      "to": 2
+     },
+     {
+      "name": "scodeur",
+      "pos": "GK",
+      "min": 10.12,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 7,
+      "ga": 8
+     },
+     {
+      "name": "Wehawk",
+      "pos": "F",
+      "min": 3.67,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 1,
+      "tka": 0,
+      "int": 1,
+      "to": 1
+     }
+    ],
+    "TOR": [
+     {
+      "name": "SuorinAir",
+      "pos": "GK",
+      "min": 10.07,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 7,
+      "ga": 8
+     },
+     {
+      "name": "beysann",
+      "pos": "F",
+      "min": 20.15,
+      "pts": 11,
+      "ast": 2,
+      "sm": 9,
+      "sa": 25,
+      "tka": 3,
+      "int": 9,
+      "to": 3
+     },
+     {
+      "name": "GoatedErik",
+      "pos": "F",
+      "min": 10.12,
+      "pts": 3,
+      "ast": 1,
+      "sm": 3,
+      "sa": 6,
+      "tka": 1,
+      "int": 3,
+      "to": 0
+     },
+     {
+      "name": "buklau_01",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "girattiina",
+      "pos": "F",
+      "min": 20.18,
+      "pts": 1,
+      "ast": 1,
+      "sm": 1,
+      "sa": 3,
+      "tka": 0,
+      "int": 2,
+      "to": 1,
+      "sv": 2,
+      "ga": 8
+     },
+     {
+      "name": "nubiwrldTV",
+      "pos": "F",
+      "min": 20.17,
+      "pts": 1,
+      "ast": 2,
+      "sm": 1,
+      "sa": 9,
+      "tka": 4,
+      "int": 3,
+      "to": 1
+     }
+    ]
+   },
+   "date": "2026-12-10",
+   "time": "20:14",
+   "tz": "ET",
+   "away": "PHI",
+   "home": "TOR",
+   "score": {
+    "PHI": 16,
+    "TOR": 17
+   },
+   "ot": true,
+   "mvp": "beysann",
+   "id": "20261211-011418-d0aa91",
+   "gameNo": 8
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "NOR": [
+     {
+      "name": "CommissarClash",
+      "pos": "GK",
+      "min": 20.15,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 1,
+      "to": 0,
+      "sv": 13,
+      "ga": 15
+     },
+     {
+      "name": "FreeHvnter",
+      "pos": "F",
+      "min": 9.9,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 6,
+      "tka": 1,
+      "int": 3,
+      "to": 4
+     },
+     {
+      "name": "p2kuru",
+      "pos": "F",
+      "min": 20.15,
+      "pts": 2,
+      "ast": 3,
+      "sm": 2,
+      "sa": 13,
+      "tka": 1,
+      "int": 9,
+      "to": 4
+     },
+     {
+      "name": "s0nguapo",
+      "pos": "F",
+      "min": 20.08,
+      "pts": 5,
+      "ast": 0,
+      "sm": 5,
+      "sa": 22,
+      "tka": 0,
+      "int": 9,
+      "to": 3
+     },
+     {
+      "name": "JT2416",
+      "pos": "F",
+      "min": 10.22,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 6,
+      "tka": 1,
+      "int": 2,
+      "to": 0
+     }
+    ],
+    "PHI": [
+     {
+      "name": "bobe_rt",
+      "pos": "F",
+      "min": 20.15,
+      "pts": 8,
+      "ast": 1,
+      "sm": 8,
+      "sa": 17,
+      "tka": 3,
+      "int": 9,
+      "to": 6
+     },
+     {
+      "name": "cchoate01",
+      "pos": "F",
+      "min": 11.48,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 2,
+      "tka": 0,
+      "int": 3,
+      "to": 1
+     },
+     {
+      "name": "xWideRecieverx",
+      "pos": "F",
+      "min": 11.72,
+      "pts": 2,
+      "ast": 1,
+      "sm": 2,
+      "sa": 7,
+      "tka": 0,
+      "int": 2,
+      "to": 0
+     },
+     {
+      "name": "shopsovereign",
+      "pos": "GK",
+      "min": 20.15,
+      "pts": 0,
+      "ast": 3,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 19,
+      "ga": 7
+     },
+     {
+      "name": "scodeur",
+      "pos": "F",
+      "min": 8.42,
+      "pts": 4,
+      "ast": 2,
+      "sm": 4,
+      "sa": 15,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "nihaIszn",
+      "pos": "F",
+      "min": 8.67,
+      "pts": 1,
+      "ast": 1,
+      "sm": 1,
+      "sa": 2,
+      "tka": 2,
+      "int": 3,
+      "to": 0
+     }
+    ]
+   },
+   "date": "2026-12-11",
+   "time": "20:02",
+   "tz": "ET",
+   "away": "NOR",
+   "home": "PHI",
+   "score": {
+    "NOR": 7,
+    "PHI": 15
+   },
+   "ot": false,
+   "mvp": "bobe_rt",
+   "id": "20261212-010220-0d5832",
+   "gameNo": 9
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "PHI": [
+     {
+      "name": "bobe_rt",
+      "pos": "F",
+      "min": 19.97,
+      "pts": 3,
+      "ast": 9,
+      "sm": 3,
+      "sa": 9,
+      "tka": 7,
+      "int": 7,
+      "to": 6
+     },
+     {
+      "name": "cchoate01",
+      "pos": "F",
+      "min": 10.7,
+      "pts": 3,
+      "ast": 0,
+      "sm": 3,
+      "sa": 3,
+      "tka": 1,
+      "int": 2,
+      "to": 0
+     },
+     {
+      "name": "xWideRecieverx",
+      "pos": "F",
+      "min": 8.5,
+      "pts": 3,
+      "ast": 2,
+      "sm": 3,
+      "sa": 8,
+      "tka": 1,
+      "int": 1,
+      "to": 2
+     },
+     {
+      "name": "shopsovereign",
+      "pos": "GK",
+      "min": 19.97,
+      "pts": 0,
+      "ast": 3,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 16,
+      "ga": 7
+     },
+     {
+      "name": "scodeur",
+      "pos": "F",
+      "min": 11.95,
+      "pts": 9,
+      "ast": 0,
+      "sm": 9,
+      "sa": 14,
+      "tka": 0,
+      "int": 3,
+      "to": 0
+     },
+     {
+      "name": "nihaIszn",
+      "pos": "F",
+      "min": 8.77,
+      "pts": 2,
+      "ast": 1,
+      "sm": 2,
+      "sa": 3,
+      "tka": 0,
+      "int": 3,
+      "to": 0
+     }
+    ],
+    "NOR": [
+     {
+      "name": "CommissarClash",
+      "pos": "GK",
+      "min": 19.97,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 9,
+      "ga": 20
+     },
+     {
+      "name": "FreeHvnter",
+      "pos": "F",
+      "min": 19.95,
+      "pts": 2,
+      "ast": 1,
+      "sm": 2,
+      "sa": 10,
+      "tka": 1,
+      "int": 4,
+      "to": 5
+     },
+     {
+      "name": "p2kuru",
+      "pos": "F",
+      "min": 9.88,
+      "pts": 1,
+      "ast": 0,
+      "sm": 1,
+      "sa": 3,
+      "tka": 0,
+      "int": 2,
+      "to": 2
+     },
+     {
+      "name": "s0nguapo",
+      "pos": "F",
+      "min": 10.07,
+      "pts": 1,
+      "ast": 2,
+      "sm": 1,
+      "sa": 6,
+      "tka": 2,
+      "int": 6,
+      "to": 4
+     },
+     {
+      "name": "JT2416",
+      "pos": "F",
+      "min": 19.95,
+      "pts": 3,
+      "ast": 3,
+      "sm": 3,
+      "sa": 14,
+      "tka": 3,
+      "int": 7,
+      "to": 3
+     }
+    ]
+   },
+   "date": "2026-12-11",
+   "time": "20:27",
+   "tz": "ET",
+   "away": "PHI",
+   "home": "NOR",
+   "score": {
+    "PHI": 20,
+    "NOR": 7
+   },
+   "ot": false,
+   "mvp": "bobe_rt",
+   "id": "20261212-012716-0d5832",
+   "gameNo": 10
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "NOR": [
+     {
+      "name": "CommissarClash",
+      "pos": "GK",
+      "min": 10.92,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 4,
+      "ga": 9
+     },
+     {
+      "name": "FreeHvnter",
+      "pos": "F",
+      "min": 15.42,
+      "pts": 3,
+      "ast": 0,
+      "sm": 3,
+      "sa": 7,
+      "tka": 0,
+      "int": 3,
+      "to": 0
+     },
+     {
+      "name": "p2kuru",
+      "pos": "F",
+      "min": 20.88,
+      "pts": 4,
+      "ast": 4,
+      "sm": 4,
+      "sa": 13,
+      "tka": 1,
+      "int": 8,
+      "to": 3,
+      "sv": 8,
+      "ga": 9
+     },
+     {
+      "name": "s0nguapo",
+      "pos": "F",
+      "min": 20.88,
+      "pts": 5,
+      "ast": 3,
+      "sm": 3,
+      "sa": 11,
+      "tka": 3,
+      "int": 7,
+      "to": 5
+     },
+     {
+      "name": "JT2416",
+      "pos": "F",
+      "min": 15.48,
+      "pts": 6,
+      "ast": 1,
+      "sm": 4,
+      "sa": 13,
+      "tka": 2,
+      "int": 6,
+      "to": 3
+     }
+    ],
+    "PHI": [
+     {
+      "name": "bobe_rt",
+      "pos": "F",
+      "min": 20.9,
+      "pts": 4,
+      "ast": 4,
+      "sm": 4,
+      "sa": 11,
+      "tka": 2,
+      "int": 3,
+      "to": 0,
+      "sv": 7,
+      "ga": 11
+     },
+     {
+      "name": "cchoate01",
+      "pos": "F",
+      "min": 12.33,
+      "pts": 0,
+      "ast": 2,
+      "sm": 0,
+      "sa": 3,
+      "tka": 0,
+      "int": 5,
+      "to": 2
+     },
+     {
+      "name": "xWideRecieverx",
+      "pos": "F",
+      "min": 15.75,
+      "pts": 5,
+      "ast": 2,
+      "sm": 3,
+      "sa": 3,
+      "tka": 0,
+      "int": 1,
+      "to": 1,
+      "sv": 5,
+      "ga": 3
+     },
+     {
+      "name": "shopsovereign",
+      "pos": "F",
+      "min": 13.67,
+      "pts": 4,
+      "ast": 1,
+      "sm": 4,
+      "sa": 12,
+      "tka": 3,
+      "int": 4,
+      "to": 7
+     },
+     {
+      "name": "scodeur",
+      "pos": "F",
+      "min": 10.77,
+      "pts": 7,
+      "ast": 1,
+      "sm": 7,
+      "sa": 11,
+      "tka": 0,
+      "int": 5,
+      "to": 1
+     },
+     {
+      "name": "nihaIszn",
+      "pos": "F",
+      "min": 10.18,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 4,
+      "tka": 0,
+      "int": 3,
+      "to": 0
+     }
+    ]
+   },
+   "date": "2026-12-11",
+   "time": "20:53",
+   "tz": "ET",
+   "away": "NOR",
+   "home": "PHI",
+   "score": {
+    "NOR": 18,
+    "PHI": 20
+   },
+   "ot": true,
+   "mvp": "p2kuru",
+   "id": "20261212-015316-0d5832",
+   "gameNo": 11
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "TOR": [
+     {
+      "name": "SuorinAir",
+      "pos": "GK",
+      "min": 19.9,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 9,
+      "ga": 9
+     },
+     {
+      "name": "beysann",
+      "pos": "F",
+      "min": 19.85,
+      "pts": 3,
+      "ast": 3,
+      "sm": 3,
+      "sa": 10,
+      "tka": 0,
+      "int": 8,
+      "to": 2
+     },
+     {
+      "name": "GoatedErik",
+      "pos": "F",
+      "min": 19.87,
+      "pts": 1,
+      "ast": 4,
+      "sm": 1,
+      "sa": 8,
+      "tka": 2,
+      "int": 11,
+      "to": 3
+     },
+     {
+      "name": "buklau_01",
+      "pos": "F",
+      "min": 19.83,
+      "pts": 11,
+      "ast": 1,
+      "sm": 11,
+      "sa": 24,
+      "tka": 0,
+      "int": 4,
+      "to": 0
+     }
+    ],
+    "PHX": [
+     {
+      "name": "awesomejayden43",
+      "pos": "GK",
+      "min": 19.9,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 9,
+      "ga": 15
+     },
+     {
+      "name": "funnybear6",
+      "pos": "F",
+      "min": 19.87,
+      "pts": 2,
+      "ast": 2,
+      "sm": 2,
+      "sa": 14,
+      "tka": 1,
+      "int": 5,
+      "to": 1
+     },
+     {
+      "name": "noliee1021",
+      "pos": "F",
+      "min": 19.88,
+      "pts": 1,
+      "ast": 2,
+      "sm": 1,
+      "sa": 1,
+      "tka": 1,
+      "int": 2,
+      "to": 0
+     },
+     {
+      "name": "vuziree",
+      "pos": "F",
+      "min": 19.92,
+      "pts": 6,
+      "ast": 2,
+      "sm": 6,
+      "sa": 22,
+      "tka": 0,
+      "int": 7,
+      "to": 3
+     },
+     {
+      "name": "DeadStoc_k",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     }
+    ]
+   },
+   "date": "2026-12-12",
+   "time": "22:06",
+   "tz": "ET",
+   "away": "TOR",
+   "home": "PHX",
+   "score": {
+    "TOR": 15,
+    "PHX": 9
+   },
+   "ot": false,
+   "mvp": "GoatedErik",
+   "id": "20261213-030615-bc943b",
+   "gameNo": 12
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "PHX": [
+     {
+      "name": "awesomejayden43",
+      "pos": "GK",
+      "min": 20.03,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 15,
+      "ga": 9
+     },
+     {
+      "name": "funnybear6",
+      "pos": "F",
+      "min": 20.02,
+      "pts": 9,
+      "ast": 2,
+      "sm": 9,
+      "sa": 14,
+      "tka": 1,
+      "int": 9,
+      "to": 2
+     },
+     {
+      "name": "noliee1021",
+      "pos": "F",
+      "min": 20.03,
+      "pts": 1,
+      "ast": 2,
+      "sm": 1,
+      "sa": 5,
+      "tka": 2,
+      "int": 9,
+      "to": 3
+     },
+     {
+      "name": "vuziree",
+      "pos": "F",
+      "min": 20.07,
+      "pts": 5,
+      "ast": 0,
+      "sm": 5,
+      "sa": 16,
+      "tka": 0,
+      "int": 7,
+      "to": 4
+     }
+    ],
+    "TOR": [
+     {
+      "name": "SuorinAir",
+      "pos": "F",
+      "min": 20.03,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 1,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 7,
+      "ga": 15
+     },
+     {
+      "name": "beysann",
+      "pos": "F",
+      "min": 20.03,
+      "pts": 3,
+      "ast": 2,
+      "sm": 3,
+      "sa": 15,
+      "tka": 3,
+      "int": 7,
+      "to": 7
+     },
+     {
+      "name": "GoatedErik",
+      "pos": "F",
+      "min": 20.03,
+      "pts": 1,
+      "ast": 1,
+      "sm": 1,
+      "sa": 10,
+      "tka": 1,
+      "int": 7,
+      "to": 0
+     },
+     {
+      "name": "buklau_01",
+      "pos": "F",
+      "min": 19.95,
+      "pts": 4,
+      "ast": 0,
+      "sm": 4,
+      "sa": 15,
+      "tka": 0,
+      "int": 5,
+      "to": 1
+     }
+    ]
+   },
+   "date": "2026-12-12",
+   "time": "22:34",
+   "tz": "ET",
+   "away": "PHX",
+   "home": "TOR",
+   "score": {
+    "PHX": 15,
+    "TOR": 9
+   },
+   "ot": false,
+   "mvp": "funnybear6",
+   "id": "20261213-033355-bc943b",
+   "gameNo": 13
+  },
+  {
+   "season": 0,
+   "status": "final",
+   "venue": "FBL server",
+   "box": {
+    "TOR": [
+     {
+      "name": "beysann",
+      "pos": "F",
+      "min": 20.52,
+      "pts": 2,
+      "ast": 2,
+      "sm": 2,
+      "sa": 8,
+      "tka": 0,
+      "int": 10,
+      "to": 4
+     },
+     {
+      "name": "GoatedErik",
+      "pos": "F",
+      "min": 20.57,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 10,
+      "to": 0
+     },
+     {
+      "name": "SuorinAir",
+      "pos": "F",
+      "min": 20.58,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 1,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 11,
+      "ga": 8
+     },
+     {
+      "name": "buklau_01",
+      "pos": "F",
+      "min": 20.53,
+      "pts": 9,
+      "ast": 1,
+      "sm": 9,
+      "sa": 25,
+      "tka": 0,
+      "int": 3,
+      "to": 2
+     }
+    ],
+    "PHX": [
+     {
+      "name": "noliee1021",
+      "pos": "F",
+      "min": 20.55,
+      "pts": 0,
+      "ast": 1,
+      "sm": 0,
+      "sa": 5,
+      "tka": 2,
+      "int": 9,
+      "to": 1
+     },
+     {
+      "name": "vuziree",
+      "pos": "F",
+      "min": 20.58,
+      "pts": 3,
+      "ast": 3,
+      "sm": 3,
+      "sa": 9,
+      "tka": 0,
+      "int": 3,
+      "to": 0
+     },
+     {
+      "name": "charlieandboomer",
+      "pos": "F",
+      "min": 0.0,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0
+     },
+     {
+      "name": "awesomejayden43",
+      "pos": "GK",
+      "min": 20.58,
+      "pts": 0,
+      "ast": 0,
+      "sm": 0,
+      "sa": 0,
+      "tka": 0,
+      "int": 0,
+      "to": 0,
+      "sv": 5,
+      "ga": 11
+     },
+     {
+      "name": "funnybear6",
+      "pos": "F",
+      "min": 20.57,
+      "pts": 7,
+      "ast": 1,
+      "sm": 5,
+      "sa": 14,
+      "tka": 3,
+      "int": 9,
+      "to": 0
+     }
+    ]
+   },
+   "date": "2026-12-12",
+   "time": "23:06",
+   "tz": "ET",
+   "away": "TOR",
+   "home": "PHX",
+   "score": {
+    "TOR": 11,
+    "PHX": 10
+   },
+   "ot": true,
+   "mvp": "funnybear6",
+   "id": "20261213-040615-d82e1e",
+   "gameNo": 14
+  }
+ ],
+ "transactions": [
+  {
+   "season": 0,
+   "date": "2026-12-11",
+   "type": "RELEASE",
+   "player": "Mochabadobee",
+   "from": "PHI",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-11",
+   "type": "SIGN",
+   "player": "xWideRecieverx",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-07",
+   "type": "RELEASE",
+   "player": "FranxxXlX",
+   "from": "KYO",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-06",
+   "type": "SIGN",
+   "player": "Watchcar2",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-06",
+   "type": "SIGN",
+   "player": "sleepynlg",
+   "to": "WPG",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-06",
+   "type": "SIGN",
+   "player": "BetaAltAccount",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-06",
+   "type": "SIGN",
+   "player": "rifIestore",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-06",
+   "type": "SIGN",
+   "player": "nubiwrldTV",
+   "to": "TOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-06",
+   "type": "SIGN",
+   "player": "CoIumness",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-05",
+   "type": "SIGN",
+   "player": "s0nguapo",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-05",
+   "type": "SIGN",
+   "player": "Wehawk",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-05",
+   "type": "SIGN",
+   "player": "scarymonsterspt7",
+   "to": "PHX",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-05",
+   "type": "SIGN",
+   "player": "TheAlmightyForehead",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-04",
+   "type": "SIGN",
+   "player": "Barzmonkey",
+   "to": "WPG",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-04",
+   "type": "SIGN",
+   "player": "SuorinAir",
+   "to": "TOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-03",
+   "type": "SIGN",
+   "player": "dunndeaI",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-03",
+   "type": "SIGN",
+   "player": "braej_a",
+   "to": "WPG",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-03",
+   "type": "SIGN",
+   "player": "beiromat",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-03",
+   "type": "SIGN",
+   "player": "cchoate01",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-03",
+   "type": "SIGN",
+   "player": "meteor_mp3",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-03",
+   "type": "SIGN",
+   "player": "Mochabadobee",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "Caz_Ez",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "vuziree",
+   "to": "PHX",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "marjaethebest11",
+   "to": "PHX",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "noliee1021",
+   "to": "PHX",
+   "from": "KYO"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "stardestroyer8779",
+   "to": "WPG",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "Fxmous_Vxn",
+   "to": "WPG",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "mznnyy",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "306mystic",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-02",
+   "type": "SIGN",
+   "player": "awesomejayden43",
+   "to": "PHX",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "osiones",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "FearIsAlwaysNear",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "ClashPueri",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "firezoom3",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "FranxxXlX",
+   "to": "KYO",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "yorobbie132",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "Tvnnerr",
+   "to": "TOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "buklau_01",
+   "to": "TOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "beysann",
+   "to": "TOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "girattiina",
+   "to": "TOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "scodeur",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-01",
+   "type": "SIGN",
+   "player": "nihaIszn",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "FreeHvnter",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "toncah",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "Poeitres",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "PBLMilk",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "PenProductions",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "HonorableMatthew9000",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "crazytimeman",
+   "to": "EDM",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "p2kuru",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "shopsovereign",
+   "to": "PHI",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-11-30",
+   "type": "SIGN",
+   "player": "noliee1021",
+   "to": "KYO",
+   "from": "FA"
+  }
+ ],
+ "stories": [],
+ "rosters": {
+  "PHI": [
+   {
+    "name": "bobe_rt",
+    "role": "OWN",
+    "stars": 5
+   },
+   {
+    "name": "shopsovereign",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "scodeur",
+    "role": "P",
+    "stars": 3.5
+   },
+   {
+    "name": "nihaIszn",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "dunndeaI",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "beiromat",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "cchoate01",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "meteor_mp3",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "Wehawk",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "xWideRecieverx",
+    "role": "P",
+    "stars": null
+   }
+  ],
+  "NOR": [
+   {
+    "name": "JT2416",
+    "role": "OWN",
+    "stars": 2.5
+   },
+   {
+    "name": "FreeHvnter",
+    "role": "P",
+    "stars": 2.5
+   },
+   {
+    "name": "p2kuru",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "ClashPueri",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "yorobbie132",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "s0nguapo",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "TheAlmightyForehead",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "Watchcar2",
+    "role": "P",
+    "stars": null
+   }
+  ],
+  "KYO": [
+   {
+    "name": "blondedkar",
+    "role": "OWN",
+    "stars": null
+   },
+   {
+    "name": "306mystic",
+    "role": "P",
+    "stars": 3.5
+   },
+   {
+    "name": "FearIsAlwaysNear",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "firezoom3",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "osiones",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "BetaAltAccount",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "rifIestore",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "CoIumness",
+    "role": "P",
+    "stars": null
+   }
+  ],
+  "EDM": [
+   {
+    "name": "zYoIo",
+    "role": "OWN",
+    "stars": null
+   },
+   {
+    "name": "toncah",
+    "role": "P",
+    "stars": 4
+   },
+   {
+    "name": "Poeitres",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "PenProductions",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "cCartz",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "HonorableMatthew9000",
+    "role": "P",
+    "stars": 2.5
+   },
+   {
+    "name": "Caz_Ez",
+    "role": "P",
+    "stars": 1.5
+   },
+   {
+    "name": "mznnyy",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "PBLMilk",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "crazytimeman",
+    "role": "P",
+    "stars": 1
+   }
+  ],
+  "WPG": [
+   {
+    "name": "Voccid",
+    "role": "OWN",
+    "stars": null
+   },
+   {
+    "name": "stardestroyer8779",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "Fxmous_Vxn",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "braej_a",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "Barzmonkey",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "sleepynlg",
+    "role": "P",
+    "stars": null
+   }
+  ],
+  "PHX": [
+   {
+    "name": "funnybear6",
+    "role": "OWN",
+    "stars": 4
+   },
+   {
+    "name": "vuziree",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "marjaethebest11",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "awesomejayden43",
+    "role": "P",
+    "stars": 4.5
+   },
+   {
+    "name": "noliee1021",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "scarymonsterspt7",
+    "role": "P",
+    "stars": null
+   }
+  ],
+  "TOR": [
+   {
+    "name": "GoatedErik",
+    "role": "OWN",
+    "stars": 5
+   },
+   {
+    "name": "Tvnnerr",
+    "role": "P",
+    "stars": 4.5
+   },
+   {
+    "name": "buklau_01",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "beysann",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "girattiina",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "SuorinAir",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "nubiwrldTV",
+    "role": "P",
+    "stars": null
+   }
+  ]
+ }
+}

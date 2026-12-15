@@ -1,0 +1,102 @@
+// Slash command definitions. Run `npm run register-commands` after changing these.
+import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
+import { config } from '../config.js';
+
+export const commandDefinitions = [
+  new SlashCommandBuilder()
+    .setName('link')
+    .setDescription(`Link your Roblox account using the code shown in the ${config.leagueShort} game`)
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((o) =>
+      o.setName('code').setDescription('The 6-character code from the game, e.g. K7QX2M').setRequired(true).setMinLength(4).setMaxLength(16)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('whois')
+    .setDescription('Show the Roblox account(s) linked to a member')
+    .setContexts(InteractionContextType.Guild)
+    .addUserOption((o) => o.setName('member').setDescription('Leave empty to see your own')),
+
+  new SlashCommandBuilder()
+    .setName('unlink')
+    .setDescription('Staff: remove a Roblox link')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addStringOption((o) => o.setName('roblox_id').setDescription('Roblox user ID to unlink'))
+    .addUserOption((o) => o.setName('member').setDescription('Unlink every Roblox account of this member')),
+
+  new SlashCommandBuilder()
+    .setName('sign')
+    .setDescription('League office: sign a free agent or hire a coach')
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+    .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
+    .addStringOption((o) => o.setName('roblox').setDescription('Or a Roblox username'))
+    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0.5 to 5').setMinValue(0.5).setMaxValue(5))
+    .addStringOption((o) =>
+      o
+        .setName('role')
+        .setDescription('Player (default), head coach or assistant coach')
+        .addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' })
+    )
+    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
+
+  new SlashCommandBuilder()
+    .setName('release')
+    .setDescription('League office: release a player to free agency')
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((o) => o.setName('player').setDescription('Player on a roster').setRequired(true).setAutocomplete(true)),
+
+  new SlashCommandBuilder()
+    .setName('trade')
+    .setDescription('League office: swap two players, or move one player to a team')
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((o) => o.setName('player').setDescription('Player on a roster').setRequired(true).setAutocomplete(true))
+    .addStringOption((o) => o.setName('for_player').setDescription('Player they are swapped for').setAutocomplete(true))
+    .addStringOption((o) => o.setName('to_team').setDescription('Or the team they move to').setAutocomplete(true))
+    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
+
+  new SlashCommandBuilder()
+    .setName('roster')
+    .setDescription("Show a team's roster and star cap")
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true)),
+
+  new SlashCommandBuilder()
+    .setName('import-results')
+    .setDescription('Staff: read past result posts from a channel into the league stats')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel with FBL League Results posts').setRequired(true))
+    .addIntegerOption((o) => o.setName('limit').setDescription('How many recent messages to read (default 500)').setMinValue(1).setMaxValue(5000)),
+  new SlashCommandBuilder()
+    .setName('new-season')
+    .setDescription('Admin: start a season (like the test season) and show it on the website')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption((o) => o.setName('name').setDescription('Season name, e.g. Test Season').setRequired(true).setMaxLength(40))
+    .addIntegerOption((o) => o.setName('number').setDescription('Season number, 0 for a test season (default: next unused number)').setMinValue(0).setMaxValue(999))
+    .addBooleanOption((o) => o.setName('test').setDescription('Test season: kept out of career and all-time totals on the website'))
+    .addStringOption((o) => o.setName('short').setDescription('Short label, e.g. TS0').setMaxLength(16))
+    .addNumberOption((o) => o.setName('cap').setDescription('Team star cap (default: same as now)').setMinValue(1).setMaxValue(100))
+    .addBooleanOption((o) => o.setName('copy_rosters').setDescription('Start with the current rosters (default: no, empty rosters)')),
+  new SlashCommandBuilder()
+    .setName('export-history')
+    .setDescription('Staff: save a channel\'s message history to a file (for building readers)')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel to save').setRequired(true))
+    .addIntegerOption((o) => o.setName('limit').setDescription('How many recent messages (default 5000)').setMinValue(1).setMaxValue(50000)),
+  new SlashCommandBuilder()
+    .setName('welcome')
+    .setDescription('Admin: post or refresh the #getting-started welcome message')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) =>
+      s
+        .setName('post')
+        .setDescription('Post it in a channel (or update the one already posted there)')
+        .addChannelOption((o) => o.setName('channel').setDescription('Default: WELCOME_CHANNEL_ID, or this channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    )
+    .addSubcommand((s) => s.setName('preview').setDescription('Show it only to you, without posting')),
+].map((c) => c.toJSON());
