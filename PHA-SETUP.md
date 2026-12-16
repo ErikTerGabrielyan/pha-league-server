@@ -11,7 +11,7 @@ Already done for you:
 
 1. **Copy the bot token.** [Developer Portal](https://discord.com/developers/applications) > PHA Front Office > **Bot** > **Reset Token** > Copy.
    Paste it after `DISCORD_TOKEN=` in `railway-variables.txt`. Never paste it in chat.
-2. **Railway.** Sign up at [railway.com](https://railway.com) with GitHub and pick the **Hobby** plan ($5/month).
+2. **Railway.** Sign up at [railway.com](https://railway.com) with GitHub. Stay on the **Free** plan (no card) to test; upgrade to **Hobby** ($5/month) later from the same project, nothing moves.
 3. **New Project > Deploy from GitHub repo >** `pha-league-server`. If it asks, allow Railway to see that repo.
 4. Click the new service > **Variables** > **Raw Editor**, paste the whole of `railway-variables.txt`, and press **Update Variables**.
 5. Right-click the service on the canvas > **Attach volume** > mount path **`/data`**. (This keeps the database when it restarts.)
