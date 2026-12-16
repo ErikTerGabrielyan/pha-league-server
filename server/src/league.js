@@ -767,6 +767,60 @@ export function createLeague(db, opts = {}) {
     return base;
   }
 
+  // ---------------------------------------------------------------- teams (admin)
+  const HEX = /^#?[0-9a-f]{6}$/i;
+  const color = (c) => {
+    if (c === null || c === undefined || c === '') return undefined;
+    if (!HEX.test(String(c))) throw new LeagueError('bad_request', `"${c}" isn't a colour. Use a hex code like #6A2BE0.`);
+    return ('#' + String(c).replace('#', '')).toUpperCase();
+  };
+
+  /** Admin: add a team, or bring back a removed one with the same code. */
+  async function addTeam({ code, name, primary, secondary }) {
+    const c = String(code ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{2,5}$/.test(c)) throw new LeagueError('bad_request', 'The team code must be 2 to 5 letters or numbers, like DCP.');
+    const n = String(name ?? '').trim();
+    if (n.length < 2 || n.length > 64) throw new LeagueError('bad_request', 'Give the team a name.');
+    const clash = (await listTeams()).find((t) => t.code === c || t.name.toLowerCase() === n.toLowerCase());
+    if (clash) throw new LeagueError('duplicate', `${clash.name} (${clash.code}) already exists.`);
+    const words = n.split(/\s+/);
+    const row = { code: c, slug: c.toLowerCase(), name: n, abbreviation: c, city: words.length > 1 ? words.slice(0, -1).join(' ') : null, nick: words.at(-1), primary_color: color(primary) ?? '#0084FF', secondary_color: color(secondary) ?? '#FFFFFF', active: true };
+    const old = await db('teams').where({ code: c }).first();
+    if (old) await db('teams').where({ code: c }).update(row);
+    else await db('teams').insert(row);
+    return getTeam(c);
+  }
+
+  /** Admin: rename a team or change its colours. The code stays the same, since rosters and games use it. */
+  async function editTeam({ team, name, primary, secondary }) {
+    const t = await getTeam(team);
+    const patch = {};
+    if (name !== null && name !== undefined && String(name).trim()) {
+      const n = String(name).trim();
+      const clash = (await listTeams()).find((x) => x.code !== t.code && x.name.toLowerCase() === n.toLowerCase());
+      if (clash) throw new LeagueError('duplicate', `${clash.name} already exists.`);
+      const words = n.split(/\s+/);
+      Object.assign(patch, { name: n, city: words.length > 1 ? words.slice(0, -1).join(' ') : null, nick: words.at(-1) });
+    }
+    if (color(primary)) patch.primary_color = color(primary);
+    if (color(secondary)) patch.secondary_color = color(secondary);
+    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name or colour.');
+    await db('teams').where({ code: t.code }).update(patch);
+    return { before: t, after: await getTeam(t.code) };
+  }
+
+  /** Admin: remove a team. It must have nobody on its roster and no upcoming games. History is kept. */
+  async function removeTeam({ team }) {
+    const t = await getTeam(team);
+    const { number: season } = await currentSeason();
+    const left = await db('roster').where({ season, team: t.code }).whereNull('left_at').count({ c: '*' }).first();
+    if (Number(left?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} still has ${left.c} player(s). Release or trade them first.`);
+    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', ['scheduled', 'live']).count({ c: '*' }).first();
+    if (Number(games?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} has ${games.c} upcoming game(s). Cancel them with /schedule cancel first.`);
+    await db('teams').where({ code: t.code }).update({ active: false, owner_roblox_id: null });
+    return t;
+  }
+
   /** Staff: set a player's star rating for this season. Also changes it on their roster spot if signed. */
   async function ratePlayer({ player, stars, by }) {
     const name = String(player ?? '').trim();
@@ -801,6 +855,9 @@ export function createLeague(db, opts = {}) {
     lastStars,
     ratePlayer,
     setCap,
+    addTeam,
+    editTeam,
+    removeTeam,
     listTeams,
     getTeam,
     activeRoster,

@@ -241,3 +241,45 @@ export async function handleCap(interaction, { league }) {
     return reply(err.message);
   }
 }
+
+export async function handleTeam(interaction, { league }) {
+  const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  const sub = interaction.options.getSubcommand();
+  const opt = (n) => interaction.options.getString(n);
+  const roleNote = async (fn) => {
+    try {
+      return await fn();
+    } catch (e) {
+      return ` I couldn't update the Discord role (${e.message}); do it by hand.`;
+    }
+  };
+  try {
+    if (sub === 'add') {
+      const t = await league.addTeam({ code: opt('code'), name: opt('name'), primary: opt('color'), secondary: opt('color2') });
+      const note = await roleNote(async () => {
+        const existing = interaction.guild.roles.cache.find((r) => r.name === t.name);
+        if (existing) return ` Using the existing ${t.name} role.`;
+        await interaction.guild.roles.create({ name: t.name, color: hex(t.primary), hoist: true, reason: `/team add by ${interaction.user.username}` });
+        return ` Made the ${t.name} role.`;
+      });
+      return reply(`Added **${t.name}** (${t.code}).${note} Set an owner with /team-owner.`);
+    }
+    if (sub === 'edit') {
+      const { before, after } = await league.editTeam({ team: opt('team'), name: opt('name'), primary: opt('color'), secondary: opt('color2') });
+      const note = await roleNote(async () => {
+        const role = interaction.guild.roles.cache.find((r) => r.name === before.name);
+        if (!role) return '';
+        await role.edit({ name: after.name, color: hex(after.primary), reason: `/team edit by ${interaction.user.username}` });
+        return ' Updated its Discord role.';
+      });
+      return reply(`Updated **${after.name}** (${after.code}).${note}`);
+    }
+    if (sub === 'remove') {
+      const t = await league.removeTeam({ team: opt('team') });
+      return reply(`Removed **${t.name}**. Its history stays on the website; its Discord role was left alone, so delete it by hand if you want.`);
+    }
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return reply(err.message);
+  }
+}

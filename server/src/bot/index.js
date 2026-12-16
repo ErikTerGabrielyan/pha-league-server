@@ -8,7 +8,7 @@ import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
 import { watchResults, handleImportResults } from './results-watch.js';
 import { handleNewSeason, handleExportHistory } from './season-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
-import { wireOfficeEvents, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap } from './office-bot.js';
+import { wireOfficeEvents, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam } from './office-bot.js';
 
 const ERROR_TITLES = {
   invalid_code: 'Code not recognised',
@@ -240,6 +240,7 @@ export async function startBot({ linking, league, db, office, logger = console }
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
+      if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
       if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });

@@ -33,5 +33,20 @@ Slash commands register themselves every time it starts.
 - The Front Office place talks to the server through `/v1/hub`; see `docs/HUB-API.md`.
 - Change `GAME_URL` in Railway's Variables once the game is public; the welcome message updates on the next restart.
 
+## Admin cheat sheet (all in Discord)
+| To... | Use |
+|---|---|
+| Add a team | `/team add code:NYH name:New York Hammers color:#C8102E` (also makes the Discord role) |
+| Rename or recolour a team | `/team edit team:NYH name:... color:...` (renames the role too) |
+| Remove a team | `/team remove team:NYH` (roster must be empty; history is kept) |
+| Set a team's owner | `/team-owner team:NYH member:@someone` |
+| Rate a player | `/rate stars:3 member:@someone` |
+| Change the star cap | `/cap stars:25` |
+| Sign, release, trade | `/sign`, `/release`, `/trade` (or owners send offers in the Front Office) |
+| See a roster | `/roster team:NYH` |
+| Schedule games | `/schedule add`, `/schedule move`, `/schedule cancel` |
+| Undo a bad link | `/unlink` |
+| Start a new season | `/new-season` |
+
 ## Updating later
 Every push to the GitHub repo redeploys automatically.

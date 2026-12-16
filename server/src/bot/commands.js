@@ -120,6 +120,36 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
 
   new SlashCommandBuilder()
+    .setName('team')
+    .setDescription('Admin: add, edit or remove a team')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription('Add a team (also makes its Discord role)')
+        .addStringOption((o) => o.setName('code').setDescription('2-5 letter code, e.g. NYH').setRequired(true).setMinLength(2).setMaxLength(5))
+        .addStringOption((o) => o.setName('name').setDescription('Full name, e.g. New York Hammers').setRequired(true).setMaxLength(64))
+        .addStringOption((o) => o.setName('color').setDescription('Main colour, hex like #6A2BE0'))
+        .addStringOption((o) => o.setName('color2').setDescription('Second colour, hex'))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('edit')
+        .setDescription('Rename a team or change its colours (renames its Discord role too)')
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('name').setDescription('New full name').setMaxLength(64))
+        .addStringOption((o) => o.setName('color').setDescription('New main colour, hex'))
+        .addStringOption((o) => o.setName('color2').setDescription('New second colour, hex'))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('remove')
+        .setDescription('Remove a team with an empty roster (history is kept)')
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+    ),
+
+  new SlashCommandBuilder()
     .setName('rate')
     .setDescription("Staff: set a player's star rating for this season (counts toward the star cap)")
     .setContexts(InteractionContextType.Guild)

@@ -75,6 +75,7 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 ## Discord side
 - `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule cancel game` (changes are staff only).
 - `/team-owner team member|roblox_id` (admin only).
+- `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
 - `/cap stars` sets every team's star cap for the current season (staff).
 

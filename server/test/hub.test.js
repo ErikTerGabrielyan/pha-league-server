@@ -159,3 +159,22 @@ test('release and withdraw; bad actions get a readable message', async () => {
   r = await act({ user: '100', action: 'fly' });
   assert.equal(r.status, 400);
 });
+
+test('admins can add, edit and remove teams', async () => {
+  const t = await league.addTeam({ code: 'bos', name: 'Boston Bolts', primary: '1a2b3c' });
+  assert.equal(t.code, 'BOS');
+  assert.equal(t.primary, '#1A2B3C');
+  await assert.rejects(league.addTeam({ code: 'BOS', name: 'Other' }), /already exists/);
+  await assert.rejects(league.addTeam({ code: 'X', name: 'Bad Code' }), /2 to 5/);
+  const { after } = await league.editTeam({ team: 'BOS', name: 'Boston Blaze', secondary: '#ffffff' });
+  assert.equal(after.name, 'Boston Blaze');
+  assert.equal(after.nick, 'Blaze');
+  await assert.rejects(league.editTeam({ team: 'BOS', primary: 'red' }), /isn't a colour/);
+  const h = await (await get('/v1/hub?user=100')).json();
+  assert.ok(h.teams.some((x) => x.id === 'BOS' && x.name === 'Boston Blaze'));
+  await league.sign({ player: 'Temp', team: 'BOS', stars: 1, by: 'test' });
+  await assert.rejects(league.removeTeam({ team: 'BOS' }), /still has 1 player/);
+  await league.release({ player: 'Temp', by: 'test' });
+  await league.removeTeam({ team: 'BOS' });
+  assert.ok(!(await league.listTeams()).some((x) => x.code === 'BOS'));
+});
