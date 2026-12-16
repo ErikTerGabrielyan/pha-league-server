@@ -120,6 +120,20 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
 
   new SlashCommandBuilder()
+    .setName('rate')
+    .setDescription("Staff: set a player's star rating for this season (counts toward the star cap)")
+    .setContexts(InteractionContextType.Guild)
+    .addNumberOption((o) => o.setName('stars').setDescription('0.5 to 5, half-star steps').setRequired(true).setMinValue(0.5).setMaxValue(5))
+    .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
+    .addStringOption((o) => o.setName('player').setDescription('Or a Roblox username')),
+
+  new SlashCommandBuilder()
+    .setName('cap')
+    .setDescription("Staff: set every team's star cap for the current season")
+    .setContexts(InteractionContextType.Guild)
+    .addNumberOption((o) => o.setName('stars').setDescription('Total stars a team may carry').setRequired(true).setMinValue(1).setMaxValue(1000)),
+
+  new SlashCommandBuilder()
     .setName('welcome')
     .setDescription('Admin: post or refresh the #getting-started welcome message')
     .setContexts(InteractionContextType.Guild)

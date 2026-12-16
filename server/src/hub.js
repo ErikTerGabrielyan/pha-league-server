@@ -135,7 +135,7 @@ export function createHub({ db, league, office, linking }) {
     switch (body.action) {
       case 'offer_sign': {
         const team = body.fromTeamId ?? (await myTeam());
-        const o = await office.offerSign({ team, robloxUserId: body.playerId, stars: body.stars, role: body.role, actor });
+        const o = await office.offerSign({ team, robloxUserId: body.playerId, stars: actor.staff ? body.stars : undefined, role: body.role, actor });
         return `Offer sent to ${o.name}. They have 3 days to answer.`;
       }
       case 'release': {

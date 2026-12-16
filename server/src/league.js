@@ -165,6 +165,8 @@ export function createLeague(db, opts = {}) {
   }
 
   async function lastStars(season, playerName, trx = db) {
+    const rated = await trx('ratings').where({ season, player_key: keyOf(playerName) }).first();
+    if (rated) return Number(rated.stars);
     const row = await trx('roster').where({ season, player_key: keyOf(playerName) }).whereNotNull('stars').orderBy('joined_at', 'desc').first();
     return row ? Number(row.stars) : null;
   }
@@ -765,9 +767,40 @@ export function createLeague(db, opts = {}) {
     return base;
   }
 
+  /** Staff: set a player's star rating for this season. Also changes it on their roster spot if signed. */
+  async function ratePlayer({ player, stars, by }) {
+    const name = String(player ?? '').trim();
+    if (!name) throw new LeagueError('bad_player', 'Pick a player.');
+    const s = validStars(stars);
+    if (s === null) throw new LeagueError('bad_stars', 'Give a star rating from 0.5 to 5.');
+    const { number: season, cap } = await currentSeason();
+    const now = Date.now();
+    const row = { season, player_key: keyOf(name), player_name: name, stars: s, rated_by: by ?? null, rated_at: now };
+    await db('ratings').insert(row).onConflict(['season', 'player_key']).merge();
+    const spot = await db('roster').where({ season, player_key: keyOf(name) }).whereNull('left_at').first();
+    let team = null;
+    if (spot) {
+      await db('roster').where({ id: spot.id }).update({ stars: s });
+      const used = await capUsed(season, spot.team);
+      team = { code: spot.team, used, cap, over: used > cap };
+    }
+    return { player: spot?.player_name ?? name, stars: s, team };
+  }
+
+  /** Staff: change the current season's team star cap. */
+  async function setCap(cap) {
+    const c = Number(cap);
+    if (!Number.isFinite(c) || c < 1 || c > 1000) throw new LeagueError('bad_request', 'The cap must be between 1 and 1000.');
+    const { number } = await currentSeason();
+    await db('seasons').where({ number }).update({ team_star_cap: c });
+    return { season: number, cap: c };
+  }
+
   return {
     currentSeason,
     lastStars,
+    ratePlayer,
+    setCap,
     listTeams,
     getTeam,
     activeRoster,

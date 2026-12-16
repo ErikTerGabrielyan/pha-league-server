@@ -28,6 +28,7 @@ Slash commands register themselves every time it starts.
 - Only Commissioner, Board of Directors and admins can run `/sign`, `/release` and `/trade`. Moves post in #transactions.
 - `/schedule list|add|move|cancel` manages games (staff only to change). Changes post in #schedule once `SCHEDULE_CHANNEL_ID=1582532604563955762` is in Railway's Variables.
 - `/team-owner team member` makes someone a team's owner. Owners and head coaches can send sign offers, trade offers and game-move requests from the Front Office place. The other side accepts in the place or, for sign offers, with the buttons the bot DMs them. Offers expire after 3 days.
+- `/rate` gives a player a star rating (staff only). Sign offers from owners use that rating, so owners can't lowball stars to fit under the cap. `/cap` changes the team star cap.
 - `DEFAULT_STARS=1` gives new signings a star rating when none is given.
 - The Front Office place talks to the server through `/v1/hub`; see `docs/HUB-API.md`.
 - Change `GAME_URL` in Railway's Variables once the game is public; the welcome message updates on the next restart.

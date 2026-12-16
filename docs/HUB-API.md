@@ -57,7 +57,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 
 | action | fields | who | what happens |
 |---|---|---|---|
-| `offer_sign` | `playerId`, `stars`?, `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
+| `offer_sign` | `playerId`, `stars`? (staff only; owners' offers use the player's rating), `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
 | `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
 | `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. |
 | `offer_move` | `gameId`, `at`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. |
@@ -75,4 +75,8 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 ## Discord side
 - `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule cancel game` (changes are staff only).
 - `/team-owner team member|roblox_id` (admin only).
+- `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
+- `/cap stars` sets every team's star cap for the current season (staff).
+
+Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.
 - `/sign`, `/release`, `/trade`, `/roster` work as before and show up in the hub at once.

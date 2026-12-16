@@ -239,6 +239,19 @@ export async function migrate(knex) {
     });
   }
 
+  // Staff star ratings per season, so free agents carry a rating before anyone signs them.
+  if (!(await s.hasTable('ratings'))) {
+    await s.createTable('ratings', (t) => {
+      t.integer('season').notNullable();
+      t.string('player_key', 40).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.float('stars').notNullable();
+      t.string('rated_by', 80);
+      t.bigInteger('rated_at').notNullable();
+      t.primary(['season', 'player_key']);
+    });
+  }
+
   // Team owner (Roblox user ID), so owners can make offers and schedule from the game.
   if (!(await knex.schema.hasColumn('teams', 'owner_roblox_id'))) {
     await knex.schema.alterTable('teams', (t) => {

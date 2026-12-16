@@ -77,7 +77,12 @@ test('hub needs the game key and returns the contract shape', async () => {
 test('sign offer: only an owner can send, only the player can answer, accepting signs them', async () => {
   let r = await act({ user: '200', action: 'offer_sign', playerId: '200' });
   assert.equal(r.status, 403);
-  r = await act({ user: '100', action: 'offer_sign', playerId: '200', stars: 2 });
+  // Owners can't pick the stars; staff rate players and offers use that rating.
+  const rated = await league.ratePlayer({ player: 'FreeAgentFred', stars: 2, by: 'staff' });
+  assert.equal(rated.team, null);
+  const fa = (await (await get('/v1/hub?user=100')).json()).freeAgents.find((p) => p.id === '200');
+  assert.equal(fa.stars, 2);
+  r = await act({ user: '100', action: 'offer_sign', playerId: '200', stars: 0.5 });
   assert.equal(r.status, 200, await r.clone().text());
   assert.match((await r.json()).message, /FreeAgentFred/);
   const playerView = await (await get('/v1/hub?user=200')).json();
@@ -94,6 +99,14 @@ test('sign offer: only an owner can send, only the player can answer, accepting 
   assert.deepEqual(after.me.role, 'player');
   assert.equal(after.me.teamId, 'DCP');
   assert.match(after.transactions[0].text, /DC Phantoms signed FreeAgentFred/);
+  assert.equal(after.teams.find((t) => t.id === 'DCP').players.find((p) => p.id === '200').stars, 2);
+  // Re-rating a signed player updates their roster spot and the cap used.
+  const rr = await league.ratePlayer({ player: 'FreeAgentFred', stars: 4, by: 'staff' });
+  assert.equal(rr.team.code, 'DCP');
+  assert.equal(rr.team.used, 4);
+  await league.setCap(12);
+  assert.equal((await league.currentSeason()).cap, 12);
+  await league.setCap(10);
   assert.equal((await act({ user: '200', action: 'answer', offerId: offer.id, accept: true })).status, 409);
   assert.ok(events.some(([e, a]) => e === 'transaction' && a === 'sign'));
 });

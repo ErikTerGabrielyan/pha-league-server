@@ -207,3 +207,37 @@ export async function handleTeamOwner(interaction, { office, linking }) {
     return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   }
 }
+
+export async function handleRate(interaction, { league, linking }) {
+  const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  if (!isStaff(interaction)) return reply('Only league staff can rate players.');
+  try {
+    const member = interaction.options.getUser('member');
+    let player = interaction.options.getString('player');
+    if (member) {
+      const links = await linking.getLinksByDiscord(member.id);
+      player = (links.find((l) => l.linkType === 'main') ?? links[0])?.robloxUsername;
+      if (!player) throw new LeagueError('not_linked', `<@${member.id}> hasn't linked a Roblox account yet.`);
+    }
+    if (!player) throw new LeagueError('bad_player', 'Pick a member or type a Roblox username.');
+    const r = await league.ratePlayer({ player, stars: interaction.options.getNumber('stars', true), by: interaction.user.username });
+    let msg = `${r.player} is now rated ${r.stars}★.`;
+    if (r.team) msg += ` ${r.team.code} is at ${r.team.used}★ of ${r.team.cap}★${r.team.over ? ' (over the cap)' : ''}.`;
+    return reply(msg);
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return reply(err.message);
+  }
+}
+
+export async function handleCap(interaction, { league }) {
+  const reply = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  if (!isStaff(interaction)) return reply('Only league staff can change the cap.');
+  try {
+    const r = await league.setCap(interaction.options.getNumber('stars', true));
+    return reply(`The star cap is now ${r.cap}★ per team.`);
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return reply(err.message);
+  }
+}
