@@ -12,6 +12,7 @@ const pha = {
   leagueShort: 'PHA',
   robloxGroupUrl: 'https://www.roblox.com/communities/12505047/PHA-Professional-Handball-Association',
   gameUrl: '',
+  arenaUrl: '',
   gameName: 'PHA game',
   linkChannelId: '111',
   helpChannelId: '',
@@ -36,6 +37,8 @@ test('welcome embed: PHA steps, link channel, group link, game "coming soon" unt
   const t2 = withGame.fields.map((f) => f.value).join('\n');
   assert.match(t2, /roblox\.com\/games\/1/);
   assert.ok(!withGame.fields.some((f) => /Alt/.test(f.name)));
+  const withArena = buildWelcomeEmbed({ ...pha, arenaUrl: 'https://www.roblox.com/games/2' }).toJSON();
+  assert.ok(withArena.fields.some((f) => /League games/.test(f.name) && /games\/2/.test(f.value)));
 });
 
 function fakeChannel(botId = 'bot') {

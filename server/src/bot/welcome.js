@@ -48,6 +48,12 @@ export function buildWelcomeEmbed(cfg = config) {
       value: "When a team signs you, your team role is added by itself and the move is posted in the league's transactions.",
     },
   ];
+  if (cfg.arenaUrl) {
+    fields.push({
+      name: '🏟️  League games',
+      value: `Official games are played in the arena: ${cfg.arenaUrl}\nOwners send offers, trades and schedule requests from the ${game}.`,
+    });
+  }
   if (alts > 0) {
     fields.push({
       name: '👥  Alt account?',

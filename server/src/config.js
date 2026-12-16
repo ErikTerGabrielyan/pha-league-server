@@ -83,6 +83,7 @@ export const config = {
   robloxGroupUrl: process.env.ROBLOX_GROUP_URL || '',
   gameUrl: process.env.GAME_URL || '',
   gameName: process.env.GAME_NAME || '',
+  arenaUrl: process.env.ARENA_URL || '',
   helpChannelId: process.env.HELP_CHANNEL_ID || '',
 
   resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
