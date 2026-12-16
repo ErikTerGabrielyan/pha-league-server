@@ -191,6 +191,23 @@ async function handleUnlink(interaction, linking) {
   });
 }
 
+/** Make a Discord role for any active team that doesn't have one yet (named exactly like the team). */
+async function ensureTeamRoles(client, league, logger) {
+  if (!config.discordGuildId) return;
+  try {
+    const guild = await client.guilds.fetch(config.discordGuildId);
+    await guild.roles.fetch();
+    for (const t of await league.listTeams()) {
+      if (guild.roles.cache.some((r) => r.name === t.name)) continue;
+      const color = Number.parseInt(String(t.primary ?? '').replace('#', ''), 16);
+      await guild.roles.create({ name: t.name, color: Number.isFinite(color) ? color : undefined, hoist: true, reason: 'Team role for the league' });
+      logger.log(`[bot] made the ${t.name} role`);
+    }
+  } catch (e) {
+    logger.warn(`[bot] could not make team roles: ${e.message}`);
+  }
+}
+
 export async function startBot({ linking, league, db, office, logger = console }) {
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
@@ -213,6 +230,7 @@ export async function startBot({ linking, league, db, office, logger = console }
       }
     }
     if (db) await syncWelcomeOnStart(c, db, logger);
+    if (league) await ensureTeamRoles(c, league, logger);
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {

@@ -1,14 +1,59 @@
 {
-  "league": { "name": "Professional Handball Association", "short": "PHA", "currentSeason": 0, "starCap": 25, "historyFrom": 0 },
-  "teams": {
-    "DCP": { "name": "DC Phantoms", "city": "DC", "nick": "Phantoms", "primary": "#6A2BE0", "secondary": "#E8E4FF" }
+  "league": {
+    "name": "Professional Handball Association",
+    "short": "PHA",
+    "currentSeason": 0,
+    "starCap": 25,
+    "historyFrom": 0
   },
-  "seasons": [ { "n": 0, "name": "PHA Test Season 0", "short": "TS0", "test": true, "teams": ["DCP"], "standings": [] } ],
+  "teams": {
+    "DCP": {
+      "name": "DC Phantoms",
+      "city": "DC",
+      "nick": "Phantoms",
+      "primary": "#6A2BE0",
+      "secondary": "#E8E4FF"
+    },
+    "NOR": {
+      "name": "Northern Nightmares",
+      "city": "Northern",
+      "nick": "Nightmares",
+      "primary": "#0CFF00",
+      "secondary": "#1A1A1A"
+    },
+    "SOU": {
+      "name": "Southern Storm",
+      "city": "Southern",
+      "nick": "Storm",
+      "primary": "#FF0000",
+      "secondary": "#FFFFFF"
+    }
+  },
+  "seasons": [
+    {
+      "n": 0,
+      "name": "PHA Test Season 0",
+      "short": "TS0",
+      "test": true,
+      "teams": [
+        "DCP",
+        "NOR",
+        "SOU"
+      ],
+      "standings": []
+    }
+  ],
   "players": [],
   "awards": {},
   "champions": [],
   "hof": [],
-  "rosters": { "0": { "DCP": [] } },
+  "rosters": {
+    "0": {
+      "DCP": [],
+      "NOR": [],
+      "SOU": []
+    }
+  },
   "draft": {},
   "transactions": [],
   "avatars": {}

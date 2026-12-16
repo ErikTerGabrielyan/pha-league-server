@@ -80,12 +80,12 @@ test('welcome message is posted once, then edited in place; reposted if it was d
   await db.destroy();
 });
 
-test('the PHA seed imports: DC Phantoms in PHA Test Season 0, no FBL history', async () => {
+test('the PHA seed imports: DC Phantoms and the two test teams in PHA Test Season 0, no FBL history', async () => {
   const db = await freshDb();
   const data = JSON.parse(fs.readFileSync(new URL('../seed/pha-league.json', import.meta.url), 'utf8'));
   await importLeague(db, data, { log: () => {} });
   const teams = await db('teams').select('code', 'name');
-  assert.deepEqual(teams.map((t) => t.code), ['DCP']);
+  assert.deepEqual(teams.map((t) => t.code).sort(), ['DCP', 'NOR', 'SOU']);
   const cur = await db('seasons').where({ is_current: true }).first();
   assert.equal(cur.name, 'PHA Test Season 0');
   assert.equal(Number(cur.number), 0);

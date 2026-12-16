@@ -35,7 +35,8 @@ export async function importLeague(db, data, { force = false, log = console.log,
     for (const s of data.seasons ?? []) {
       const existing = await trx('seasons').where({ number: s.n }).first();
       const row = { number: s.n, name: s.name ?? `Season ${s.n}`, short: s.short ?? null, is_test: !!s.test, is_current: !later && s.n === season, team_star_cap: cap };
-      if (existing) await trx('seasons').where({ number: s.n }).update(row);
+      // Keep a cap changed later with /cap or /new-season.
+      if (existing) await trx('seasons').where({ number: s.n }).update({ ...row, team_star_cap: existing.team_star_cap ?? cap });
       else await trx('seasons').insert(row);
     }
     if (!(await trx('seasons').where({ number: season }).first())) {
