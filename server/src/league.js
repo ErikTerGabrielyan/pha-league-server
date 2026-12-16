@@ -223,6 +223,7 @@ export function createLeague(db, opts = {}) {
       }
       let s = validStars(stars);
       if (s === null) s = await lastStars(season, player, trx);
+      if (s === null && config.defaultStars) s = config.defaultStars;
       if (s === null) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
 
       const used = await capUsed(season, t.code, trx);
@@ -766,6 +767,7 @@ export function createLeague(db, opts = {}) {
 
   return {
     currentSeason,
+    lastStars,
     listTeams,
     getTeam,
     activeRoster,

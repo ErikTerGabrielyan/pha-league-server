@@ -36,6 +36,10 @@ export const config = {
   linkedRoleName: process.env.LINKED_ROLE_NAME ?? 'Registered',
   freeAgentRoleName: process.env.FREE_AGENT_ROLE_NAME ?? 'Free Agent',
   // Optional role for every player on a team (PHA: "Signed Player"). Swapped with Free Agent on sign and release.
+  // Star rating used when a player is signed without one and has none yet (PHA doesn't rate players yet). Empty = must be given.
+  defaultStars: process.env.DEFAULT_STARS ? Number(process.env.DEFAULT_STARS) : null,
+  // Discord channel for schedule posts (#schedule).
+  scheduleChannelId: process.env.SCHEDULE_CHANNEL_ID || '',
   signedRoleName: process.env.SIGNED_ROLE_NAME || '',
   setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
   linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel

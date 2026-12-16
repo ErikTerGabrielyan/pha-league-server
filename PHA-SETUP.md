@@ -18,7 +18,7 @@ Already done for you:
 6. Service > **Settings** > **Networking** > **Generate Domain**. Send me the address it shows (it's not secret).
 7. Press **Deploy**. In **Deploy Logs** you should see `logged in as PHA Front Office` and `welcome message posted`.
 
-Then the welcome message appears in #getting-started, and `/link`, `/whois`, `/sign`, `/release`, `/trade`, `/roster`, `/welcome` work.
+Then the welcome message appears in #getting-started, and `/link`, `/whois`, `/sign`, `/release`, `/trade`, `/roster`, `/schedule`, `/team-owner`, `/welcome` work.
 
 Slash commands register themselves every time it starts.
 
@@ -26,6 +26,10 @@ Slash commands register themselves every time it starts.
 - Linked players get **Free Agent** (your private channels already open for that role) and their nickname set to their Roblox name.
 - `/sign` swaps Free Agent for **Signed Player** plus the team role (a role named exactly like the team). `/release` swaps back.
 - Only Commissioner, Board of Directors and admins can run `/sign`, `/release` and `/trade`. Moves post in #transactions.
+- `/schedule list|add|move|cancel` manages games (staff only to change). Changes post in #schedule once `SCHEDULE_CHANNEL_ID=1582532604563955762` is in Railway's Variables.
+- `/team-owner team member` makes someone a team's owner. Owners and head coaches can send sign offers, trade offers and game-move requests from the Front Office place. The other side accepts in the place or, for sign offers, with the buttons the bot DMs them. Offers expire after 3 days.
+- `DEFAULT_STARS=1` gives new signings a star rating when none is given.
+- The Front Office place talks to the server through `/v1/hub`; see `docs/HUB-API.md`.
 - Change `GAME_URL` in Railway's Variables once the game is public; the welcome message updates on the next restart.
 
 ## Updating later

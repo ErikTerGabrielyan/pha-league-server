@@ -19,9 +19,14 @@ const STATUS_FOR = {
   no_game: 404,
   no_team: 404,
   game_final: 409,
+  forbidden: 403,
+  no_offer: 404,
+  offer_closed: 409,
+  duplicate: 409,
+  game_started: 409,
 };
 
-export function createApi({ linking, league, gameApiKey, publicCorsOrigin = '*', logger = console }) {
+export function createApi({ linking, league, hub = null, gameApiKey, publicCorsOrigin = '*', logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -88,6 +93,27 @@ export function createApi({ linking, league, gameApiKey, publicCorsOrigin = '*',
         const game = await league.finishGame(req.params.id, req.body ?? {});
         res.json({ game });
         app.emit('game-final', game);
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
+  // ---- Hub / Front Office place (contract in docs/HUB-API.md) ----
+  if (hub) {
+    v1.get('/hub', async (req, res, next) => {
+      try {
+        const user = String(req.query.user ?? '');
+        if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
+        res.json(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) }));
+      } catch (err) {
+        next(err);
+      }
+    });
+    v1.post('/hub/action', async (req, res, next) => {
+      try {
+        const message = await hub.act(req.body ?? {});
+        res.json({ ok: true, message });
       } catch (err) {
         next(err);
       }

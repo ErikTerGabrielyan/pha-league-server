@@ -216,6 +216,36 @@ export async function migrate(knex) {
     });
   }
 
+  // Offers between the league's people, answered in the hub/game or Discord:
+  //   sign  - a team offers a free agent a spot (the player answers)
+  //   trade - a team proposes a player swap (the other team's owner/coach answers)
+  //   move  - a team proposes a new time for a scheduled game (the other team answers)
+  if (!(await s.hasTable('offers'))) {
+    await s.createTable('offers', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('kind', 8).notNullable();
+      t.string('from_team', 6).notNullable();
+      t.string('to_team', 6); // trade / move: the team that answers
+      t.string('to_player', 20); // sign: Roblox user ID of the player who answers
+      t.string('game_id', 32); // move
+      t.text('payload'); // JSON: sign {name, stars, role} | trade {give:[ids], get:[ids]} | move {at}
+      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | withdrawn | expired | void
+      t.string('made_by', 64);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('expires_at').notNullable();
+      t.bigInteger('responded_at');
+      t.index(['status']);
+    });
+  }
+
+  // Team owner (Roblox user ID), so owners can make offers and schedule from the game.
+  if (!(await knex.schema.hasColumn('teams', 'owner_roblox_id'))) {
+    await knex.schema.alterTable('teams', (t) => {
+      t.string('owner_roblox_id', 20);
+    });
+  }
+
   // The name a stat line was posted under, when it differs from the player's current name.
   if (!(await knex.schema.hasColumn('stat_lines', 'as_name'))) {
     await knex.schema.alterTable('stat_lines', (t) => {

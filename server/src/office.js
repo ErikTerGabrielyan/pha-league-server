@@ -1,0 +1,450 @@
+// Front office: the league schedule, contract offers and team owners. Shared by the Discord bot and the game API
+// (the PHA game and the hub/Front Office place), so a move made in one shows up in the others right away.
+// Every change also fires an event ('schedule', 'offer', 'transaction') that the bot turns into Discord posts and DMs.
+import { EventEmitter } from 'node:events';
+import { LeagueError } from './league.js';
+
+export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
+const OFFER_TTL_MS = 3 * 24 * 3600 * 1000; // offers expire after 3 days
+const n = (v) => (v === null || v === undefined ? null : Number(v));
+
+/** "2026-12-20 19:30" (or "2026-12-20T19:30") in league time -> epoch ms. Also accepts epoch ms/seconds and ISO with zone. */
+export function parseLeagueTime(input, tz = LEAGUE_TZ) {
+  if (input === null || input === undefined || input === '') return null;
+  if (typeof input === 'number' || /^\d{10,13}$/.test(String(input))) {
+    const v = Number(input);
+    return v < 1e12 ? v * 1000 : v;
+  }
+  const str = String(input).trim();
+  if (/[zZ]$|[+-]\d\d:?\d\d$/.test(str)) {
+    const t = Date.parse(str);
+    return Number.isNaN(t) ? null : t;
+  }
+  const m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+  if (!m) return null;
+  let [, y, mo, d, h, mi, ap] = m;
+  h = Number(h);
+  if (ap) h = (h % 12) + (ap.toLowerCase() === 'pm' ? 12 : 0);
+  const asUtc = Date.UTC(+y, +mo - 1, +d, h, +mi);
+  // Find the zone's offset at that moment (two passes handle DST edges).
+  let guess = asUtc;
+  for (let i = 0; i < 2; i++) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+        .formatToParts(new Date(guess))
+        .map((p) => [p.type, p.value])
+    );
+    const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+    guess = asUtc - (shown - guess);
+  }
+  return guess;
+}
+
+export function createOffice(db, league, linking, opts = {}) {
+  const now = opts.now ?? (() => Date.now());
+  const events = new EventEmitter();
+  const emit = (name, payload) => {
+    try {
+      events.emit(name, payload);
+    } catch {
+      /* listeners must never break a move */
+    }
+  };
+
+  const gameOut = (g) =>
+    g && {
+      id: g.id,
+      season: Number(g.season),
+      week: n(g.week),
+      home: g.home,
+      away: g.away,
+      status: g.status,
+      homeScore: Number(g.home_score),
+      awayScore: Number(g.away_score),
+      venue: g.venue,
+      startsAt: n(g.starts_at),
+    };
+
+  // ---------------------------------------------------------------- who may act for a team
+  /**
+   * actor: { robloxUserId } from the game, or { discordUserId } from Discord, plus staff:true when the caller has
+   * already checked league staff rank (Staff panel / Discord role). Returns the team codes this actor manages.
+   */
+  async function teamsManagedBy(actor = {}) {
+    let rid = actor.robloxUserId ? String(actor.robloxUserId) : null;
+    if (!rid && actor.discordUserId && linking) {
+      const links = await linking.getLinksByDiscord(actor.discordUserId);
+      rid = links.find((l) => l.linkType === 'main')?.robloxUserId ?? links[0]?.robloxUserId ?? null;
+    }
+    if (!rid) return [];
+    const { number: season } = await league.currentSeason();
+    const coach = await db('roster').where({ season, roblox_user_id: rid }).whereIn('role', ['HC', 'AHC']).whereNull('left_at').select('team');
+    const owned = await db('teams').where({ owner_roblox_id: rid, active: true }).select('code');
+    return [...new Set([...coach.map((r) => r.team), ...owned.map((r) => r.code)])];
+  }
+
+  async function assertCanManage(actor, teamCode) {
+    if (actor?.staff) return;
+    const teams = await teamsManagedBy(actor);
+    if (!teams.includes(teamCode)) throw new LeagueError('forbidden', `Only ${teamCode}'s owner, coaches or league staff can do that.`);
+  }
+
+  const byLabel = (actor = {}) => (actor.discordUserId ? `discord:${actor.discordUserId}` : actor.robloxUserId ? `roblox:${actor.robloxUserId}` : 'staff');
+
+  async function setOwner({ team, robloxUserId }) {
+    const t = await league.getTeam(team);
+    await db('teams').where({ code: t.code }).update({ owner_roblox_id: robloxUserId ? String(robloxUserId) : null });
+    return { team: t, ownerRobloxId: robloxUserId ? String(robloxUserId) : null };
+  }
+
+  // ---------------------------------------------------------------- schedule
+  async function scheduleGame({ home, away, startsAt, venue, week, actor = {} }) {
+    const h = await league.getTeam(home);
+    const a = await league.getTeam(away);
+    if (h.code === a.code) throw new LeagueError('bad_game', 'Home and away must be different teams.');
+    const when = parseLeagueTime(startsAt);
+    if (!when) throw new LeagueError('bad_time', 'Give the start time as YYYY-MM-DD HH:MM (league time), e.g. 2026-12-20 19:30.');
+    if (!actor.staff) {
+      const mine = await teamsManagedBy(actor);
+      if (!mine.includes(h.code) && !mine.includes(a.code)) throw new LeagueError('forbidden', 'Only league staff, or an owner or coach of one of the two teams, can schedule this game.');
+    }
+    const { number: season } = await league.currentSeason();
+    const id = `S${season}-${h.code}-${a.code}-${Math.floor(when / 60000).toString(36)}`.slice(0, 32);
+    if (await db('games').where({ id }).first()) throw new LeagueError('duplicate', 'That game is already on the schedule.');
+    const row = { id, season, week: week ?? null, home: h.code, away: a.code, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: venue ? String(venue).slice(0, 40) : null, starts_at: when, updated_at: now() };
+    await db('games').insert(row);
+    const game = gameOut(row);
+    emit('schedule', { action: 'added', game, by: byLabel(actor) });
+    return game;
+  }
+
+  async function rescheduleGame({ id, startsAt, venue, actor = {} }) {
+    const g = await db('games').where({ id }).first();
+    if (!g) throw new LeagueError('no_game', `No game ${id}.`);
+    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'That game has already started.');
+    if (!actor.staff) {
+      const mine = await teamsManagedBy(actor);
+      if (!mine.includes(g.home) && !mine.includes(g.away)) throw new LeagueError('forbidden', "Only league staff or the two teams' owners and coaches can move this game.");
+    }
+    const patch = { updated_at: now() };
+    if (startsAt !== undefined && startsAt !== null) {
+      const when = parseLeagueTime(startsAt);
+      if (!when) throw new LeagueError('bad_time', 'Give the start time as YYYY-MM-DD HH:MM (league time).');
+      patch.starts_at = when;
+    }
+    if (venue !== undefined) patch.venue = venue ? String(venue).slice(0, 40) : null;
+    await db('games').where({ id }).update(patch);
+    const game = gameOut(await db('games').where({ id }).first());
+    emit('schedule', { action: 'moved', game, from: n(g.starts_at), by: byLabel(actor) });
+    return game;
+  }
+
+  async function cancelGame({ id, actor = {} }) {
+    const g = await db('games').where({ id }).first();
+    if (!g) throw new LeagueError('no_game', `No game ${id}.`);
+    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'Only games that have not started can be cancelled.');
+    if (!actor.staff) {
+      const mine = await teamsManagedBy(actor);
+      if (!mine.includes(g.home) && !mine.includes(g.away)) throw new LeagueError('forbidden', "Only league staff or the two teams' owners and coaches can cancel this game.");
+    }
+    await db('games').where({ id }).del();
+    const game = gameOut(g);
+    emit('schedule', { action: 'cancelled', game, by: byLabel(actor) });
+    return game;
+  }
+
+  /** Upcoming games (and ones live now), soonest first. team = code to filter. */
+  async function upcoming({ team, limit = 20, includeLive = true } = {}) {
+    const q = db('games').whereIn('status', includeLive ? ['scheduled', 'live'] : ['scheduled']);
+    if (team) {
+      const t = await league.getTeam(team);
+      q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));
+    }
+    const rows = await q.orderBy('starts_at', 'asc').limit(Math.min(Number(limit) || 20, 100));
+    return rows.map(gameOut);
+  }
+
+  async function recentResults({ team, limit = 10 } = {}) {
+    const q = db('games').where({ status: 'final' });
+    if (team) {
+      const t = await league.getTeam(team);
+      q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));
+    }
+    return (await q.orderBy('starts_at', 'desc').limit(Math.min(Number(limit) || 10, 50))).map(gameOut);
+  }
+
+  // ---------------------------------------------------------------- offers (sign / trade / move)
+  const parse = (j) => {
+    try {
+      return j ? JSON.parse(j) : {};
+    } catch {
+      return {};
+    }
+  };
+  const offerOut = (o) =>
+    o && {
+      id: String(o.id),
+      kind: o.kind,
+      fromTeam: o.from_team,
+      toTeam: o.to_team ?? null,
+      toPlayer: o.to_player ?? null,
+      gameId: o.game_id ?? null,
+      ...parse(o.payload),
+      status: o.status,
+      madeBy: o.made_by,
+      createdAt: n(o.created_at),
+      expiresAt: n(o.expires_at),
+      respondedAt: n(o.responded_at),
+    };
+
+  async function expireOld() {
+    await db('offers').where({ status: 'pending' }).where('expires_at', '<', now()).update({ status: 'expired', responded_at: now() });
+  }
+
+  async function insertOffer(row) {
+    const full = { status: 'pending', created_at: now(), expires_at: now() + OFFER_TTL_MS, ...row, payload: JSON.stringify(row.payload ?? {}) };
+    const [id] = await db('offers').insert(full).returning('id');
+    return offerOut({ id: typeof id === 'object' ? id.id : id, ...full });
+  }
+
+  async function nameOf(rid) {
+    const link = linking ? await linking.getLinkByRoblox(String(rid)) : null;
+    if (link) return link.robloxUsername;
+    const r = await db('roster').where({ roblox_user_id: String(rid) }).orderBy('joined_at', 'desc').first();
+    return r?.player_name ?? null;
+  }
+
+  /** A team offers a free agent a spot. The player answers. */
+  async function offerSign({ team, robloxUserId, stars, role = 'P', actor = {} }) {
+    const t = await league.getTeam(team);
+    await assertCanManage(actor, t.code);
+    const rid = String(robloxUserId ?? '');
+    if (!rid) throw new LeagueError('bad_player', 'Pick a player.');
+    const link = linking ? await linking.getLinkByRoblox(rid) : null;
+    if (!link) throw new LeagueError('not_linked', "That player hasn't linked their Discord yet, so they can't be signed.");
+    if (link.linkType === 'alt') throw new LeagueError('alt_account', "That's an alt account. Offer the player's main account instead.");
+    const { number: season } = await league.currentSeason();
+    const onTeam = await db('roster').where({ season, roblox_user_id: rid }).whereNull('left_at').first();
+    if (onTeam) throw new LeagueError('on_team', `${onTeam.player_name} is already on ${onTeam.team}.`);
+    await expireOld();
+    if (await db('offers').where({ kind: 'sign', to_player: rid, from_team: t.code, status: 'pending' }).first()) {
+      throw new LeagueError('duplicate', `${t.name} already has an offer out to ${link.robloxUsername}.`);
+    }
+    role = String(role || 'P').toUpperCase();
+    if (!['P', 'HC', 'AHC'].includes(role)) throw new LeagueError('bad_role', 'Role must be P, HC or AHC.');
+    const offer = await insertOffer({ season, kind: 'sign', from_team: t.code, to_player: rid, made_by: byLabel(actor), payload: { name: link.robloxUsername, stars: stars ?? null, role } });
+    emit('offer', { action: 'made', offer, team: t, discordUserId: link.discordUserId });
+    return offer;
+  }
+
+  /** A team proposes a swap: it gives `give` (its players) and gets `get` (the other team's players). */
+  async function offerTrade({ team, toTeam, give = [], get = [], actor = {} }) {
+    const from = await league.getTeam(team);
+    const to = await league.getTeam(toTeam);
+    if (from.code === to.code) throw new LeagueError('bad_trade', 'Pick another team to trade with.');
+    await assertCanManage(actor, from.code);
+    give = [...new Set(give.map(String))];
+    get = [...new Set(get.map(String))];
+    if (give.length + get.length === 0) throw new LeagueError('bad_trade', 'Pick at least one player.');
+    const { number: season } = await league.currentSeason();
+    const check = async (ids, code) => {
+      for (const id of ids) {
+        const r = await db('roster').where({ season, roblox_user_id: id, team: code }).whereNull('left_at').first();
+        if (!r) throw new LeagueError('not_on_team', `A player in this trade isn't on ${code} any more.`);
+      }
+    };
+    await check(give, from.code);
+    await check(get, to.code);
+    const names = async (ids) => Promise.all(ids.map(nameOf));
+    const offer = await insertOffer({ season, kind: 'trade', from_team: from.code, to_team: to.code, made_by: byLabel(actor), payload: { give, get, giveNames: await names(give), getNames: await names(get) } });
+    emit('offer', { action: 'made', offer, team: from });
+    return offer;
+  }
+
+  /** A team proposes a new start time for one of its scheduled games. The other team answers. */
+  async function offerMove({ gameId, at, team, actor = {} }) {
+    const g = await db('games').where({ id: String(gameId) }).first();
+    if (!g) throw new LeagueError('no_game', 'That game is not on the schedule.');
+    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'That game has already started.');
+    const when = parseLeagueTime(at);
+    if (!when) throw new LeagueError('bad_time', 'Pick a valid time.');
+    if (when < now()) throw new LeagueError('bad_time', 'Pick a time in the future.');
+    let from = team ? (await league.getTeam(team)).code : null;
+    if (!from) {
+      const mine = await teamsManagedBy(actor);
+      from = mine.includes(g.home) ? g.home : mine.includes(g.away) ? g.away : null;
+    }
+    if (!from || (from !== g.home && from !== g.away)) throw new LeagueError('forbidden', "Only the two teams' owners and coaches can ask to move this game.");
+    await assertCanManage(actor, from);
+    await expireOld();
+    if (await db('offers').where({ kind: 'move', game_id: g.id, status: 'pending' }).first()) throw new LeagueError('duplicate', 'There is already a pending request to move this game.');
+    const to = from === g.home ? g.away : g.home;
+    const offer = await insertOffer({ season: Number(g.season), kind: 'move', from_team: from, to_team: to, game_id: g.id, made_by: byLabel(actor), payload: { at: when, was: n(g.starts_at) }, expires_at: Math.min(now() + OFFER_TTL_MS, n(g.starts_at) ?? Infinity) });
+    emit('offer', { action: 'made', offer });
+    return offer;
+  }
+
+  async function pendingOffer(id) {
+    await expireOld();
+    const o = await db('offers').where({ id: Number(id) }).first();
+    if (!o) throw new LeagueError('no_offer', 'That offer no longer exists.');
+    if (o.status !== 'pending') throw new LeagueError('offer_closed', `That offer was already ${o.status}.`);
+    return o;
+  }
+
+  async function canAnswer(o, actor = {}) {
+    if (o.kind === 'sign') return !!actor.robloxUserId && String(actor.robloxUserId) === o.to_player;
+    if (actor.staff && o.kind === 'move') return true;
+    return (await teamsManagedBy(actor)).includes(o.to_team);
+  }
+
+  async function answerOffer({ id, accept, actor = {} }) {
+    const o = await pendingOffer(id);
+    if (!(await canAnswer(o, actor))) throw new LeagueError('forbidden', "That offer isn't yours to answer.");
+    if (!accept) {
+      await db('offers').where({ id: o.id }).update({ status: 'declined', responded_at: now() });
+      const offer = offerOut(await db('offers').where({ id: o.id }).first());
+      emit('offer', { action: 'declined', offer });
+      return { offer, message: 'Offer declined.' };
+    }
+    const p = parse(o.payload);
+    let message;
+    if (o.kind === 'sign') {
+      const result = await league.sign({ player: p.name, robloxUserId: o.to_player, team: o.from_team, stars: p.stars, role: p.role, by: `offer:${o.id}` });
+      await db('offers').where({ kind: 'sign', to_player: o.to_player, status: 'pending' }).whereNot({ id: o.id }).update({ status: 'void', responded_at: now() });
+      emit('transaction', { kind: 'sign', result, robloxUserId: o.to_player, player: p.name, via: 'offer' });
+      message = `You signed with ${result.team.name}!`;
+    } else if (o.kind === 'trade') {
+      const { number: season } = await league.currentSeason();
+      const moves = [];
+      for (const id of p.give ?? []) {
+        const r = await db('roster').where({ season, roblox_user_id: id, team: o.from_team }).whereNull('left_at').first();
+        if (!r) throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
+        moves.push({ player: r.player_name, to: o.to_team });
+      }
+      for (const id of p.get ?? []) {
+        const r = await db('roster').where({ season, roblox_user_id: id, team: o.to_team }).whereNull('left_at').first();
+        if (!r) throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
+        moves.push({ player: r.player_name, to: o.from_team });
+      }
+      const result = await league.trade({ moves, by: `offer:${o.id}` });
+      emit('transaction', { kind: 'trade', result, via: 'offer' });
+      message = 'Trade accepted.';
+    } else if (o.kind === 'move') {
+      const g = await db('games').where({ id: o.game_id }).first();
+      if (!g || g.status !== 'scheduled') throw new LeagueError('game_started', 'That game is no longer on the schedule.');
+      await db('games').where({ id: g.id }).update({ starts_at: p.at, updated_at: now() });
+      emit('schedule', { action: 'moved', game: gameOut(await db('games').where({ id: g.id }).first()), from: n(g.starts_at), by: `offer:${o.id}` });
+      message = 'Game moved.';
+    }
+    await db('offers').where({ id: o.id }).update({ status: 'accepted', responded_at: now() });
+    const offer = offerOut(await db('offers').where({ id: o.id }).first());
+    emit('offer', { action: 'accepted', offer });
+    return { offer, message };
+  }
+
+  async function withdrawOffer({ id, actor = {} }) {
+    const o = await pendingOffer(id);
+    await assertCanManage(actor, o.from_team);
+    await db('offers').where({ id: o.id }).update({ status: 'withdrawn', responded_at: now() });
+    const offer = offerOut(await db('offers').where({ id: o.id }).first());
+    emit('offer', { action: 'withdrawn', offer });
+    return offer;
+  }
+
+  /** Offers this actor sent (for a team they manage) or can answer. */
+  async function offersFor(actor = {}) {
+    await expireOld();
+    const rows = await db('offers').where({ status: 'pending' }).orderBy('created_at', 'desc').limit(100);
+    const mine = actor.robloxUserId || actor.discordUserId ? await teamsManagedBy(actor) : [];
+    const out = [];
+    for (const o of rows) {
+      const answer = await canAnswer(o, actor);
+      if (answer || mine.includes(o.from_team) || actor.staff) out.push({ ...offerOut(o), canAnswer: answer, canWithdraw: mine.includes(o.from_team) });
+    }
+    return out;
+  }
+
+  /** Release from the game (owner/coach/staff). Same as /release in Discord. */
+  async function releasePlayer({ robloxUserId, actor = {} }) {
+    const { number: season } = await league.currentSeason();
+    const spot = await db('roster').where({ season, roblox_user_id: String(robloxUserId) }).whereNull('left_at').first();
+    if (!spot) throw new LeagueError('not_on_team', "That player isn't on a team.");
+    await assertCanManage(actor, spot.team);
+    const result = await league.release({ player: spot.player_name, by: byLabel(actor) });
+    emit('transaction', { kind: 'release', result, robloxUserId: String(robloxUserId), player: spot.player_name, via: 'game' });
+    return result;
+  }
+
+  // ---------------------------------------------------------------- read models for the hub / game
+  async function playerCard(robloxUserId) {
+    const rid = String(robloxUserId);
+    const link = linking ? await linking.getLinkByRoblox(rid) : null;
+    const { number: season } = await league.currentSeason();
+    const spot = await db('roster').where({ season, roblox_user_id: rid }).whereNull('left_at').first();
+    const manages = await teamsManagedBy({ robloxUserId: rid });
+    return {
+      robloxUserId: rid,
+      linked: !!link,
+      discordUsername: link?.discordUsername ?? null,
+      linkType: link?.linkType ?? null,
+      team: spot ? spot.team : null,
+      role: spot ? spot.role : null,
+      stars: spot ? n(spot.stars) : null,
+      freeAgent: !spot && link?.linkType !== 'alt' && !!link,
+      manages,
+      offers: await offersFor({ robloxUserId: rid }),
+    };
+  }
+
+  async function teamsWithRosters() {
+    const { number: season, cap } = await league.currentSeason();
+    const teams = await league.listTeams();
+    const roster = await league.activeRoster(season);
+    const owners = Object.fromEntries((await db('teams').select('code', 'owner_roblox_id')).map((r) => [r.code, r.owner_roblox_id]));
+    return {
+      season,
+      cap,
+      teams: teams.map((t) => {
+        const players = roster.filter((r) => r.team === t.code);
+        return { ...t, ownerRobloxId: owners[t.code] ?? null, capUsed: players.reduce((a, r) => a + (r.stars ?? 0), 0), roster: players };
+      }),
+    };
+  }
+
+  async function freeAgents() {
+    const { number: season } = await league.currentSeason();
+    const onTeams = new Set((await db('roster').where({ season }).whereNull('left_at').whereNotNull('roblox_user_id').select('roblox_user_id')).map((r) => r.roblox_user_id));
+    const mains = await db('account_links').where({ link_type: 'main' }).select('roblox_user_id', 'roblox_username', 'linked_at');
+    return mains.filter((m) => !onTeams.has(String(m.roblox_user_id))).map((m) => ({ robloxUserId: String(m.roblox_user_id), name: m.roblox_username, linkedAt: n(m.linked_at) }));
+  }
+
+  async function recentTransactions(limit = 20) {
+    const { number: season } = await league.currentSeason();
+    const rows = await db('transactions').where({ season }).orderBy('created_at', 'desc').limit(Math.min(Number(limit) || 20, 100));
+    return rows.map((t) => ({ id: Number(t.id), type: t.type, player: t.player, from: t.from_team, to: t.to_team, role: t.role, stars: n(t.stars), note: t.note, at: n(t.created_at) }));
+  }
+
+  return {
+    events,
+    teamsManagedBy,
+    setOwner,
+    scheduleGame,
+    rescheduleGame,
+    cancelGame,
+    upcoming,
+    recentResults,
+    offerSign,
+    offerTrade,
+    offerMove,
+    answerOffer,
+    withdrawOffer,
+    offersFor,
+    nameOf,
+    releasePlayer,
+    playerCard,
+    teamsWithRosters,
+    freeAgents,
+    recentTransactions,
+  };
+}

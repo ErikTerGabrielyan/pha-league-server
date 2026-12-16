@@ -88,6 +88,38 @@ export const commandDefinitions = [
     .addChannelOption((o) => o.setName('channel').setDescription('Channel to save').setRequired(true))
     .addIntegerOption((o) => o.setName('limit').setDescription('How many recent messages (default 5000)').setMinValue(1).setMaxValue(50000)),
   new SlashCommandBuilder()
+    .setName('schedule')
+    .setDescription('League schedule')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('list').setDescription('Upcoming games').addStringOption((o) => o.setName('team').setDescription('Only this team').setAutocomplete(true)))
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription('Staff: schedule a game')
+        .addStringOption((o) => o.setName('home').setDescription('Home team').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('away').setDescription('Away team').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time, e.g. 2026-12-20 19:30').setRequired(true))
+        .addStringOption((o) => o.setName('venue').setDescription('Arena or server name').setMaxLength(40))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('move')
+        .setDescription('Staff: move a game')
+        .addStringOption((o) => o.setName('game').setDescription('Game ID from /schedule list').setRequired(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
+    )
+    .addSubcommand((s) => s.setName('cancel').setDescription('Staff: cancel a game').addStringOption((o) => o.setName('game').setDescription('Game ID from /schedule list').setRequired(true))),
+
+  new SlashCommandBuilder()
+    .setName('team-owner')
+    .setDescription('Admin: set who owns a team (they can make offers and moves in the Front Office)')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+    .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
+    .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
+
+  new SlashCommandBuilder()
     .setName('welcome')
     .setDescription('Admin: post or refresh the #getting-started welcome message')
     .setContexts(InteractionContextType.Guild)

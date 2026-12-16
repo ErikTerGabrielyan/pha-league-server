@@ -8,6 +8,7 @@ import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
 import { watchResults, handleImportResults } from './results-watch.js';
 import { handleNewSeason, handleExportHistory } from './season-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
+import { wireOfficeEvents, handleOfferButton, handleSchedule, handleTeamOwner } from './office-bot.js';
 
 const ERROR_TITLES = {
   invalid_code: 'Code not recognised',
@@ -190,13 +191,14 @@ async function handleUnlink(interaction, linking) {
   });
 }
 
-export async function startBot({ linking, league, db, logger = console }) {
+export async function startBot({ linking, league, db, office, logger = console }) {
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
   if (config.resultsChannelIds.length > 0 || config.readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
   const client = new Client({ intents });
   if (league) watchResults(client, league, logger);
+  if (office) wireOfficeEvents(client, { office, league, linking, logger });
 
   client.once(Events.ClientReady, async (c) => {
     logger.log(`[bot] logged in as ${c.user.tag}`);
@@ -222,6 +224,14 @@ export async function startBot({ linking, league, db, logger = console }) {
       }
       return;
     }
+    if (interaction.isButton() && interaction.customId.startsWith('offer:') && office) {
+      try {
+        return await handleOfferButton(interaction, { office, linking });
+      } catch (err) {
+        logger.error('[bot] offer button failed', err);
+        return interaction.reply({ content: 'Something went wrong. Try again in the Front Office.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
+    }
     if (!interaction.isChatInputCommand()) return;
     try {
       if (interaction.commandName === 'link') return await handleLink(interaction, linking, logger);
@@ -229,6 +239,8 @@ export async function startBot({ linking, league, db, logger = console }) {
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
+      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
+      if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];

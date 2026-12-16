@@ -238,7 +238,7 @@ async function autocomplete(interaction, { league }) {
   const focused = interaction.options.getFocused(true);
   const q = String(focused.value ?? '').toLowerCase();
   let choices = [];
-  if (focused.name === 'team' || focused.name === 'to_team') {
+  if (['team', 'to_team', 'home', 'away'].includes(focused.name)) {
     choices = (await league.listTeams())
       .filter((t) => t.name.toLowerCase().includes(q) || t.code.toLowerCase().startsWith(q))
       .map((t) => ({ name: `${t.name} (${t.code})`, value: t.code }));

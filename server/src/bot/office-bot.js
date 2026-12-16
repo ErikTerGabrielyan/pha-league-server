@@ -1,0 +1,209 @@
+// Discord side of the front office: turns offers, signings, trades and schedule changes made anywhere
+// (the hub/game or Discord) into #transactions / #schedule posts, role changes and DMs with Accept/Decline buttons.
+// Also /schedule and /team-owner.
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { config } from '../config.js';
+import { LeagueError } from '../league.js';
+import { theme } from './theme.js';
+
+const ts = (ms, style = 'F') => (ms ? `<t:${Math.floor(ms / 1000)}:${style}>` : 'TBD');
+const hex = (c) => {
+  const v = Number.parseInt(String(c ?? '').replace('#', ''), 16);
+  return Number.isFinite(v) ? v : theme.accent;
+};
+
+function isStaff(interaction) {
+  const m = interaction.member;
+  if (!m) return false;
+  if (m.permissions?.has?.(PermissionFlagsBits.Administrator)) return true;
+  return m.roles?.cache?.some((r) => config.transactionRoleNames.includes(r.name)) ?? false;
+}
+
+async function send(client, channelId, payload) {
+  if (!channelId) return null;
+  try {
+    const ch = await client.channels.fetch(channelId);
+    if (ch?.isTextBased()) return await ch.send({ allowedMentions: { parse: [] }, ...payload });
+  } catch {
+    /* a post must never undo a move */
+  }
+  return null;
+}
+
+/** Give/take team, Free Agent and Signed Player roles for a linked player. */
+async function syncMemberRoles(client, linking, robloxUserId, { addTeamName, removeTeamName }) {
+  if (!robloxUserId || !config.discordGuildId) return;
+  const link = await linking.getLinkByRoblox(String(robloxUserId));
+  if (!link) return;
+  try {
+    const guild = await client.guilds.fetch(config.discordGuildId);
+    const member = await guild.members.fetch(link.discordUserId);
+    const byName = (name) => (name ? guild.roles.cache.find((r) => r.name === name) : null);
+    const fa = byName(config.freeAgentRoleName);
+    const signed = byName(config.signedRoleName);
+    const reason = `${config.leagueShort} roster move`;
+    if (removeTeamName && byName(removeTeamName)) await member.roles.remove(byName(removeTeamName), reason).catch(() => {});
+    if (addTeamName) {
+      if (byName(addTeamName)) await member.roles.add(byName(addTeamName), reason).catch(() => {});
+      if (fa) await member.roles.remove(fa, reason).catch(() => {});
+      if (signed) await member.roles.add(signed, reason).catch(() => {});
+    } else if (removeTeamName) {
+      if (fa) await member.roles.add(fa, reason).catch(() => {});
+      if (signed) await member.roles.remove(signed, reason).catch(() => {});
+    }
+  } catch {
+    /* member left the server, or roles are above the bot */
+  }
+}
+
+function offerButtons(id) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`offer:${id}:accept`).setLabel('Accept').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`offer:${id}:decline`).setLabel('Decline').setStyle(ButtonStyle.Secondary)
+  );
+}
+
+export function wireOfficeEvents(client, { office, league, linking, logger = console }) {
+  office.events.on('transaction', async (ev) => {
+    try {
+      if (ev.kind === 'sign') {
+        const { team, stars, transaction } = ev.result;
+        await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
+        await send(client, config.transactionsChannelId, {
+          embeds: [
+            new EmbedBuilder()
+              .setColor(hex(team.primary))
+              .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
+              .setTitle(`${team.name} sign ${ev.player}`)
+              .setDescription(transaction.note || `Signed from free agency · ${stars}★`)
+              .setFooter({ text: ev.via === 'offer' ? `${theme.footer} · offer accepted` : theme.footer })
+              .setTimestamp(),
+          ],
+        });
+      } else if (ev.kind === 'release') {
+        const { team } = ev.result;
+        await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: team.name });
+        await send(client, config.transactionsChannelId, {
+          embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  RELEASE` }).setTitle(`${team.name} release ${ev.player}`).setDescription('Back to free agency').setFooter({ text: theme.footer }).setTimestamp()],
+        });
+      } else if (ev.kind === 'trade') {
+        const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
+        for (const m of ev.result.moved) {
+          await syncMemberRoles(client, linking, m.robloxUserId, { addTeamName: teams[m.to]?.name, removeTeamName: teams[m.from]?.name });
+        }
+        const lines = ev.result.transactions.map((t) => `**${t.player}** → ${teams[t.to_team]?.name ?? t.to_team}`).join('\n');
+        await send(client, config.transactionsChannelId, {
+          embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  TRADE` }).setTitle('Trade completed').setDescription(lines).setFooter({ text: theme.footer }).setTimestamp()],
+        });
+      }
+    } catch (e) {
+      logger.warn('[bot] transaction post failed', e.message);
+    }
+  });
+
+  office.events.on('offer', async (ev) => {
+    if (ev.action !== 'made' || ev.offer.kind !== 'sign' || !ev.discordUserId) return;
+    try {
+      const user = await client.users.fetch(ev.discordUserId);
+      const o = ev.offer;
+      await user.send({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(hex(ev.team?.primary))
+            .setAuthor({ name: `${theme.brand}  ·  CONTRACT OFFER` })
+            .setTitle(`${ev.team?.name ?? o.fromTeam} want to sign you`)
+            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${o.stars ? `Rating: **${o.stars}★**\n` : ''}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
+            .setFooter({ text: theme.footer }),
+        ],
+        components: [offerButtons(o.id)],
+      });
+    } catch {
+      /* DMs closed: they can still answer in the hub */
+    }
+  });
+
+  office.events.on('schedule', async (ev) => {
+    try {
+      const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
+      const g = ev.game;
+      const title = `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`;
+      const what = { added: 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled' }[ev.action] ?? 'Schedule update';
+      const desc =
+        ev.action === 'moved'
+          ? `Now ${ts(g.startsAt)} (${ts(g.startsAt, 'R')})\n~~${ts(ev.from)}~~`
+          : ev.action === 'cancelled'
+            ? `~~${ts(g.startsAt)}~~`
+            : `${ts(g.startsAt)} (${ts(g.startsAt, 'R')})${g.venue ? `\n${g.venue}` : ''}`;
+      await send(client, config.scheduleChannelId, {
+        embeds: [new EmbedBuilder().setColor(ev.action === 'cancelled' ? theme.danger : hex(teams[g.home]?.primary)).setAuthor({ name: `${theme.brand}  ·  ${what.toUpperCase()}` }).setTitle(title).setDescription(desc).setFooter({ text: `${theme.footer} · ${g.id}` })],
+      });
+    } catch (e) {
+      logger.warn('[bot] schedule post failed', e.message);
+    }
+  });
+}
+
+export async function handleOfferButton(interaction, { office, linking }) {
+  const [, id, choice] = interaction.customId.split(':');
+  const links = await linking.getLinksByDiscord(interaction.user.id);
+  const main = links.find((l) => l.linkType === 'main') ?? links[0];
+  const done = (text, color) =>
+    interaction.update({ embeds: [new EmbedBuilder(interaction.message.embeds[0]?.data ?? {}).setColor(color).addFields({ name: 'Answer', value: text })], components: [] });
+  try {
+    if (!main) throw new LeagueError('not_linked', 'Link your Roblox account first.');
+    const { message } = await office.answerOffer({ id, accept: choice === 'accept', actor: { robloxUserId: main.robloxUserId } });
+    return done(message, choice === 'accept' ? theme.success : theme.muted);
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral });
+  }
+}
+
+export async function handleSchedule(interaction, { office, league }) {
+  const sub = interaction.options.getSubcommand();
+  try {
+    if (sub === 'list') {
+      const team = interaction.options.getString('team');
+      const games = await office.upcoming({ team, limit: 15 });
+      const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
+      const text = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
+      return interaction.reply({ embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  SCHEDULE` }).setDescription(text).setFooter({ text: `${theme.footer} · times show in your own time zone` })] });
+    }
+    if (!isStaff(interaction)) {
+      return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can change the schedule here. Teams can ask to move a game in the Front Office.`, flags: MessageFlags.Ephemeral });
+    }
+    const actor = { discordUserId: interaction.user.id, staff: true };
+    let game;
+    if (sub === 'add') {
+      game = await office.scheduleGame({ home: interaction.options.getString('home', true), away: interaction.options.getString('away', true), startsAt: interaction.options.getString('when', true), venue: interaction.options.getString('venue'), actor });
+    } else if (sub === 'move') {
+      game = await office.rescheduleGame({ id: interaction.options.getString('game', true), startsAt: interaction.options.getString('when', true), actor });
+    } else if (sub === 'cancel') {
+      game = await office.cancelGame({ id: interaction.options.getString('game', true), actor });
+    }
+    const verb = { add: 'Scheduled', move: 'Moved', cancel: 'Cancelled' }[sub];
+    return interaction.reply({ content: `${verb} \`${game.id}\` (${ts(game.startsAt)}).`, flags: MessageFlags.Ephemeral });
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral });
+  }
+}
+
+export async function handleTeamOwner(interaction, { office, linking }) {
+  const team = interaction.options.getString('team', true);
+  const member = interaction.options.getUser('member');
+  const rid = interaction.options.getString('roblox_id');
+  try {
+    let id = rid;
+    if (member) {
+      const links = await linking.getLinksByDiscord(member.id);
+      id = (links.find((l) => l.linkType === 'main') ?? links[0])?.robloxUserId;
+      if (!id) throw new LeagueError('not_linked', `<@${member.id}> hasn't linked a Roblox account yet.`);
+    }
+    const r = await office.setOwner({ team, robloxUserId: id || null });
+    return interaction.reply({ content: id ? `${r.team.name}'s owner is now Roblox user \`${id}\`.` : `${r.team.name} has no owner now.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  }
+}

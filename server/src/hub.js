@@ -1,0 +1,170 @@
+// The two game-facing routes the PHA hub / Front Office place calls:
+//   GET  /v1/hub?user=<robloxUserId>[&staff=1]     everything one screen needs
+//   POST /v1/hub/action  {user, action, ...}        one move; replies {ok, message} or {error, message}
+// "user" is the Roblox ID the Roblox *server* sees (never a value a client sent). "staff" is set by the place
+// when the player holds a staff rank in the group. Full contract: docs/HUB-API.md.
+import { LeagueError } from './league.js';
+import { LEAGUE_TZ } from './office.js';
+
+const fmtTime = (ms) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: LEAGUE_TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(ms));
+
+export function createHub({ db, league, office, linking }) {
+  async function teamRecords(season) {
+    const rows = await db('games').where({ season, status: 'final' });
+    const rec = {};
+    const add = (code, w) => {
+      rec[code] ??= { wins: 0, losses: 0 };
+      rec[code][w ? 'wins' : 'losses']++;
+    };
+    for (const g of rows) {
+      if (Number(g.home_score) === Number(g.away_score)) continue;
+      const homeWon = Number(g.home_score) > Number(g.away_score);
+      add(g.home, homeWon);
+      add(g.away, !homeWon);
+    }
+    return rec;
+  }
+
+  function offerText(o, teamName) {
+    const from = teamName(o.fromTeam);
+    if (o.kind === 'sign') return `${from} offer ${o.name} a contract${o.role && o.role !== 'P' ? ` as ${o.role === 'HC' ? 'head coach' : 'assistant coach'}` : ''}${o.stars ? ` (${o.stars}★)` : ''}`;
+    if (o.kind === 'trade') {
+      const give = (o.giveNames ?? []).filter(Boolean).join(', ') || 'nothing';
+      const get = (o.getNames ?? []).filter(Boolean).join(', ') || 'nothing';
+      return `${from} propose a trade with ${teamName(o.toTeam)}: ${give} for ${get}`;
+    }
+    if (o.kind === 'move') return `${from} ask ${teamName(o.toTeam)} to move their game to ${fmtTime(o.at)}`;
+    return `${from} offer`;
+  }
+
+  function txText(t, teamName) {
+    switch (t.type) {
+      case 'SIGN':
+        return `${teamName(t.to)} signed ${t.player}`;
+      case 'HIRE':
+        return `${teamName(t.to)} hired ${t.player} as ${t.role === 'HC' ? 'head coach' : 'assistant coach'}`;
+      case 'RELEASE':
+        return `${teamName(t.from)} released ${t.player}`;
+      case 'FIRE':
+        return `${teamName(t.from)} parted ways with coach ${t.player}`;
+      case 'TRADE':
+        return `${t.player} traded from ${teamName(t.from)} to ${teamName(t.to)}`;
+      default:
+        return `${t.type} ${t.player}`;
+    }
+  }
+
+  async function view(user, { staff = false } = {}) {
+    const rid = String(user ?? '');
+    const actor = { robloxUserId: rid, staff };
+    const seasonRow = await db('seasons').where({ is_current: true }).first();
+    const { number: season, cap } = await league.currentSeason();
+    const { teams } = await office.teamsWithRosters();
+    const names = Object.fromEntries(teams.map((t) => [t.code, t.name]));
+    const teamName = (c) => names[c] ?? c;
+    const records = await teamRecords(season);
+
+    const link = rid && linking ? await linking.getLinkByRoblox(rid) : null;
+    const owned = teams.find((t) => t.ownerRobloxId === rid);
+    const spot = rid ? await db('roster').where({ season, roblox_user_id: rid }).whereNull('left_at').first() : null;
+    let role = null;
+    let teamId = null;
+    if (owned) [role, teamId] = ['owner', owned.code];
+    else if (spot && spot.role !== 'P') [role, teamId] = ['coach', spot.team];
+    else if (spot) [role, teamId] = ['player', spot.team];
+    else if (staff) role = 'staff';
+
+    const ownerIds = teams.map((t) => t.ownerRobloxId).filter(Boolean);
+    const ownerNames = Object.fromEntries(await Promise.all(ownerIds.map(async (id) => [id, await office.nameOf(id)])));
+
+    const freeAgents = [];
+    for (const fa of await office.freeAgents()) {
+      freeAgents.push({ id: fa.robloxUserId, name: fa.name, stars: await league.lastStars(season, fa.name) });
+    }
+
+    const games = [...(await office.upcoming({ limit: 30 })), ...(await office.recentResults({ limit: 10 }))];
+    const moves = await db('offers').where({ kind: 'move', status: 'pending' });
+    const moveFor = Object.fromEntries(moves.map((m) => [m.game_id, { id: String(m.id), at: JSON.parse(m.payload || '{}').at ?? null, byTeamId: m.from_team }]));
+
+    const offers = (await office.offersFor(actor)).map((o) => ({
+      id: o.id,
+      kind: o.kind,
+      text: offerText(o, teamName),
+      fromTeamId: o.fromTeam,
+      toTeamId: o.toTeam,
+      toPlayerId: o.toPlayer,
+      canAnswer: o.canAnswer,
+      canWithdraw: o.canWithdraw,
+      expiresAt: o.expiresAt,
+    }));
+
+    const transactions = (await office.recentTransactions(15)).map((t) => ({ at: t.at, text: txText(t, teamName) }));
+
+    return {
+      season: { number: season, name: seasonRow?.name ?? `Season ${season}`, cap },
+      me: { id: rid, linked: !!link, discordUsername: link?.discordUsername ?? null, role, teamId, staff: !!staff },
+      teams: teams.map((t) => ({
+        id: t.code,
+        name: t.name,
+        short: t.nick ?? t.code,
+        color: t.primary ?? null,
+        ownerId: t.ownerRobloxId,
+        ownerName: t.ownerRobloxId ? ownerNames[t.ownerRobloxId] ?? null : null,
+        wins: records[t.code]?.wins ?? 0,
+        losses: records[t.code]?.losses ?? 0,
+        capUsed: t.capUsed,
+        players: t.roster.map((p) => ({ id: p.robloxUserId, name: p.name, role: p.role, stars: p.stars })),
+      })),
+      freeAgents,
+      schedule: games.map((g) => ({ id: g.id, at: g.startsAt, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null })),
+      offers,
+      transactions,
+    };
+  }
+
+  async function act(body = {}) {
+    const user = String(body.user ?? '');
+    if (!/^\d{1,20}$/.test(user)) throw new LeagueError('bad_request', 'Missing user.');
+    const actor = { robloxUserId: user, staff: !!body.staff };
+    const myTeam = async () => {
+      const mine = await office.teamsManagedBy(actor);
+      if (!mine.length) throw new LeagueError('forbidden', "You don't run a team.");
+      return mine[0];
+    };
+    switch (body.action) {
+      case 'offer_sign': {
+        const team = body.fromTeamId ?? (await myTeam());
+        const o = await office.offerSign({ team, robloxUserId: body.playerId, stars: body.stars, role: body.role, actor });
+        return `Offer sent to ${o.name}. They have 3 days to answer.`;
+      }
+      case 'release': {
+        const r = await office.releasePlayer({ robloxUserId: body.playerId, actor });
+        return `${r.transaction.player} was released.`;
+      }
+      case 'offer_trade': {
+        const mine = await office.teamsManagedBy(actor);
+        const from = body.fromTeamId ?? mine[0];
+        if (!from) throw new LeagueError('forbidden', "You don't run a team.");
+        await office.offerTrade({ team: from, toTeam: body.teamId, give: body.giveIds ?? [], get: body.getIds ?? [], actor });
+        return 'Trade offer sent.';
+      }
+      case 'offer_move': {
+        await office.offerMove({ gameId: body.gameId, at: body.at, team: body.fromTeamId, actor });
+        return 'Request sent to the other team.';
+      }
+      case 'answer': {
+        const { message } = await office.answerOffer({ id: body.offerId, accept: !!body.accept, actor });
+        return message;
+      }
+      case 'withdraw': {
+        await office.withdrawOffer({ id: body.offerId, actor });
+        return 'Offer withdrawn.';
+      }
+      default:
+        throw new LeagueError('bad_request', `Unknown action "${body.action}".`);
+    }
+  }
+
+  return { view, act };
+}

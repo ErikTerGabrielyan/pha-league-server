@@ -31,8 +31,12 @@ const db = await openDb();
 }
 const linking = createLinking(db);
 const league = createLeague(db);
+const { createOffice } = await import('./office.js');
+const { createHub } = await import('./hub.js');
+const office = createOffice(db, league, linking);
+const hub = createHub({ db, league, office, linking });
 
-const app = createApi({ linking, league, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin });
+const app = createApi({ linking, league, hub, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
@@ -41,7 +45,7 @@ app.listen(config.port, () => {
 
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
-  await startBot({ linking, league, db });
+  await startBot({ linking, league, db, office });
 } else {
   console.log('[bot] DISCORD_TOKEN not set, running the API only');
 }

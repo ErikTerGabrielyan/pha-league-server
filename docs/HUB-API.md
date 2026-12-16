@@ -1,0 +1,78 @@
+# PHA Front Office (hub) API
+
+Base URL: `https://pha-league-server-production.up.railway.app`
+
+Every `/v1` call needs the header `X-FBL-Game-Key: <GAME_API_KEY>`. Keep the key in the place's server scripts only (for example in a server-only ModuleScript or a secret); never send it to clients. Bodies are JSON.
+
+Only the place's server can call these endpoints, so the server trusts what it sends: `user` is the Roblox UserId of the player on whose behalf the call is made, and `staff` should be set only when the place has checked the player's group rank.
+
+## GET /v1/hub?user=<robloxUserId>[&staff=1]
+
+Everything one Front Office screen needs, for one player.
+
+```jsonc
+{
+  "season": { "number": 0, "name": "PHA Test Season 0", "cap": 10 },
+  "me": {
+    "id": "123",                 // the user you asked about
+    "linked": true,              // has linked Discord with /link
+    "discordUsername": "erik",
+    "role": "owner",             // "owner" | "coach" | "player" | "staff" | null
+    "teamId": "DCP",             // team they own, coach or play for, else null
+    "staff": false
+  },
+  "teams": [{
+    "id": "DCP", "name": "DC Phantoms", "short": "DCP", "color": "#6A2BE0",
+    "ownerId": "123", "ownerName": "OwnerErik",
+    "wins": 0, "losses": 0, "capUsed": 3,
+    "players": [{ "id": "456", "name": "HammerHank", "role": "P", "stars": 3 }]  // role "P" | "HC" | "AHC"
+  }],
+  "freeAgents": [{ "id": "789", "name": "FreeAgentFred", "stars": null }],
+  "schedule": [{                 // next 30 upcoming games, then the last 10 finals
+    "id": 12, "at": 1767225600000,   // epoch ms
+    "homeId": "DCP", "awayId": "NYH",
+    "status": "scheduled",       // "scheduled" | "live" | "final"
+    "homeScore": null, "awayScore": null, "venue": null,
+    "move": null                 // or { "id": 7, "at": 1767312000000, "byTeamId": "NYH" } when a move request is pending
+  }],
+  "offers": [{                   // pending offers this player can see
+    "id": 7, "kind": "sign",     // "sign" | "trade" | "move"
+    "text": "DC Phantoms offer FreeAgentFred a contract (1★)",
+    "fromTeamId": "DCP", "toTeamId": null, "toPlayerId": "789",
+    "canAnswer": true, "canWithdraw": false,
+    "expiresAt": 1767484800000
+  }],
+  "transactions": [{ "at": 1767225600000, "text": "DC Phantoms signed HammerHank (3★)" }]
+}
+```
+
+Who manages a team: its owner (set in Discord with `/team-owner`) and its HC/AHC.
+
+## POST /v1/hub/action
+
+Body: `{ "user": "<robloxUserId>", "action": "<name>", "staff"?: true, ...fields }`
+
+Success: `200 { "ok": true, "message": "..." }`, a sentence to show the player.
+Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is readable and can be shown as is.
+
+| action | fields | who | what happens |
+|---|---|---|---|
+| `offer_sign` | `playerId`, `stars`?, `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
+| `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
+| `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. |
+| `offer_move` | `gameId`, `at`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. |
+| `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or #schedule for moves). |
+| `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
+
+`fromTeamId` is only needed when someone manages more than one team, or for staff acting for a team.
+
+`at` accepts epoch ms, epoch seconds, an ISO time with zone, or `"YYYY-MM-DD HH:MM"` (optional `am`/`pm`) in league time (America/New_York).
+
+Offers expire after 3 days. A move request also expires when the game starts. Accepting a sign offer voids the player's other sign offers. Every acceptance re-checks the cap and roster rules at that moment.
+
+Error codes: `bad_request` 400 (also the default for rule errors such as cap or roster limits), `unauthorized` 401, `forbidden` 403, `no_offer`/`no_team`/`no_game` 404, `offer_closed`/`duplicate`/`game_started`/`game_final` 409. Always show `message`.
+
+## Discord side
+- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule cancel game` (changes are staff only).
+- `/team-owner team member|roblox_id` (admin only).
+- `/sign`, `/release`, `/trade`, `/roster` work as before and show up in the hub at once.
