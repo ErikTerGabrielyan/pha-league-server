@@ -294,10 +294,10 @@ local function draftTab(page: Frame)
 				end
 			end
 			sync.Text = if not l.enabled then "League server: off"
-				elseif l.practice then `Practice: nothing is saved to the league. {if l.online then `Data from {l.season or "the league server"}` else l.message}`
+				elseif l.practice then `PRACTICE  ·  {if l.online then l.season or "connected" else "not connected"}`
 				elseif failed > 0 then why
 				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting. {l.message}`
-				else `LIVE: picks go to {l.season or "the league"}. {l.message}`
+				else `LIVE  ·  {if l.online then l.season or "connected" else l.message}`
 			sync.TextColor3 = if failed > 0 then C.bad elseif l.practice then C.accent elseif l.online then C.good else C.muted
 		end
 		if reveal then
@@ -476,7 +476,7 @@ local function orderTab(page: Frame)
 	end)
 
 	local note = caption(page, "", 76)
-	local list = scroller(page, 0, 104, IW, H - 116 - 104 - 80)
+	local list = scroller(page, 0, 104, IW, H - 116 - 104 - 80 - 38)
 	local shown = ""
 	table.insert(refreshers, function()
 		local d = state.draft
@@ -543,6 +543,10 @@ local function orderTab(page: Frame)
 	end)
 
 	local base = H - 116 - 72
+	sureButton(page, "Lottery", IW - 94, base - 38, 94, 32, "main", function()
+		act("lottery")
+	end)
+	caption(page, "Draw the order live on the big screen", base - 34, 0, IW - 104)
 	local jump = field(page, "Go to pick number", 0, base, IW - 100, function(text)
 		act("goTo", tonumber(text))
 	end)

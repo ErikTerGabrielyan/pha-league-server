@@ -45,6 +45,11 @@ return {
 		-- Once the league server is connected, folded teams are taken out and new teams are added at the end.
 		Order = { "EDM", "NOR", "PHX", "PHI", "KYO", "TOR" },
 
+		-- The lottery on the panel's Order tab draws this many picks; the worst team has the best chance at each. Everyone
+		-- else follows from worst to best. Uses the league's standings, or the current order without the league server.
+		LotteryPicks = 3,
+		LotterySeconds = 4, -- between places on the big screen
+
 		-- What players can choose from as their preferred position. Until they do, it's worked out from their games.
 		Positions = { "Goalkeeper", "Offense", "Defense", "Anywhere" },
 
@@ -80,7 +85,7 @@ return {
 		HandOverStuds = 12, -- how close a player must be to be handed a jersey
 	},
 
-	-- The three screens. Main can be: title, clock, order, board, available, team, player, pick, message, image, off
+	-- The three screens. Main can be: title, clock, order, lottery, board, available, team, player, pick, recap, message, image, off
 	-- Left and right can be: queue, recent, best, roster, off
 	-- To add your own, copy a module in the Scenes folder and change it. The panel lists whatever is in there.
 	Screen = {

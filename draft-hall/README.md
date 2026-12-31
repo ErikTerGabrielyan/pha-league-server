@@ -37,6 +37,10 @@ Change `SaveName` in Config for each new draft.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 
+- **Lottery** (panel, Order tab) draws the first-round order live on the big screen, from the last place up to the first pick. Worse teams have better odds; `Draft.LotteryPicks` sets how many places are drawn. **Worst first** sets the order straight from the standings instead.
+- When the last pick is in, the screen shows a recap with every team's picks, the highest rated player and the steal of the draft.
+- If Roblox opens a second server, it shows the same draft a second or two behind. Admins, hosts, teams and players on the board are moved to the main one, and the second takes over if the main one closes.
+
 Changing the order, rounds or snake setting before the draft starts clears any traded picks.
 
 ## The league server

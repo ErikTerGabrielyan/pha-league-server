@@ -200,6 +200,22 @@ check(w.act(erik, "set", { key = "title", value = "FBL DRAFT" }), "set the title
 check(not w.act(erik, "set", { key = "main", value = "nonsense" }), "unknown scenes are refused")
 check(not w.act(erik, "set", { key = "brightness2", value = 1 }), "unknown settings are refused")
 
+check(not w.act(owner, "lottery") and w.act(erik, "lottery"), "the lottery starts")
+check(not w.act(erik, "start") and not w.act(erik, "shuffle"), "nothing moves while it runs")
+Mock.advance(13)
+w.frames(3)
+check(#w.draft.lottery.shown == 3 and w.draft.lottery.shown[1].place == 6 and texts(main):find("3 STILL TO COME"), "places turn over from the last one")
+snap(ec, "lottery")
+Mock.advance(16)
+w.frames(3)
+check(#w.draft.lottery.shown == 6 and texts(main):find("THE ORDER IS SET"), "down to the first pick")
+for _, s in w.draft.lottery.shown do
+	check(w.draft.order[s.place] == s.team, "the draft uses what the screen showed")
+end
+clean("lottery")
+while w.draft.order[1] ~= "NOR" do w.act(erik, "moveTeam", { team = "NOR", by = -1 }) end
+while w.draft.order[2] ~= "EDM" do w.act(erik, "moveTeam", { team = "EDM", by = -1 }) end
+
 check(w.act(erik, "start"), "start")
 w.frames(40)
 clean("clock scene")
@@ -359,7 +375,7 @@ clean("drafted player")
 w.act(erik, "undo")
 
 -- Everything on the panel's buttons.
-for _, s in { "order", "board", "available", "team", "message", "image", "off", "title", "clock" } do
+for _, s in { "order", "lottery", "recap", "board", "available", "team", "message", "image", "off", "title", "clock" } do
 	check(w.act(erik, "set", { key = "main", value = s }), `scene {s}`)
 	w.frames(30)
 	clean(`scene {s}`)
@@ -433,7 +449,7 @@ check(w.draft.phase == "done" and #w.draft.picks == total, "the draft finishes")
 w.frames(5)
 for _ = 1, 15 do w.frames(30) end
 clean("full draft")
-check(w.screen.main == "board", "it ends on the board")
+check(w.screen.main == "recap" and texts(ec.gui.DraftScreenMain):find("HIGHEST RATED"), "it ends on the recap")
 snap(ec, "done")
 local seen = {}
 for _, p in w.draft.picks do
@@ -514,6 +530,56 @@ check(w3.draft.picks[3].sync == "failed" and w3.draft.picks[3].syncMessage == "A
 check(not w3.act(erik3, "reset", "RESET"), "saved picks can't be wiped by a reset")
 clean("league server picks")
 
+end
+
+if not only or only == "server" then
+-- Roblox opens a second server. It shows the same draft, and takes over when the first one closes.
+local store5, memory, sends = { data = {} }, {}, 0
+local function room(job)
+	return world({ store = store5, memory = memory, job = job, http = function(r)
+		if r.Method == "POST" then sends += 1 return { Success = true, StatusCode = 200, Body = "{\"ok\":true}" } end
+		if r.Url:find("profile") then return { Success = false, StatusCode = 404, Body = "{}" } end
+		return { Success = true, StatusCode = 200, Body = serde.encode("json", { season = { number = 31, name = "Season 31", cap = 25 }, prospects = {}, teams = {
+			{ id = "NOR", name = "Northern Nightmares", ownerId = "42", players = { { id = "42", name = "NewOwner", role = "OWN" } } }, { id = "EDM", name = "Edmonton Elders", players = {} } } }) }
+	end, config = function(c) c.Backend.Mode, c.Draft.Order = "live", { "NOR", "EDM" } end })
+end
+local one = room("one")
+Mock.advance(3)
+local two = room("two")
+Mock.advance(3)
+local boss = one.join(ERIK, "GoatedErik")
+local viewer = two.join(5, "Fan")
+local lost = two.join(42, "NewOwner")
+Mock.advance(2)
+check(#(two.server.teleports or {}) == 1 and two.server.teleports[1].player == lost and two.server.teleports[1].job == "one", "an owner in the wrong server is brought to the main room, a fan isn't")
+check(one.act(boss, "start"), "start")
+local target = one.prospects[1]
+check(one.act(boss, "pick", { id = target.id, override = true }), "pick")
+Mock.advance(3)
+check(two.draft.phase == "live" and two.draft.pickIn, "the other server shows the pick is in")
+Mock.advance(8)
+check(#two.draft.picks == 1 and two.draft.picks[1].id == target.id and two.screen.main == "pick", "and then who it was")
+two.frames(3)
+check(texts(two.clients[viewer].gui.DraftScreenMain):find(string.upper(target.name), 1, true) or texts(two.clients[viewer].gui.DraftScreenMain):find(target.name, 1, true), "on its big screen")
+check(math.abs(two.draft.deadline - one.draft.deadline) < 0.01, "with the same clock")
+check(not two.act(lost, "pick", { id = two.prospects[1].id }), "nobody picks from there")
+check(sends == 1, "the pick was sent once")
+clean("two servers")
+-- The memory store going away stops nothing.
+memory.down = true
+check(one.act(boss, "pick", { id = one.prospects[1].id, override = true }), "pick without the memory store")
+Mock.advance(8)
+check(#one.draft.picks == 2, "it counts")
+memory.down = nil
+Mock.advance(12)
+check(#two.draft.picks == 2, "and the other server catches up")
+check(one.act(boss, "pick", { id = one.prospects[1].id, override = true }), "a pick is in when the main room closes")
+Mock.advance(2.5)
+local due = one.draft.picks
+Mock.task.spawn(one.server.close)
+one.clients = {}
+Mock.advance(20)
+check(#two.draft.picks == #due + 1 and two.draft.phase == "live", "the other server takes over and finishes it")
 end
 
 -- The real league server, running on this machine with a copy of the league's data:
