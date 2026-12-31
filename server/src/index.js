@@ -1,11 +1,18 @@
 // Entry point: opens the database, starts the game API and (if a token is set) the Discord bot.
 import { config, requireGameKey } from './config.js';
+import { createBackups } from './backup.js';
 import { openDb } from './db/index.js';
 import { createLinking } from './linking.js';
 import { createApi } from './api.js';
 import { createLeague } from './league.js';
 
 requireGameKey();
+const backups = createBackups();
+try {
+  backups.onStart();
+} catch (err) {
+  console.error(`[backup] could not save a copy before starting: ${err.message}`);
+}
 const db = await openDb();
 
 // First start: load teams, the current rosters and the season history from seed/league.json.
@@ -40,17 +47,19 @@ const draft = createDraft({ db, league, office });
 
 const { healthStatus } = await import('./bot/check-setup.js');
 let bot = null;
-const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot) });
+const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot, { backups }), onFinal: (g) => office.announceFinal(g) });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
   console.log(`[api] website feeds: http://localhost:${config.port}/public/league and /public/live`);
 });
 
+backups.startDaily();
+
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });
