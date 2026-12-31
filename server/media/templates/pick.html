@@ -38,16 +38,18 @@
   .spot { position: absolute; inset: 0; background: radial-gradient(520px 640px at 50% 52%, color-mix(in srgb, var(--a) 38%, transparent), transparent 70%), radial-gradient(900px 520px at 50% 112%, rgba(0,0,0,.9), transparent 70%); }
   .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.65)); }
   .people { position: absolute; left: 0; right: 0; bottom: 70px; height: 720px; display: flex; justify-content: center; align-items: flex-end; gap: 0; }
-  .person { position: relative; width: 400px; height: 690px; display: flex; align-items: flex-end; justify-content: center; }
-  .person img { height: 640px; width: auto; max-width: none; object-fit: contain; filter: drop-shadow(0 26px 30px rgba(0,0,0,.7)); }
+  .person { position: relative; width: auto; height: 690px; display: flex; align-items: flex-end; justify-content: center; }
+  .person img { height: var(--h); width: auto; max-width: none; object-fit: contain; filter: drop-shadow(0 26px 30px rgba(0,0,0,.7)); }
   .person svg { width: 380px; height: 540px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.7)); }
-  .person.owner { margin-right: 10px; }
-  .person.player { margin-left: 10px; }
+  .person.owner { --h: 570px; margin-right: 20px; }
+  .person.owner img { max-width: 430px; }
+  .person.player { --h: 650px; margin-left: 20px; }
+  .person.player img { max-width: 540px; }
   .tag { position: absolute; bottom: -54px; left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; }
   .tag b { display: block; font: 800 26px/1 "Shoulders"; color: #fff; letter-spacing: .5px; }
   .tag small { font: 700 14px/1 "Barlow"; letter-spacing: 4px; color: var(--muted); text-transform: uppercase; }
-  .held { position: absolute; left: 50%; bottom: 330px; transform: translateX(-50%) rotate(-3deg); z-index: 3; filter: drop-shadow(0 22px 26px rgba(0,0,0,.7)); }
-  .held .badge, .held svg.badge { width: 300px !important; height: 300px !important; }
+  .held { position: absolute; left: 50%; bottom: 280px; transform: translateX(-50%) rotate(-3deg); z-index: 3; filter: drop-shadow(0 22px 26px rgba(0,0,0,.7)); }
+  .held .badge, .held svg.badge { width: 250px !important; height: 250px !important; }
   .held .badge img { width: 100%; height: 100%; object-fit: contain; }
   .held .back { position: absolute; left: 0; right: 0; top: 118px; text-align: center; font: 900 110px/1 "Shoulders"; color: var(--ink); opacity: .96; }
   .held .back small { display: block; font: 800 24px/1 "Barlow"; letter-spacing: 5px; margin-bottom: 4px; }
@@ -87,7 +89,7 @@ const chips = [
   P.ranks?.pts && P.ranks.pts <= 50 ? `<span class="chip y">#${P.ranks.pts} all-time points</span>` : "",
 ].join("");
 
-const person = (who, cls, label, sub, gk) => `<div class="person ${cls}">${who.avatarUrl ? `<img data-trim src="${E(who.avatarUrl)}">` : FBL.figure(T, cls === "player" ? d.overall : "", gk)}
+const person = (who, cls, label, sub, gk) => `<div class="person ${cls}">${who.avatarUrl ? `<img data-body src="${E(who.avatarUrl)}">` : FBL.figure(T, cls === "player" ? d.overall : "", gk)}
   <div class="tag"><b>${E(who.name || "")}</b><small>${E(sub)}</small></div></div>`;
 
 let rep = "";
@@ -120,9 +122,46 @@ document.getElementById("card").innerHTML = `
         ${person(d.owner || { name: "" }, "owner", "", d.owner?.role || "Owner", false)}
         ${person(P, "player", "", `${ord(d.overall)} overall`, goalie)}
       </div>
-      <div class="held">${FBL.badge(T, 330)}</div>
+      <div class="held">${FBL.badge(T, 250)}</div>
       <div class="stamp">${E(T.abbr)} · Draft night</div>
     </div>
   </div>`;
-FBL.ready();
+
+// Crop each avatar to the avatar itself: the biggest connected shape, so a floating pet or plane doesn't shrink them.
+function bodyCrop(img) {
+  return new Promise((done) => {
+    const go = () => {
+      try {
+        const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement("canvas");
+        c.width = W; c.height = H;
+        const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+        const px = x.getImageData(0, 0, W, H).data;
+        const S = 4, w = Math.ceil(W / S), h = Math.ceil(H / S), m = new Uint8Array(w * h), lab = new Int32Array(w * h);
+        for (let y = 0; y < H; y += S) for (let i = 0; i < W; i += S) if (px[(y * W + i) * 4 + 3] > 24) m[(y / S) * w + i / S] = 1;
+        let best = null, id = 0;
+        for (let k = 0; k < w * h; k++) {
+          if (!m[k] || lab[k]) continue;
+          id++; const st = [k]; lab[k] = id; let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+          while (st.length) {
+            const q = st.pop(), qx = q % w, qy = (q / w) | 0; n++;
+            if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = qx + dx, ny = qy + dy;
+              if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+              const nk = ny * w + nx; if (m[nk] && !lab[nk]) { lab[nk] = id; st.push(nk); }
+            }
+          }
+          if (!best || n > best.n) best = { n, x0, y0, x1, y1 };
+        }
+        if (!best) return done();
+        const sx = best.x0 * S, sy = best.y0 * S, sw = Math.min(W - sx, (best.x1 - best.x0 + 1) * S), sh = Math.min(H - sy, (best.y1 - best.y0 + 1) * S);
+        const o = document.createElement("canvas"); o.width = sw; o.height = sh;
+        o.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+        img.onload = img.onerror = () => done(); img.src = o.toDataURL("image/png");
+      } catch (e) { done(); }
+    };
+    img.complete && img.naturalWidth ? go() : (img.onload = go, img.onerror = () => done());
+  });
+}
+Promise.all([...document.querySelectorAll("img[data-body]")].map(bodyCrop)).then(() => FBL.ready());
 </script></body></html>
