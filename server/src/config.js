@@ -91,6 +91,12 @@ export const config = {
   arenaUrl: process.env.ARENA_URL || '',
   helpChannelId: process.env.HELP_CHANNEL_ID || '',
 
+  // Post-game graphics and recaps (src/media.js). Empty channel = render previews only, post nothing.
+  mediaChannelId: process.env.MEDIA_CHANNEL_ID || '',
+  mediaDir: process.env.MEDIA_DIR || '',
+  mediaCacheBytes: Number(process.env.MEDIA_CACHE_MB || 100) * 1024 * 1024,
+  robloxLookup: !/^(off|false|0)$/i.test(process.env.ROBLOX_LOOKUP || ''),
+
   resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
 };
 

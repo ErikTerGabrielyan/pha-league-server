@@ -1,0 +1,383 @@
+{
+ "milwaukee": {
+  "colors": {
+   "primary": "#955700",
+   "secondary": "#FFA200"
+  },
+  "jerseys": {
+   "milwaukee_home": {
+    "file": "assets/jerseys/milwaukee_home.png",
+    "shirtTemplate": "5998609378"
+   },
+   "milwaukee_home_alt1": {
+    "file": "assets/jerseys/milwaukee_home_alt1.png",
+    "shirtTemplate": "5998609605"
+   },
+   "milwaukee_away": {
+    "file": "assets/jerseys/milwaukee_away.png",
+    "shirtTemplate": "5998608954"
+   }
+  }
+ },
+ "winnipeg": {
+  "colors": {
+   "primary": "#0C3D7D",
+   "secondary": "#00A6FF"
+  },
+  "jerseys": {
+   "winnipeg_home": {
+    "file": "assets/jerseys/winnipeg_home.png",
+    "shirtTemplate": "5999281035"
+   },
+   "winnipeg_home_alt1": {
+    "file": "assets/jerseys/winnipeg_home_alt1.png",
+    "shirtTemplate": "5999085260"
+   },
+   "winnipeg_home_alt2": {
+    "file": "assets/jerseys/winnipeg_home_alt2.png",
+    "shirtTemplate": "6337693031"
+   },
+   "winnipeg_away": {
+    "file": "assets/jerseys/winnipeg_away.png",
+    "shirtTemplate": "5999209420"
+   }
+  }
+ },
+ "phoenix": {
+  "colors": {
+   "primary": "#7700FF",
+   "secondary": "#00C4FF"
+  },
+  "jerseys": {
+   "phoenix_home": {
+    "file": "assets/jerseys/phoenix_home.png",
+    "shirtTemplate": "6000005549"
+   },
+   "phoenix_home_alt1": {
+    "file": "assets/jerseys/phoenix_home_alt1.png",
+    "shirtTemplate": "6000005986"
+   },
+   "phoenix_away": {
+    "file": "assets/jerseys/phoenix_away.png",
+    "shirtTemplate": "6000005754"
+   }
+  }
+ },
+ "baltimore": {
+  "colors": {
+   "primary": "#2D2D2D",
+   "secondary": "#FFD62F"
+  },
+  "jerseys": {
+   "baltimore_home": {
+    "file": "assets/jerseys/baltimore_home.png",
+    "shirtTemplate": "5997559996"
+   },
+   "baltimore_home_alt1": {
+    "file": "assets/jerseys/baltimore_home_alt1.png",
+    "shirtTemplate": "5997569961"
+   },
+   "baltimore_away": {
+    "file": "assets/jerseys/baltimore_away.png",
+    "shirtTemplate": "5997567161"
+   }
+  }
+ },
+ "arctic": {
+  "colors": {
+   "primary": "#7CD6FF",
+   "secondary": "#FFFFFF"
+  },
+  "jerseys": {
+   "arctic_home": {
+    "file": "assets/jerseys/arctic_home.png",
+    "shirtTemplate": "6228667567"
+   },
+   "arctic_home_alt1": {
+    "file": "assets/jerseys/arctic_home_alt1.png",
+    "shirtTemplate": "6947232663"
+   },
+   "arctic_away": {
+    "file": "assets/jerseys/arctic_away.png",
+    "shirtTemplate": "6947232663"
+   },
+   "arctic_away_alt1": {
+    "file": "assets/jerseys/arctic_away_alt1.png",
+    "shirtTemplate": "6228667269"
+   }
+  }
+ },
+ "atlanta": {
+  "colors": {
+   "primary": "#7D7D7D",
+   "secondary": "#FFFFFF"
+  },
+  "jerseys": {
+   "atlanta_home": {
+    "file": "assets/jerseys/atlanta_home.png",
+    "shirtTemplate": "6001693951"
+   },
+   "atlanta_home_alt1": {
+    "file": "assets/jerseys/atlanta_home_alt1.png",
+    "shirtTemplate": "6001694409"
+   },
+   "atlanta_away": {
+    "file": "assets/jerseys/atlanta_away.png",
+    "shirtTemplate": "6001694157"
+   }
+  }
+ },
+ "newyork": {
+  "colors": {
+   "primary": "#2D2D2D",
+   "secondary": "#717171"
+  },
+  "jerseys": {
+   "newyork_home": {
+    "file": "assets/jerseys/newyork_home.png",
+    "shirtTemplate": "6755129507"
+   },
+   "newyork_away": {
+    "file": "assets/jerseys/newyork_away.png",
+    "shirtTemplate": "6755130057"
+   }
+  }
+ },
+ "atlantic": {
+  "colors": {
+   "primary": "#010038",
+   "secondary": "#FF0037"
+  },
+  "jerseys": {
+   "atlantic_home": {
+    "file": "assets/jerseys/atlantic_home.png",
+    "shirtTemplate": "3356989201"
+   },
+   "atlantic_home_alt1": {
+    "file": "assets/jerseys/atlantic_home_alt1.png",
+    "shirtTemplate": "6943081682"
+   },
+   "atlantic_away": {
+    "file": "assets/jerseys/atlantic_away.png",
+    "shirtTemplate": "6943081682"
+   },
+   "atlantic_away_alt1": {
+    "file": "assets/jerseys/atlantic_away_alt1.png",
+    "shirtTemplate": "3356978701"
+   }
+  }
+ },
+ "eastern": {
+  "colors": {
+   "primary": "#0062FF",
+   "secondary": "#FFAA00"
+  },
+  "jerseys": {
+   "eastern_home": {
+    "file": "assets/jerseys/eastern_home.png",
+    "shirtTemplate": "3226704705"
+   },
+   "eastern_home_alt1": {
+    "file": "assets/jerseys/eastern_home_alt1.png",
+    "shirtTemplate": "6954023034"
+   },
+   "eastern_away": {
+    "file": "assets/jerseys/eastern_away.png",
+    "shirtTemplate": "3251056581"
+   },
+   "eastern_away_alt1": {
+    "file": "assets/jerseys/eastern_away_alt1.png",
+    "shirtTemplate": "6954023034"
+   }
+  }
+ },
+ "northern": {
+  "colors": {
+   "primary": "#1A1A1A",
+   "secondary": "#0CFF00"
+  },
+  "jerseys": {
+   "northern_home": {
+    "file": "assets/jerseys/northern_home.png",
+    "shirtTemplate": "6953863566"
+   },
+   "northern_home_alt1": {
+    "file": "assets/jerseys/northern_home_alt1.png",
+    "shirtTemplate": "3226808741"
+   },
+   "northern_away": {
+    "file": "assets/jerseys/northern_away.png",
+    "shirtTemplate": "6953863566"
+   },
+   "northern_away_alt1": {
+    "file": "assets/jerseys/northern_away_alt1.png",
+    "shirtTemplate": "3250149742"
+   }
+  }
+ },
+ "mountain": {
+  "colors": {
+   "primary": "#151515",
+   "secondary": "#FFFFFF"
+  },
+  "jerseys": {
+   "mountain_home": {
+    "file": "assets/jerseys/mountain_home.png",
+    "shirtTemplate": "3833771684"
+   },
+   "mountain_away": {
+    "file": "assets/jerseys/mountain_away.png",
+    "shirtTemplate": "3862996779"
+   }
+  }
+ },
+ "caribbean": {
+  "colors": {
+   "primary": "#181818",
+   "secondary": "#D30000"
+  },
+  "jerseys": {
+   "caribbean_home": {
+    "file": "assets/jerseys/caribbean_home.png",
+    "shirtTemplate": "6954151942"
+   },
+   "caribbean_away": {
+    "file": "assets/jerseys/caribbean_away.png",
+    "shirtTemplate": "4101968212"
+   },
+   "caribbean_away_alt1": {
+    "file": "assets/jerseys/caribbean_away_alt1.png",
+    "shirtTemplate": "6954167290"
+   }
+  }
+ },
+ "philadelphia": {
+  "colors": {
+   "primary": "#1E1E1E",
+   "secondary": "#FF8C00"
+  },
+  "jerseys": {
+   "philadelphia_home": {
+    "file": "assets/jerseys/philadelphia_home.png",
+    "shirtTemplate": "6233847417"
+   },
+   "philadelphia_home_alt1": {
+    "file": "assets/jerseys/philadelphia_home_alt1.png",
+    "shirtTemplate": "6233870023"
+   },
+   "philadelphia_away": {
+    "file": "assets/jerseys/philadelphia_away.png",
+    "shirtTemplate": "6233900884"
+   }
+  }
+ },
+ "western": {
+  "colors": {
+   "primary": "#FFEA00",
+   "secondary": "#FFFFFF"
+  },
+  "jerseys": {
+   "western_home": {
+    "file": "assets/jerseys/western_home.png",
+    "shirtTemplate": "6946514289"
+   },
+   "western_home_alt1": {
+    "file": "assets/jerseys/western_home_alt1.png",
+    "shirtTemplate": "3226559960"
+   },
+   "western_away": {
+    "file": "assets/jerseys/western_away.png",
+    "shirtTemplate": "6946514289"
+   },
+   "western_away_alt1": {
+    "file": "assets/jerseys/western_away_alt1.png",
+    "shirtTemplate": "3250073270"
+   }
+  }
+ },
+ "coastal": {
+  "colors": {
+   "primary": "#FFCB8F",
+   "secondary": "#FF0000"
+  },
+  "jerseys": {
+   "coastal_home": {
+    "file": "assets/jerseys/coastal_home.png",
+    "shirtTemplate": "6951778792"
+   },
+   "coastal_home_alt1": {
+    "file": "assets/jerseys/coastal_home_alt1.png",
+    "shirtTemplate": "6951779148"
+   },
+   "coastal_away": {
+    "file": "assets/jerseys/coastal_away.png",
+    "shirtTemplate": "6951779148"
+   },
+   "coastal_away_alt1": {
+    "file": "assets/jerseys/coastal_away_alt1.png",
+    "shirtTemplate": "6951779390"
+   }
+  }
+ },
+ "miami": {
+  "colors": {
+   "primary": "#FF00FB",
+   "secondary": "#FFFFFF"
+  },
+  "jerseys": {
+   "miami_home": {
+    "file": "assets/jerseys/miami_home.png",
+    "shirtTemplate": "4341693158"
+   },
+   "miami_home_alt1": {
+    "file": "assets/jerseys/miami_home_alt1.png",
+    "shirtTemplate": "4332488550"
+   },
+   "miami_away": {
+    "file": "assets/jerseys/miami_away.png",
+    "shirtTemplate": "4332455377"
+   },
+   "miami_away_alt1": {
+    "file": "assets/jerseys/miami_away_alt1.png",
+    "shirtTemplate": "4332497307"
+   }
+  }
+ },
+ "detroit": {
+  "colors": null,
+  "jerseys": {
+   "detroit_home": {
+    "file": "assets/jerseys/detroit_home.png",
+    "shirtTemplate": "4335793294"
+   },
+   "detroit_home_alt1": {
+    "file": "assets/jerseys/detroit_home_alt1.png",
+    "shirtTemplate": "4341550742"
+   },
+   "detroit_away": {
+    "file": "assets/jerseys/detroit_away.png",
+    "shirtTemplate": "4341531269"
+   }
+  }
+ },
+ "southern": {
+  "colors": {
+   "primary": "#FF0000",
+   "secondary": "#FFFFFF"
+  },
+  "jerseys": {
+   "southern_home": {
+    "file": "assets/jerseys/southern_home.png",
+    "shirtTemplate": "3251060883"
+   },
+   "southern_away": {
+    "file": "assets/jerseys/southern_away.png",
+    "shirtTemplate": "6954534427"
+   },
+   "southern_away_alt1": {
+    "file": "assets/jerseys/southern_away_alt1.png",
+    "shirtTemplate": "3226828579"
+   }
+  }
+ }
+}

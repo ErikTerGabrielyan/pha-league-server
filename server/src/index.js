@@ -40,7 +40,9 @@ const draft = createDraft({ db, league, office });
 
 const { healthStatus } = await import('./bot/check-setup.js');
 let bot = null;
-const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot) });
+const { createMedia } = await import('./media.js');
+const media = createMedia({ db, league });
+const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot), media });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
