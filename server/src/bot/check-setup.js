@@ -18,11 +18,12 @@ export function storageKind(cfg = config, env = process.env) {
 }
 
 /** What /health says about the running server. Nothing private: no IDs, names or paths. */
-export function healthStatus(client, { cfg = config, env = process.env } = {}) {
+export function healthStatus(client, { cfg = config, env = process.env, backups = null } = {}) {
   const online = !!client?.isReady?.();
   return {
     league: cfg.leagueShort,
     storage: storageKind(cfg, env),
+    ...(backups?.enabled ? { backups: backups.list().length, lastBackupAt: backups.list()[0]?.at ?? null } : {}),
     bot: !cfg.discordToken ? 'off' : online ? 'online' : 'offline',
     ...(online ? { inLeagueDiscord: client.guilds.cache.has(cfg.discordGuildId), readsResultPosts: client.options.intents.has(GatewayIntentBits.MessageContent) } : {}),
   };
@@ -53,6 +54,7 @@ export async function checkSetup(guild, { league, cfg = config, env = process.en
   const channels = [
     ['Transactions', cfg.transactionsChannelId, CHANNEL_NEEDS],
     ['Schedule', cfg.scheduleChannelId, CHANNEL_NEEDS],
+    ['Staff requests', cfg.staffChannelId, CHANNEL_NEEDS],
     ['Link log', cfg.logChannelId, CHANNEL_NEEDS],
     ...cfg.resultsChannelIds.map((id) => ['Results', id, [CHANNEL_NEEDS[0], ['Read Message History', P.ReadMessageHistory]]]),
   ].filter(([, id]) => id);

@@ -61,3 +61,22 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Schedule games | `/schedule add`, `/schedule move`, `/schedule cancel` |
 | Load past results | `/import-results channel:#league-games` |
 | Start a real season | `/new-season` |
+| Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
+| Save a copy of the league | `/backup now` |
+| Go back to a saved copy | `/backup restore` |
+
+## For owners and coaches
+| To... | Use |
+|---|---|
+| Answer or withdraw offers | `/gm offers` |
+| Offer a free agent a contract | `/gm sign` |
+| Offer a trade (up to three players each way) | `/gm trade` |
+| Ask another team for a game | `/gm game` |
+| Ask to move a game | `/gm move` |
+| Release a player | `/gm release` |
+| Ask for a new team name, colours or logo | `/gm team` |
+
+They need a linked Roblox account. Offers can be answered in Discord or in the hub, whichever is easier.
+
+## Backups
+The server copies the league database before every update and once a day, into `backups/` next to the database on the Railway volume. It keeps the last 10 update copies, 14 daily ones and 10 made with `/backup now`. `/backup restore` saves the league as it is first, so a restore can be undone. The copies sit on the same volume, so download one with `/backup now` now and then to keep it somewhere else.

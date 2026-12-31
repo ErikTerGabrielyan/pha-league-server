@@ -61,6 +61,8 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
 | `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. |
 | `offer_move` | `gameId`, `at`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. |
+| `offer_game` | `teamId`, `at`, `venue`?, `fromTeamId`? | owner/coach, staff | Pending request for the other team. Accepting puts the game on the schedule with the asking team at home. |
+| `team_edit` | any of `name`, `color`, `color2` (`#RRGGBB`), `logo` (Roblox image ID or link), `fromTeamId`? | owner/coach, staff | Pending request that only league staff can answer. Accepting changes the team everywhere and renames its Discord role. |
 | `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or #schedule for moves). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
 
@@ -68,11 +70,13 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 
 `at` accepts epoch ms, epoch seconds, an ISO time with zone, or `"YYYY-MM-DD HH:MM"` (optional `am`/`pm`) in league time (America/New_York).
 
-Offers expire after 3 days. A move request also expires when the game starts. Accepting a sign offer voids the player's other sign offers. Every acceptance re-checks the cap and roster rules at that moment.
+Offers expire after 3 days (`team_edit` after 14). `teams[]` also carries `color2` and `logo` (a Roblox image ID, or null). A team's owner can't be traded, and only staff can release one. A team can have 10 requests waiting at once. A move request also expires when the game starts. Accepting a sign offer voids the player's other sign offers. Every acceptance re-checks the cap and roster rules at that moment.
 
 Error codes: `bad_request` 400 (also the default for rule errors such as cap or roster limits), `unauthorized` 401, `forbidden` 403, `no_offer`/`no_team`/`no_game` 404, `offer_closed`/`duplicate`/`game_started`/`game_final` 409. Always show `message`.
 
 ## Discord side
+- `/gm offers|sign|trade|game|move|release|team` does the same things as the actions above for owners and coaches. Trade, game and move requests are also sent to the other team's owner and coaches as a DM with Accept/Decline buttons, and whoever asked hears the answer.
+- Team change requests go to `STAFF_CHANNEL_ID` (or the link log) with buttons for staff; staff also see them in `/gm offers`.
 - `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule cancel game` (changes are staff only).
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.

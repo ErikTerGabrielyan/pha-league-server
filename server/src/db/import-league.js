@@ -28,7 +28,11 @@ export async function importLeague(db, data, { force = false, log = console.log,
         secondary_color: t.secondary ?? null,
       };
       const existing = await trx('teams').where({ code }).first();
-      if (existing) await trx('teams').where({ code }).update(row);
+      // A team renamed or recoloured with /team edit or by its owner keeps that, unless --force.
+      const edited = existing?.edited_at && !force;
+      if (existing) {
+        if (!edited) await trx('teams').where({ code }).update(row);
+      }
       else await trx('teams').insert({ ...row, active: !t.hx && !t.folded && (playing.size === 0 || playing.has(code)), owner_roblox_id: ownerOf[code] ?? null });
       teamCount++;
     }

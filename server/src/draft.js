@@ -111,6 +111,7 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
         nick: t.nick ?? null,
         color: t.primary ?? null,
         color2: t.secondary ?? null,
+        logo: t.logo ?? null,
         ownerId: t.ownerRobloxId ?? null,
         ownerName: t.ownerRobloxId ? (t.roster.find((p) => p.robloxUserId === String(t.ownerRobloxId))?.name ?? usernames[t.ownerRobloxId] ?? known.find({ id: t.ownerRobloxId })?.name ?? null) : null,
         capUsed: t.capUsed,

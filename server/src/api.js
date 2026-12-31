@@ -31,7 +31,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -88,7 +88,7 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
         const season = resultsSeason ?? (await league.currentSeason()).number;
         const game = await league.ingestResult(report, { season, seasonName: report.seasonLabel ?? undefined, source: 'game' });
         res.json({ ok: true, saved: true, game });
-        app.emit('game-final', game);
+        onFinal(game);
       } catch (err) {
         next(err);
       }
@@ -111,7 +111,7 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
       try {
         const game = await league.finishGame(req.params.id, req.body ?? {});
         res.json({ game });
-        app.emit('game-final', game);
+        onFinal(game);
       } catch (err) {
         next(err);
       }

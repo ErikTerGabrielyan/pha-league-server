@@ -8,7 +8,7 @@ What the FBL draft hall (`draft-hall/`) calls. Every call needs the header `X-FB
 {
   "season": { "number": 0, "name": "Test Season 0", "cap": 25, "test": true },
   "teams": [{ "id": "WPG", "name": "Winnipeg Snowpiercers", "city": "Winnipeg", "nick": "Snowpiercers",
-              "color": "#0C3D7D", "color2": "#00A6FF", "ownerId": "123", "ownerName": "Voccid", "capUsed": 5,
+              "color": "#0C3D7D", "color2": "#00A6FF", "logo": null, "ownerId": "123", "ownerName": "Voccid", "capUsed": 5,
               "players": [{ "id": "456", "name": "Someone", "role": "P", "stars": 3.5 }] }],
   "prospects": [{ "id": "789", "name": "FreeAgent", "stars": null, "position": "Defense", "registered": true }],
   "fullPool": true,

@@ -45,6 +45,7 @@ export const config = {
   createTeamRoles: (process.env.CREATE_TEAM_ROLES ?? 'true') !== 'false',
   setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
   linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel
+  staffChannelId: process.env.STAFF_CHANNEL_ID || '', // optional: owners' team name, colour and logo requests go here
   logChannelId: process.env.LINK_LOG_CHANNEL_ID || '', // optional: staff log of links/unlinks
 
   // League office.

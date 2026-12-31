@@ -82,8 +82,8 @@ export function createLeague(db, opts = {}) {
   }
 
   // ---------------------------------------------------------------- seasons and teams
-  async function currentSeason() {
-    const row = await db('seasons').where({ is_current: true }).orderBy('number', 'desc').first();
+  async function currentSeason(trx = db) {
+    const row = await trx('seasons').where({ is_current: true }).orderBy('number', 'desc').first();
     if (row) return { number: Number(row.number), cap: Number(row.team_star_cap ?? 25) };
     return { number: 30, cap: 25 };
   }
@@ -140,6 +140,7 @@ export function createLeague(db, opts = {}) {
       nick: t.nick,
       primary: t.primary_color,
       secondary: t.secondary_color,
+      logo: t.logo_asset_id ?? null, // Roblox image ID, only when someone set one
       discordRoleId: t.discord_role_id,
     }));
   }
@@ -229,7 +230,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Sign a free agent (or hire a coach) onto a team. */
-  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null }) {
+  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null, allowUnrated = false }) {
     if (!player || !/^[A-Za-z0-9_]{3,20}$/.test(player)) throw new LeagueError('bad_player', 'Give a valid Roblox username.');
     role = String(role || 'P').toUpperCase();
     if (!ROLES.includes(role)) throw new LeagueError('bad_role', 'Role must be P (player), HC or AHC.');
@@ -245,7 +246,8 @@ export function createLeague(db, opts = {}) {
       if (s === null) s = await lastStars(season, player, trx);
       if (s === null && config.defaultStars) s = config.defaultStars;
       // A draft can't stop for a missing rating: the player joins unrated and staff can /rate them later.
-      if (s === null && !draft) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
+      // The same goes for an accepted contract offer, so an owner's signing doesn't wait for staff.
+      if (s === null && !draft && !allowUnrated) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
 
       const used = await capUsed(season, t.code, trx);
       if (used + s > cap && !override) {
@@ -265,8 +267,8 @@ export function createLeague(db, opts = {}) {
       const note = draft
         ? `Round ${draft.round}, pick ${draft.overall} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
         : role === 'P'
-          ? `Signed from free agency · ${s}★${used + s > cap ? ' · cap override' : ''}`
-          : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'} · ${s}★`;
+          ? `Signed from free agency · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
+          : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'}${s === null ? '' : ` · ${s}★`}`;
       const tx = await logTransaction(trx, { season, type, player, to: t.code, role, stars: s, note, by });
       if (draft) {
         await trx('draft_picks').insert({
@@ -444,7 +446,7 @@ export function createLeague(db, opts = {}) {
         updated_at: now(),
       });
     });
-    return gameRow(await db('games').where({ id }).first());
+    return { ...gameRow(await db('games').where({ id }).first()), created: g.status !== 'final' };
   }
 
   // ---------------------------------------------------------------- results posted in #league-games
@@ -458,6 +460,11 @@ export function createLeague(db, opts = {}) {
     const all = await listTeams();
     const named = (list) => list.find((t) => t.name.toLowerCase() === String(name).trim().toLowerCase());
     let hit = named(all);
+    if (!hit) {
+      // A team that was renamed: the arena may still send the old name.
+      const was = await db('team_names').where({ name_key: keyOf(name) }).first();
+      if (was) hit = all.find((t) => t.code === was.code);
+    }
     if (!hit) {
       // A team from an earlier season (pickup games use old jerseys): file it under that team, without bringing it back.
       const old = named(await listTeams(db, { all: true }));
@@ -610,7 +617,7 @@ export function createLeague(db, opts = {}) {
         await trx('stories').insert(story);
       }
     });
-    return { id, season, home: home.code, away: away.code, created: !existing };
+    return { id, season, home: home.code, away: away.code, created: existing?.status !== 'final' };
   }
 
   function decidedTitle(r, nameA, nameB, row) {
@@ -730,7 +737,7 @@ export function createLeague(db, opts = {}) {
 
     // Teams: database wins for names and colours, archive keeps extras like jersey images.
     for (const t of await listTeams()) {
-      base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick };
+      base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick, ...(t.logo ? { logo: t.logo } : {}) };
     }
 
     // Current roster from the database.
@@ -872,11 +879,26 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Admin: rename a team or change its colours. The code stays the same, since rosters and games use it. */
-  async function editTeam({ team, name, primary, secondary }) {
+  async function editTeam({ team, name, primary, secondary, logo }) {
     const t = await getTeam(team);
+    const patch = await teamPatch({ team: t, name, primary, secondary, logo });
+    await db.transaction(async (trx) => {
+      await trx('teams').where({ code: t.code }).update({ ...patch, edited_at: now() });
+      if (patch.name && keyOf(patch.name) !== keyOf(t.name)) {
+        await trx('team_names').insert({ name_key: keyOf(t.name), code: t.code, changed_at: now() }).onConflict('name_key').merge();
+        await trx('team_names').where({ name_key: keyOf(patch.name), code: t.code }).del(); // back to an earlier name
+      }
+    });
+    return { before: t, after: await getTeam(t.code) };
+  }
+
+  /** Checks a name, colour or logo change and returns the columns it would write. */
+  async function teamPatch({ team: t, name, primary, secondary, logo }) {
     const patch = {};
     if (name !== null && name !== undefined && String(name).trim()) {
-      const n = String(name).trim();
+      const n = String(name).trim().replace(/\s+/g, ' ');
+      if (n.length < 3 || n.length > 40) throw new LeagueError('bad_request', 'A team name needs 3 to 40 characters.');
+      if (!/^[\p{L}\p{N} .'&-]+$/u.test(n)) throw new LeagueError('bad_request', 'A team name can only use letters, numbers, spaces and . \' & -');
       const clash = (await listTeams()).find((x) => x.code !== t.code && x.name.toLowerCase() === n.toLowerCase());
       if (clash) throw new LeagueError('duplicate', `${clash.name} already exists.`);
       const words = n.split(/\s+/);
@@ -884,9 +906,13 @@ export function createLeague(db, opts = {}) {
     }
     if (color(primary)) patch.primary_color = color(primary);
     if (color(secondary)) patch.secondary_color = color(secondary);
-    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name or colour.');
-    await db('teams').where({ code: t.code }).update(patch);
-    return { before: t, after: await getTeam(t.code) };
+    if (logo !== null && logo !== undefined && String(logo).trim()) {
+      const id = String(logo).trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:www\.|create\.)?roblox\.com\/\S*?)?(\d{5,20})(?:[/?#]\S*)?$/i)?.[1];
+      if (!id) throw new LeagueError('bad_request', 'Give the logo as a Roblox image ID, like 1234567890.');
+      patch.logo_asset_id = id;
+    }
+    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name, colour or logo.');
+    return patch;
   }
 
   /** Admin: remove a team. It must have nobody on its roster and no upcoming games. History is kept. */
@@ -937,6 +963,7 @@ export function createLeague(db, opts = {}) {
     setCap,
     addTeam,
     editTeam,
+    teamPatch,
     removeTeam,
     listTeams,
     teamOf,

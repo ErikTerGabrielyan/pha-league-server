@@ -385,7 +385,7 @@ function Mock.side(place: any, options: any)
 	function side.new(class) return wrap(roblox.Instance.new(class), side) end
 
 	local services = {}
-	local game: any = { CreatorId = options.creator or 1, CreatorType = roblox.Enum.CreatorType.User }
+	local game: any = { JobId = options.job or "solo", PlaceId = 1, CreatorId = options.creator or 1, CreatorType = roblox.Enum.CreatorType.User }
 	function game:BindToClose(f) side.close = f end
 	local function service(name, methods)
 		local s = adopt(roblox.Instance.new(name), nil)
@@ -437,6 +437,31 @@ function Mock.side(place: any, options: any)
 				options.store.data[k] = serde.encode("json", v)
 			end,
 		}
+	end })
+	service("MemoryStoreService", { GetHashMap = function()
+		local data = assert(options.memory, "no memory store")
+		local function up() assert(not data.down, "memory store is down") task.wait(0.05) end
+		return {
+			GetAsync = function(_, k) up() return if data[k] then serde.decode("json", data[k]) else nil end,
+			SetAsync = function(_, k, v)
+				remoteCopy(v, "memory store")
+				up()
+				local text = serde.encode("json", v)
+				assert(#text <= 32768, "over 32 KB")
+				data[k] = text
+			end,
+			UpdateAsync = function(_, k, f)
+				up()
+				local new = f(if data[k] then serde.decode("json", data[k]) else nil)
+				if new ~= nil then data[k] = serde.encode("json", new) end
+				return new
+			end,
+			RemoveAsync = function(_, k) up() data[k] = nil end,
+		}
+	end })
+	service("TeleportService", { TeleportAsync = function(_, _, players, how)
+		side.teleports = side.teleports or {}
+		for _, p in players do table.insert(side.teleports, { player = p, job = how.ServerInstanceId }) end
 	end })
 	service("Debris", { AddItem = function(_, i, s) task.delay(s, function() if D(i).parent then i:Destroy() end end) end })
 	service("TweenService", { Create = function(_, o, info, goal)

@@ -64,6 +64,16 @@ local function onState(channel: string, data: any)
 					Effects.toast(hud, `{Util.ordinal(last.overall)} pick: {last.name} to {team.Nick}`, Util.glow(team))
 				end
 			end
+		elseif data.name == "lottery" then
+			local entry = state.rosters and state.rosters[data.data.team]
+			if entry then
+				if data.data.place == 1 then
+					Effects.reveal(entry.team)
+					Effects.toast(hud, `{entry.team.Name} win the first pick`, Util.glow(entry.team))
+				else
+					Effects.pickIn(entry.team)
+				end
+			end
 		elseif data.name == "timeUp" then
 			Effects.timeUp()
 		elseif data.name == "tell" then
