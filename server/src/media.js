@@ -290,7 +290,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const prof = buildProfiles(await league.publicLeague()).find({ id: row.roblox_user_id, name: row.player_name });
     const pref = row.roblox_user_id ? await db('player_positions').where({ roblox_user_id: row.roblox_user_id }).first().catch(() => null) : null;
     const lastRow = prof?.rows?.length ? [...prof.rows].sort((a, b) => b.s - a.s)[0] : null;
-    const perRound = teamsList.filter((x) => x.code).length;
+    const perRound = (await league.listTeams()).length; // teams drafting now, not every team in the history
     const inRound = Number(row.overall) - (Number(row.round) - 1) * perRound;
     const srow = await db('seasons').where({ number: Number(season) }).first();
     const owner = await ownerName(row.team);
@@ -329,12 +329,17 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     if (inflight.has(key)) return inflight.get(key);
     const job = (async () => {
       const file = path.join(dir, 'draft', `${Number(season)}-${Number(overall)}.png`);
-      if (!force && fs.existsSync(file) && stampOk(`${file}.version`)) return { file, cached: true };
+      const row = await db('draft_picks').where({ season: Number(season), overall: Number(overall) }).first();
+      if (!row) return null;
+      // A pick can be undone and made again for someone else, so the card remembers whose it is.
+      const stamp = `${looksVersion()} ${row.team} ${row.roblox_user_id ?? ''} ${row.player_name}`;
+      const made = fs.existsSync(`${file}.version`) ? fs.readFileSync(`${file}.version`, 'utf8') : null;
+      if (!force && fs.existsSync(file) && made === stamp) return { file, cached: true };
       const data = await pickData(season, overall);
       if (!data) return null;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       await r().render('pick', data, file, { avatars: config.robloxLookup !== false });
-      fs.writeFileSync(`${file}.version`, looksVersion());
+      fs.writeFileSync(`${file}.version`, stamp);
       pruneCache(path.join(dir, 'draft'));
       return { file, data, cached: false };
     })().finally(() => inflight.delete(key));
