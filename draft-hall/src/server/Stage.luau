@@ -143,6 +143,11 @@ function Stage.toScreen(slot: string, userId: string, team: any?, settings: any)
 		model:Destroy()
 		return
 	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("Camera") then
+			d:Destroy() -- some old hats have one. Cameras never reach the players, so the count below would be off.
+		end
+	end
 	model.Name = `Hero{slot}`
 	model:SetAttribute("Hero", userId)
 	model:SetAttribute("Team", if team then team.Code else "")

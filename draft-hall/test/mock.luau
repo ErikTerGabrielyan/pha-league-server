@@ -467,6 +467,7 @@ local function r15(side)
 	handle.Name, handle.Size = "Handle", V3.new(1.5, 0.4, 1.5)
 	handle.CFrame = CF.new(40, 0, 0) -- loose, like one that was never in the world: only its weld says where it goes
 	handle.Parent = hat
+	side.new("Camera").Parent = hat -- like some old hats
 	local w = side.new("Weld")
 	w.Name, w.C0, w.C1 = "AccessoryWeld", CF.new(0, -0.1, 0), CF.new(0, 0.6, 0)
 	w.Parent = handle

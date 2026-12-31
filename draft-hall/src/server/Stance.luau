@@ -4,21 +4,20 @@
 -- one solid piece afterwards, so it can be moved by its root, or copied for the big screen.
 local Stance = {}
 
-type Side = { upper: Vector3, lower: Vector3, whole: Vector3 }
+type Side = { upper: Vector3, lower: Vector3, whole: Vector3, tuck: number? }
 type Pose = { name: string, right: Side, left: Side, body: number, head: number, tilt: number }
 
 local V = Vector3.new
 
 -- Directions as seen by the avatar: X is out from the body on that arm's side, Y is up, Z is behind.
--- upper and lower are for arms with elbows; whole is for R6, whose arms are one piece.
+-- tuck pulls the shoulder in, in arm widths. upper and lower are for arms with elbows; whole is for R6, whose arms are one piece.
 local HIP: Side = { upper = V(0.66, -0.7, 0.25), lower = V(-0.6, -0.76, -0.24), whole = V(0.42, -0.9, 0.12) }
-local DOWN: Side = { upper = V(0.2, -0.97, 0.06), lower = V(0.08, -0.96, -0.26), whole = V(0.2, -0.98, 0) }
 local RAISED: Side = { upper = V(0.5, 0.84, -0.2), lower = V(-0.1, 0.98, -0.16), whole = V(0.3, 0.95, -0.1) }
 local FLEX: Side = { upper = V(0.97, 0.14, -0.12), lower = V(-0.16, 0.97, -0.16), whole = V(0.72, 0.69, -0.1) }
-local CHEST: Side = { upper = V(-0.05, -0.78, -0.62), lower = V(-0.84, 0.4, -0.36), whole = V(-0.55, -0.25, -0.8) }
+local OPEN: Side = { upper = V(0.6, -0.78, -0.16), lower = V(0.62, 0.3, -0.72), whole = V(0.66, -0.55, -0.5) }
 local COLLAR: Side = { upper = V(0.3, -0.88, -0.36), lower = V(-0.62, 0.66, -0.42), whole = V(-0.5, -0.1, -0.86) }
-local UNDER: Side = { upper = V(-0.42, -0.76, -0.5), lower = V(-0.94, 0.02, -0.34), whole = V(-0.62, -0.42, -0.66) }
-local OVER: Side = { upper = V(-0.4, -0.38, -0.84), lower = V(-0.95, 0.08, -0.3), whole = V(-0.62, -0.18, -0.76) }
+local UNDER: Side = { upper = V(-0.16, -0.93, -0.34), lower = V(-0.96, -0.04, -0.28), whole = V(-0.62, -0.5, -0.6), tuck = 0.35 }
+local OVER: Side = { upper = V(-0.18, -0.76, -0.62), lower = V(-0.97, 0.06, -0.22), whole = V(-0.62, -0.36, -0.7), tuck = 0.5 }
 
 -- body and head are how far they turn, tilt is how far the head leans, in degrees.
 local POSES: { Pose } = {
@@ -27,7 +26,7 @@ local POSES: { Pose } = {
 	{ name = "fist", right = RAISED, left = HIP, body = 10, head = -6, tilt = -4 },
 	{ name = "flex", right = FLEX, left = FLEX, body = -8, head = 14, tilt = 0 },
 	{ name = "collar", right = COLLAR, left = COLLAR, body = 12, head = -8, tilt = 4 },
-	{ name = "heart", right = CHEST, left = DOWN, body = -14, head = 10, tilt = -3 },
+	{ name = "open", right = OPEN, left = OPEN, body = -8, head = 6, tilt = -3 },
 }
 
 -- The same player always gets the same pose, in every server.
@@ -100,7 +99,8 @@ function Stance.strike(model: Model, number: number): number
 		humanoid.RequiresNeck = false -- the neck becomes solid too, and that would count as losing it
 		humanoid.BreakJointsOnDeath = false
 	end
-	local face = facing(POSES[(number - 1) % #POSES + 1])
+	local pose = POSES[(number - 1) % #POSES + 1]
+	local face = facing(pose)
 	local all = links(model)
 	local placed: { [BasePart]: CFrame } = { [root] = root.CFrame }
 	local order = { root }
@@ -126,6 +126,9 @@ function Stance.strike(model: Model, number: number): number
 					-- Shoulders turn around the middle of the arm. The joint itself is on its inner edge, so a rolled arm would sink into the chest.
 					pivot += placed[from].Rotation * Vector3.new(-hold.X, 0, -hold.Z)
 					hold = Vector3.new(0, hold.Y, 0)
+					local right = string.find(to.Name, "^Right") ~= nil
+					local tuck = (if right then pose.right.tuck else pose.left.tuck) or 0
+					pivot += placed[from].RightVector * (if right then -1 else 1) * tuck * to.Size.X
 				end
 				placed[to] = CFrame.new(pivot) * root.CFrame.Rotation * want * CFrame.new(-hold)
 			else

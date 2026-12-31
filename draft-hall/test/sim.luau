@@ -95,7 +95,11 @@ local function world(options)
 				for _, slot in { "HeroPick", "HeroPlayer" } do
 					local now, seen = shared:FindFirstChild(slot), cs:FindFirstChild(slot)
 					if seen and (not now or now:GetAttribute("Hero") ~= seen:GetAttribute("Hero")) then seen:Destroy() seen = nil end
-					if now and not seen then now:Clone().Parent = cs end
+					if now and not seen then
+						local copy = now:Clone()
+						for _, d in copy:GetDescendants() do if d:IsA("Camera") then d:Destroy() end end -- Roblox doesn't send these
+						copy.Parent = cs
+					end
 				end
 				local rs = c.game:GetService("RunService")
 				rs.PreSimulation:fire(1 / 30)
