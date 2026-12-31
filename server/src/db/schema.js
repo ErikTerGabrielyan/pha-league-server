@@ -273,6 +273,22 @@ export async function migrate(knex) {
     });
   }
 
+  // When staff or an owner last renamed or recoloured a team, so a refreshed seed file doesn't undo it.
+  if (!(await knex.schema.hasColumn('teams', 'edited_at'))) {
+    await knex.schema.alterTable('teams', (t) => {
+      t.bigInteger('edited_at');
+    });
+  }
+
+  // Names a team used before it was renamed. The arena may keep using the old one in its results for a while.
+  if (!(await s.hasTable('team_names'))) {
+    await s.createTable('team_names', (t) => {
+      t.string('name_key', 64).primary();
+      t.string('code', 6).notNullable();
+      t.bigInteger('changed_at').notNullable();
+    });
+  }
+
   // Draft picks announced in the draft hall. Each one also has a roster row and a DRAFT transaction, saved together.
   if (!(await s.hasTable('draft_picks'))) {
     await s.createTable('draft_picks', (t) => {

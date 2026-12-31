@@ -37,16 +37,29 @@ Change `SaveName` in Config for each new draft.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 
+- **Lottery** (panel, Order tab) draws the first-round order live on the big screen, from the last place up to the first pick. Worse teams have better odds; `Draft.LotteryPicks` sets how many places are drawn. **Worst first** sets the order straight from the standings instead.
+- When the last pick is in, the screen shows a recap with every team's picks, the highest rated player and the steal of the draft.
+- If Roblox opens a second server, it shows the same draft a second or two behind. Admins, hosts, teams and players on the board are moved to the main one, and the second takes over if the main one closes.
+
 Changing the order, rounds or snake setting before the draft starts clears any traded picks.
 
-## Connect the league server
+## The league server
 
-1. Deploy a league server with FBL's data and a `GAME_API_KEY`.
-2. On the Creator Dashboard, add a secret named `fbl_game_key` with that key. Never paste it in a script.
-3. Turn on HTTP requests for the place.
-4. In Config, set `Backend.BaseUrl` and `Backend.Enabled = true`.
+The hall reads owners, rosters, free agents and all-time stats from FBL's league database. To switch that on:
 
-Rosters and free agents then come from the league, and each revealed pick is saved right away. If the server is down, picks wait and are sent when it's back. The calls are in [docs/DRAFT-API.md](../docs/DRAFT-API.md).
+1. On the Creator Dashboard, open the experience that holds the hall and add a secret named `fbl_game_key` with the league server's `GAME_API_KEY`. Never paste it in a script.
+2. Turn on **Allow HTTP Requests** in the experience's security settings.
+
+`Backend.Mode` in Config decides what happens to picks:
+
+- `"practice"` (how it ships): reads the real league but can't change it. The screens say PRACTICE. Testing in Studio is always practice.
+- `"live"`: draft night. Each revealed pick goes to the database, Discord and the website right away. If the server is down, picks wait and are sent when it's back.
+
+Practice drafts are saved apart from the live one, so draft night starts clean. Scouting lists carry over.
+
+**Before draft night:** picks go to whichever season the league is on, and that season's name shows on the admin panel. Start the new season first (`/new-season` in Discord), or the picks land in the current one and count against its rosters and star cap. Then set the mode to `"live"`, publish, and check that the panel says LIVE with the right season.
+
+Without the key, the hall runs on the league data it was built with. The calls are in [docs/DRAFT-API.md](../docs/DRAFT-API.md).
 
 ## Build and test
 
@@ -55,6 +68,12 @@ Needs [Lune](https://github.com/lune-org/lune) 0.11. From this folder:
 ```
 lune run build/build.luau dist
 lune run test/sim.luau "dist/FBL Draft Hall.rbxl"
+```
+
+To draft against a real league server on this machine, start one with an empty `SQLITE_FILE` and run the `league` part (it refuses any address that isn't localhost):
+
+```
+FBL_SERVER=http://localhost:8787 FBL_KEY=<its GAME_API_KEY> lune run test/sim.luau "dist/FBL Draft Hall.rbxl" /tmp league
 ```
 
 The test runs the real scripts through whole drafts against a stand-in for Roblox (`test/mock.luau`). It can't check lighting, physics or how avatars load, so look at those in Studio. `node build/gen-data.mjs` refreshes the stats that ship with the hall.

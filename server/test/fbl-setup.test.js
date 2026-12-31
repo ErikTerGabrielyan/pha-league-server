@@ -126,7 +126,8 @@ test('/health says where the database is and whether the bot is up', () => {
   const cfg = { leagueShort: 'FBL', databaseUrl: '', sqliteFile: '/data/fbl.sqlite', discordToken: 'x', discordGuildId: '1' };
   const env = { RAILWAY_ENVIRONMENT_ID: 'e', RAILWAY_VOLUME_MOUNT_PATH: '/data' };
   const client = { isReady: () => true, guilds: { cache: new Map([['1', {}]]) }, options: { intents: { has: () => false } } };
-  assert.deepEqual(healthStatus(client, { cfg, env }), { league: 'FBL', storage: 'volume', bot: 'online', inLeagueDiscord: true, readsResultPosts: false });
-  assert.deepEqual(healthStatus(null, { cfg, env: { RAILWAY_ENVIRONMENT_ID: 'e' } }), { league: 'FBL', storage: 'temporary', bot: 'offline' });
+  const health = (...a) => (({ memoryMb, ...rest }) => rest)(healthStatus(...a)); // the host's memory limit differs by machine
+  assert.deepEqual(health(client, { cfg, env }), { league: 'FBL', storage: 'volume', bot: 'online', inLeagueDiscord: true, readsResultPosts: false });
+  assert.deepEqual(health(null, { cfg, env: { RAILWAY_ENVIRONMENT_ID: 'e' } }), { league: 'FBL', storage: 'temporary', bot: 'offline' });
   assert.equal(healthStatus(null, { cfg: { ...cfg, discordToken: '' }, env: {} }).bot, 'off');
 });

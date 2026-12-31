@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { LeagueError } from './league.js';
 
 export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
+const MAX_OPEN_REQUESTS = 10;
 const OFFER_TTL_MS = 3 * 24 * 3600 * 1000; // offers expire after 3 days
 const n = (v) => (v === null || v === undefined ? null : Number(v));
 
@@ -51,6 +52,14 @@ export function createOffice(db, league, linking, opts = {}) {
     }
   };
 
+  /**
+   * A game is final and its box score is saved. source: 'game' (sent by the arena) or 'post' (read from #league-games).
+   * created: false when a known final was sent again or corrected. backfill: true for /import-results.
+   */
+  function announceFinal(g, { source = 'game', backfill = false } = {}) {
+    emit('final', { gameId: g.id, season: Number(g.season), home: g.home, away: g.away, source, created: g.created !== false, backfill });
+  }
+
   const gameOut = (g) =>
     g && {
       id: g.id,
@@ -93,7 +102,18 @@ export function createOffice(db, league, linking, opts = {}) {
 
   async function setOwner({ team, robloxUserId }) {
     const t = await league.getTeam(team);
-    await db('teams').where({ code: t.code }).update({ owner_roblox_id: robloxUserId ? String(robloxUserId) : null });
+    await db.transaction(async (trx) => {
+      await trx('teams').where({ code: t.code }).update({ owner_roblox_id: robloxUserId ? String(robloxUserId) : null });
+      // Where rosters carry an owner spot (FBL), it moves with the ownership.
+      const { number: season } = await league.currentSeason(trx);
+      const spots = await trx('roster').where({ season, team: t.code }).whereNull('left_at');
+      const old = spots.find((r) => r.role === 'OWN');
+      if (old && old.roblox_user_id !== String(robloxUserId ?? '')) {
+        await trx('roster').where({ id: old.id }).update({ role: 'P' });
+        const next = robloxUserId && spots.find((r) => r.roblox_user_id === String(robloxUserId));
+        if (next) await trx('roster').where({ id: next.id }).update({ role: 'OWN' });
+      }
+    });
     return { team: t, ownerRobloxId: robloxUserId ? String(robloxUserId) : null };
   }
 
@@ -201,6 +221,37 @@ export function createOffice(db, league, linking, opts = {}) {
     await db('offers').where({ status: 'pending' }).where('expires_at', '<', now()).update({ status: 'expired', responded_at: now() });
   }
 
+  /** Keeps one team from flooding the others with requests. */
+  async function assertRoom(teamCode) {
+    await expireOld();
+    const c = await db('offers').where({ from_team: teamCode, status: 'pending' }).whereNot({ kind: 'sign' }).count({ c: '*' }).first();
+    if (Number(c?.c ?? 0) >= MAX_OPEN_REQUESTS) throw new LeagueError('duplicate', `Your team already has ${MAX_OPEN_REQUESTS} requests waiting. Withdraw one first.`);
+  }
+
+  /** Everyone who runs a team: its owner, then its coaches (Roblox user IDs). */
+  async function managersOf(teamCode) {
+    const { number: season } = await league.currentSeason();
+    const t = await db('teams').where({ code: teamCode }).first();
+    const coaches = await db('roster').where({ season, team: teamCode }).whereIn('role', ['HC', 'AHC']).whereNull('left_at').whereNotNull('roblox_user_id');
+    return [...new Set([t?.owner_roblox_id, ...coaches.map((c) => c.roblox_user_id)].filter(Boolean).map(String))];
+  }
+
+  /** Discord user IDs to tell about an offer: whoever can answer it. */
+  async function answerersOf(offer) {
+    if (!linking) return [];
+    const rids = offer.kind === 'sign' ? [offer.toPlayer] : offer.toTeam ? await managersOf(offer.toTeam) : [];
+    const links = await Promise.all(rids.map((id) => linking.getLinkByRoblox(id)));
+    return [...new Set(links.filter(Boolean).map((l) => l.discordUserId))];
+  }
+
+  /** The Discord user who sent an offer, if known. */
+  async function makerOf(offer) {
+    const [where, id] = String(offer.madeBy ?? '').split(':');
+    if (where === 'discord') return id;
+    if (where === 'roblox' && linking) return (await linking.getLinkByRoblox(id))?.discordUserId ?? null;
+    return null;
+  }
+
   async function insertOffer(row) {
     const full = { status: 'pending', created_at: now(), expires_at: now() + OFFER_TTL_MS, ...row, payload: JSON.stringify(row.payload ?? {}) };
     const [id] = await db('offers').insert(full).returning('id');
@@ -232,7 +283,11 @@ export function createOffice(db, league, linking, opts = {}) {
     }
     role = String(role || 'P').toUpperCase();
     if (!['P', 'HC', 'AHC'].includes(role)) throw new LeagueError('bad_role', 'Role must be P, HC or AHC.');
-    const offer = await insertOffer({ season, kind: 'sign', from_team: t.code, to_player: rid, made_by: byLabel(actor), payload: { name: link.robloxUsername, stars: stars ?? null, role } });
+    // Say so now if it can't fit, not when the player presses Accept.
+    const known = stars ?? (await league.lastStars(season, link.robloxUsername));
+    const { cap, used } = await league.teamSummary(t.code);
+    if (known !== null && used + Number(known) > cap) throw new LeagueError('over_cap', `${t.name} would be at ${used + Number(known)}★, over the ${cap}★ cap (you're at ${used}★ now).`);
+    const offer = await insertOffer({ season, kind: 'sign', from_team: t.code, to_player: rid, made_by: byLabel(actor), payload: { name: link.robloxUsername, stars: stars ?? null, rating: known, role } });
     emit('offer', { action: 'made', offer, team: t, discordUserId: link.discordUserId });
     return offer;
   }
@@ -251,10 +306,17 @@ export function createOffice(db, league, linking, opts = {}) {
       for (const id of ids) {
         const r = await db('roster').where({ season, roblox_user_id: id, team: code }).whereNull('left_at').first();
         if (!r) throw new LeagueError('not_on_team', `A player in this trade isn't on ${code} any more.`);
+        if (r.role === 'OWN') throw new LeagueError('bad_trade', `${r.player_name} owns ${code}, so they can't be traded.`);
       }
     };
     await check(give, from.code);
     await check(get, to.code);
+    await assertRoom(from.code);
+    for (const o of await db('offers').where({ kind: 'trade', from_team: from.code, to_team: to.code, status: 'pending' })) {
+      const p = parse(o.payload);
+      const same = (a, b) => a.length === (b ?? []).length && a.every((x) => b.includes(x));
+      if (same(give, p.give) && same(get, p.get)) throw new LeagueError('duplicate', `You already sent ${to.name} that offer.`);
+    }
     const names = async (ids) => Promise.all(ids.map(nameOf));
     const offer = await insertOffer({ season, kind: 'trade', from_team: from.code, to_team: to.code, made_by: byLabel(actor), payload: { give, get, giveNames: await names(give), getNames: await names(get) } });
     emit('offer', { action: 'made', offer, team: from });
@@ -284,6 +346,40 @@ export function createOffice(db, league, linking, opts = {}) {
     return offer;
   }
 
+  /** A team proposes a game. It goes on the schedule when the other team accepts. */
+  async function offerGame({ team, toTeam, at, venue, actor = {} }) {
+    const from = await league.getTeam(team);
+    const to = await league.getTeam(toTeam);
+    if (from.code === to.code) throw new LeagueError('bad_game', 'Pick another team to play.');
+    await assertCanManage(actor, from.code);
+    const when = parseLeagueTime(at);
+    if (!when) throw new LeagueError('bad_time', 'Give the time as YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30.');
+    if (when < now()) throw new LeagueError('bad_time', 'Pick a time in the future.');
+    if (when > now() + 120 * 24 * 3600 * 1000) throw new LeagueError('bad_time', 'Pick a time in the next four months.');
+    await assertRoom(from.code);
+    for (const o of await db('offers').where({ kind: 'game', from_team: from.code, to_team: to.code, status: 'pending' })) {
+      if (parse(o.payload).at === when) throw new LeagueError('duplicate', `You already asked ${to.name} for a game at that time.`);
+    }
+    const { number: season } = await league.currentSeason();
+    const offer = await insertOffer({ season, kind: 'game', from_team: from.code, to_team: to.code, made_by: byLabel(actor), payload: { at: when, venue: venue ? String(venue).trim().slice(0, 40) || null : null }, expires_at: Math.min(now() + OFFER_TTL_MS, when) });
+    emit('offer', { action: 'made', offer, team: from });
+    return offer;
+  }
+
+  /** An owner asks to rename the team or change its colours or logo. League staff answer, because it shows everywhere. */
+  async function offerBrand({ team, name, primary, secondary, logo, actor = {} }) {
+    const t = await league.getTeam(team);
+    await assertCanManage(actor, t.code);
+    const patch = await league.teamPatch({ team: t, name, primary, secondary, logo });
+    await expireOld();
+    if (await db('offers').where({ kind: 'brand', from_team: t.code, status: 'pending' }).first()) throw new LeagueError('duplicate', 'Your last team change is still waiting for league staff. Withdraw it first to send another.');
+    const { number: season } = await league.currentSeason();
+    const payload = { name: patch.name ?? null, primary: patch.primary_color ?? null, secondary: patch.secondary_color ?? null, logo: patch.logo_asset_id ?? null };
+    const offer = await insertOffer({ season, kind: 'brand', from_team: t.code, made_by: byLabel(actor), payload, expires_at: now() + 14 * 24 * 3600 * 1000 });
+    emit('offer', { action: 'made', offer, team: t });
+    return offer;
+  }
+
   async function pendingOffer(id) {
     await expireOld();
     const o = await db('offers').where({ id: Number(id) }).first();
@@ -294,7 +390,8 @@ export function createOffice(db, league, linking, opts = {}) {
 
   async function canAnswer(o, actor = {}) {
     if (o.kind === 'sign') return !!actor.robloxUserId && String(actor.robloxUserId) === o.to_player;
-    if (actor.staff && o.kind === 'move') return true;
+    if (o.kind === 'brand') return !!actor.staff;
+    if (actor.staff && ['move', 'game'].includes(o.kind)) return true;
     return (await teamsManagedBy(actor)).includes(o.to_team);
   }
 
@@ -309,8 +406,12 @@ export function createOffice(db, league, linking, opts = {}) {
     }
     const p = parse(o.payload);
     let message;
+    const gone = async () => {
+      await db('offers').where({ id: o.id }).update({ status: 'void', responded_at: now() });
+      throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
+    };
     if (o.kind === 'sign') {
-      const result = await league.sign({ player: p.name, robloxUserId: o.to_player, team: o.from_team, stars: p.stars, role: p.role, by: `offer:${o.id}` });
+      const result = await league.sign({ player: p.name, robloxUserId: o.to_player, team: o.from_team, stars: p.stars, role: p.role, allowUnrated: true, by: `offer:${o.id}` });
       await db('offers').where({ kind: 'sign', to_player: o.to_player, status: 'pending' }).whereNot({ id: o.id }).update({ status: 'void', responded_at: now() });
       emit('transaction', { kind: 'sign', result, robloxUserId: o.to_player, player: p.name, via: 'offer' });
       message = `You signed with ${result.team.name}!`;
@@ -319,12 +420,12 @@ export function createOffice(db, league, linking, opts = {}) {
       const moves = [];
       for (const id of p.give ?? []) {
         const r = await db('roster').where({ season, roblox_user_id: id, team: o.from_team }).whereNull('left_at').first();
-        if (!r) throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
+        if (!r || r.role === 'OWN') await gone();
         moves.push({ player: r.player_name, to: o.to_team });
       }
       for (const id of p.get ?? []) {
         const r = await db('roster').where({ season, roblox_user_id: id, team: o.to_team }).whereNull('left_at').first();
-        if (!r) throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
+        if (!r || r.role === 'OWN') await gone();
         moves.push({ player: r.player_name, to: o.from_team });
       }
       const result = await league.trade({ moves, by: `offer:${o.id}` });
@@ -336,6 +437,14 @@ export function createOffice(db, league, linking, opts = {}) {
       await db('games').where({ id: g.id }).update({ starts_at: p.at, updated_at: now() });
       emit('schedule', { action: 'moved', game: gameOut(await db('games').where({ id: g.id }).first()), from: n(g.starts_at), by: `offer:${o.id}` });
       message = 'Game moved.';
+    } else if (o.kind === 'game') {
+      if (p.at < now()) throw new LeagueError('bad_time', 'That time has already passed.');
+      const game = await scheduleGame({ home: o.from_team, away: o.to_team, startsAt: p.at, venue: p.venue, actor: { staff: true } });
+      message = `Game on: ${game.id}.`;
+    } else if (o.kind === 'brand') {
+      const result = await league.editTeam({ team: o.from_team, name: p.name, primary: p.primary, secondary: p.secondary, logo: p.logo });
+      emit('brand', { ...result, via: 'offer' });
+      message = `${result.after.name} is updated.`;
     }
     await db('offers').where({ id: o.id }).update({ status: 'accepted', responded_at: now() });
     const offer = offerOut(await db('offers').where({ id: o.id }).first());
@@ -371,6 +480,7 @@ export function createOffice(db, league, linking, opts = {}) {
     const spot = await db('roster').where({ season, roblox_user_id: String(robloxUserId) }).whereNull('left_at').first();
     if (!spot) throw new LeagueError('not_on_team', "That player isn't on a team.");
     await assertCanManage(actor, spot.team);
+    if (spot.role === 'OWN' && !actor.staff) throw new LeagueError('forbidden', `${spot.player_name} owns the team. Ask league staff to change the owner.`);
     const result = await league.release({ player: spot.player_name, by: byLabel(actor) });
     emit('transaction', { kind: 'release', result, robloxUserId: String(robloxUserId), player: spot.player_name, via: 'game' });
     return result;
@@ -428,6 +538,7 @@ export function createOffice(db, league, linking, opts = {}) {
   return {
     events,
     announce: emit,
+    announceFinal,
     assertCanManage,
     teamsManagedBy,
     setOwner,
@@ -439,6 +550,11 @@ export function createOffice(db, league, linking, opts = {}) {
     offerSign,
     offerTrade,
     offerMove,
+    offerGame,
+    offerBrand,
+    managersOf,
+    answerersOf,
+    makerOf,
     answerOffer,
     withdrawOffer,
     offersFor,

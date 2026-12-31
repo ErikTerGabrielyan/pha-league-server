@@ -44,6 +44,11 @@ function Who.owner(entry: any): any?
 			return p
 		end
 	end
+	-- An owner who isn't on the roster yet, as at the start of a season.
+	local team = entry.team
+	if team.LeagueOwner and team.OwnerName then
+		return { id = tostring(team.LeagueOwner), name = team.OwnerName, role = "OWN" }
+	end
 	return nil
 end
 

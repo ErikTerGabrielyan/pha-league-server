@@ -1,0 +1,334 @@
+// FBL media: post-game graphics (final score, box score, Player of the Game) with a written recap, plus the weekly
+// Players of the Week and standings images. Everything is read from the league database, so it works the same for
+// games sent by the arena, read from #league-games or imported with /import-results.
+//
+// Rendering uses headless Chromium (media/render.js). It starts only when an image is needed and closes when idle.
+// If Chromium is missing or crashes, a warning is logged and the API and bot carry on.
+//
+// Discord posting is OFF unless MEDIA_CHANNEL_ID is set. Staff can always preview the images over HTTP:
+//   GET /media/games/:id/final.png | boxscore.png | potg.png | recap.json
+//   GET /media/week.png        Players of the Week (best single-game lines of the last 7 days)
+//   GET /media/standings.png   current-season standings
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { config } from './config.js';
+
+const require = createRequire(import.meta.url);
+const MEDIA_ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'media');
+const GAME_FILES = ['final.png', 'boxscore.png', 'potg.png', 'recap.json'];
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+// Chromium needs a few hundred MB. On a host with less than this in all, images are refused rather than risk the
+// host stopping the whole server for running out of memory.
+const MIN_MEMORY_MB = 1200;
+export function memoryLimitMb() {
+  const limit = process.constrainedMemory?.() ?? 0;
+  return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
+}
+
+const load = (m) => require(path.join(MEDIA_ROOT, m));
+
+/** Where cached images live: next to the SQLite file on the volume, or MEDIA_DIR. */
+export function mediaDir() {
+  if (config.mediaDir) return config.mediaDir;
+  const sqlite = config.sqliteFile;
+  if (sqlite && sqlite !== ':memory:') return path.join(path.dirname(path.resolve(sqlite)), 'media');
+  return path.resolve('data', 'media');
+}
+
+/** Delete the oldest cached folders/files until the cache is under the cap (default 100 MB). */
+export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) {
+  if (!fs.existsSync(dir)) return 0;
+  const entries = [];
+  const sizeOf = (p) => {
+    const st = fs.statSync(p);
+    if (!st.isDirectory()) return st.size;
+    return fs.readdirSync(p).reduce((s, f) => s + sizeOf(path.join(p, f)), 0);
+  };
+  for (const name of fs.readdirSync(dir)) {
+    const p = path.join(dir, name);
+    const st = fs.statSync(p);
+    entries.push({ p, size: sizeOf(p), at: st.mtimeMs });
+  }
+  let total = entries.reduce((s, e) => s + e.size, 0);
+  let removed = 0;
+  for (const e of entries.sort((a, b) => a.at - b.at)) {
+    if (total <= capBytes) break;
+    fs.rmSync(e.p, { recursive: true, force: true });
+    total -= e.size;
+    removed++;
+  }
+  return removed;
+}
+
+export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null } = {}) {
+  const r = () => {
+    if (renderer) return renderer;
+    const mb = memoryLimitMb();
+    if (mb && mb < MIN_MEMORY_MB) throw new Error(`this server only has ${mb} MB of memory, and graphics need ${MIN_MEMORY_MB} MB`);
+    return load('render.js');
+  };
+  const adapter = () => load('pipeline/from-result.js');
+  const writer = () => recapWriter ?? load('pipeline/recap.js');
+  const inflight = new Map();
+
+  async function teamRegistry() {
+    const out = {};
+    for (const t of await league.listTeams(db, { all: true })) out[t.name.toLowerCase()] = t;
+    return out;
+  }
+
+  /** The game, rebuilt from the database in the shape the graphics pipeline reads. Null if it isn't final. */
+  async function gameResult(gameId) {
+    const g = await db('games').where({ id: String(gameId) }).first();
+    if (!g || g.status !== 'final') return null;
+    const teams = await league.listTeams(db, { all: true });
+    const nameOf = (code) => teams.find((t) => t.code === code)?.name ?? code;
+    const awayName = nameOf(g.away), homeName = nameOf(g.home);
+    const lines = await db('stat_lines').where({ game_id: g.id }).orderBy('id');
+    const box = { [awayName]: { players: [] }, [homeName]: { players: [] } };
+    for (const team of [g.away, g.home]) {
+      const byName = new Map();
+      for (const l of lines.filter((x) => x.team === team)) {
+        const key = l.player_name.toLowerCase();
+        const p = byName.get(key) ?? { name: l.player_name, id: l.roblox_user_id, min: 0, pts: 0, ast: 0, sm: 0, sa: 0, tka: 0, int: 0, to: 0, sv: 0, ga: 0 };
+        for (const k of ['min', 'pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga']) p[k] += Number(l[k] ?? 0);
+        byName.set(key, p);
+      }
+      box[nameOf(team)].players = [...byName.values()].map((p) => ({ ...p, min: Math.round(p.min * 100) / 100 }));
+    }
+    // Awards: saved with the game's result story (MVP in player/dek, keeper and defensive in body).
+    const story = await db('stories').where({ game_id: g.id }).first();
+    const awards = {};
+    if (story?.player) awards.mvp = { player: story.player, line: String(story.dek ?? '').replace(/^MVP [^:]*:\s*/, '') };
+    for (const para of story?.body ? safeJson(story.body, []) : []) {
+      const m = /^(Goalkeeper|Defensive player) of the game: (.+?) \((.*)\)\.$/.exec(para);
+      if (m) awards[m[1] === 'Goalkeeper' ? 'goalkeeper' : 'defensive'] = { player: m[2], line: m[3] };
+    }
+    const season = await db('seasons').where({ number: g.season }).first();
+    const winner = league && g.decided ? (g.decided === 'TIE' ? null : nameOf(g.decided)) : Number(g.home_score) > Number(g.away_score) ? homeName : Number(g.away_score) > Number(g.home_score) ? awayName : null;
+    return {
+      gameId: g.id,
+      seasonLabel: season?.name ?? `Season ${g.season}`,
+      teams: [awayName, homeName],
+      score: { [awayName]: Number(g.away_score), [homeName]: Number(g.home_score) },
+      overtime: Number(g.period) > 2,
+      winner,
+      decided: g.decided ?? null,
+      awards,
+      box,
+      startsAt: Number(g.starts_at ?? g.updated_at),
+    };
+  }
+
+  /** Render (or reuse) one game's three images and recap. Returns { dir, data, recap, files } or null. */
+  function renderGame(gameId, { force = false } = {}) {
+    const key = String(gameId);
+    if (inflight.has(key)) return inflight.get(key);
+    const job = (async () => {
+      const out = path.join(dir, 'games', key.replace(/[^A-Za-z0-9-]/g, ''));
+      const have = GAME_FILES.every((f) => fs.existsSync(path.join(out, f)));
+      if (have && !force) {
+        return { dir: out, data: safeJson(fs.readFileSync(path.join(out, 'data.json'), 'utf8'), null), recap: safeJson(fs.readFileSync(path.join(out, 'recap.json'), 'utf8'), null), files: GAME_FILES.slice(0, 3).map((f) => path.join(out, f)), cached: true };
+      }
+      const result = await gameResult(key);
+      if (!result) return null;
+      // A forfeit has no box score, so there is nothing to draw.
+      if (!Object.values(result.box).some((t) => t.players.length)) return null;
+      const data = adapter().toTemplateData(result, { league: config.leagueShort || 'FBL', stage: result.seasonLabel, teams: await teamRegistry(), date: isoDate(result.startsAt) });
+      fs.mkdirSync(out, { recursive: true });
+      const files = [];
+      for (const t of ['final', 'boxscore', 'potg']) {
+        const file = path.join(out, `${t}.png`);
+        await r().render(t, data, file, { avatars: !data.potg?.avatarUrl && config.robloxLookup !== false });
+        files.push(file);
+      }
+      const recap = await writer().writeRecap(data, { logger });
+      fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
+      fs.writeFileSync(path.join(out, 'recap.json'), JSON.stringify(recap, null, 2));
+      pruneCache(path.join(dir, 'games'));
+      return { dir: out, data, recap, files, cached: false };
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, job);
+    return job;
+  }
+
+  /** Data for the Players of the Week card: the best single-game lines of the last 7 days, one per player, up to 4. */
+  async function weekData({ until = Date.now(), days = 7 } = {}) {
+    const since = until - days * 24 * 3600 * 1000;
+    const games = await db('games').where({ status: 'final' }).andWhere('updated_at', '>=', since).andWhere('updated_at', '<=', until);
+    if (!games.length) return null;
+    const teamsList = await league.listTeams(db, { all: true });
+    const lines = await db('stat_lines').whereIn('game_id', games.map((g) => g.id));
+    const byGame = Object.fromEntries(games.map((g) => [g.id, g]));
+    const merged = new Map();
+    for (const l of lines) {
+      const k = `${l.game_id}|${l.player_name.toLowerCase()}`;
+      const p = merged.get(k) ?? { game: l.game_id, team: l.team, name: l.player_name, pos: 'F', min: 0, pts: 0, ast: 0, sm: 0, sa: 0, tka: 0, int: 0, to: 0, sv: 0, ga: 0, field: false };
+      for (const c of ['min', 'pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga']) p[c] += Number(l[c] ?? 0);
+      if (l.pos === 'F') p.field = true;
+      merged.set(k, p);
+    }
+    const score = (p) => p.pts * 1.0 + p.ast * 0.8 + (p.tka + p.int) * 0.45 - p.to * 0.4 + p.sv * 0.5 - p.ga * 0.25 + (p.sa ? (p.sm / p.sa - 0.35) * 4 : 0);
+    const best = new Map();
+    for (const p of merged.values()) {
+      p.pos = p.field ? 'F' : 'GK';
+      const s = score(p);
+      const prev = best.get(p.name.toLowerCase());
+      if (!prev || s > prev.s) best.set(p.name.toLowerCase(), { p, s });
+    }
+    const top = [...best.values()].sort((a, b) => b.s - a.s).slice(0, 4);
+    const teams = {};
+    const teamOut = (code) => {
+      const t = teamsList.find((x) => x.code === code) ?? { code, name: code };
+      const extra = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+      const { code: _c, ...rest } = extra;
+      teams[code] = rest;
+    };
+    const cards = top.map(({ p }, i) => {
+      const g = byGame[p.game];
+      const opp = p.team === g.home ? g.away : g.home;
+      teamOut(p.team);
+      teamOut(opp);
+      const mine = p.team === g.home ? Number(g.home_score) : Number(g.away_score);
+      const theirs = p.team === g.home ? Number(g.away_score) : Number(g.home_score);
+      const stat = p.pos === 'GK' ? { pos: 'GK', min: p.min, sv: p.sv, ga: p.ga, ast: p.ast, int: p.int, to: p.to } : { pos: 'F', min: p.min, pts: p.pts, ast: p.ast, sm: p.sm, sa: p.sa, tka: p.tka, int: p.int, to: p.to };
+      const card = { name: p.name, team: p.team, opp, score: mine, oppScore: theirs, date: usDate(Number(g.starts_at ?? g.updated_at)), number: i + 1, p: stat };
+      const pose = poseFor(p.name);
+      if (pose) card.avatarUrl = pose;
+      return card;
+    });
+    const cur = await league.currentSeason();
+    const srow = await db('seasons').where({ number: cur.number }).first();
+    return { league: config.leagueShort || 'FBL', title: 'Players of the Week', subtitle: `Week of ${usDate(since).replace(/\/\d{4}$/, '')}`, teams, cards };
+  }
+
+  async function standingsData() {
+    const pub = await league.publicLeague();
+    const n = pub.league.currentSeason;
+    const season = pub.seasons.find((s) => s.n === n);
+    if (!season?.standings?.length) return null;
+    const teams = {};
+    for (const row of season.standings) {
+      const t = pub.teams[row.team] ?? { name: row.team };
+      const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [String(t.name).toLowerCase()]: { code: row.team, ...t } });
+      teams[row.team] = rest;
+    }
+    const rows = season.standings.map((s) => ({ team: s.team, w: s.w, l: s.l, conf: s.conf ?? null, gb: s.gb ?? '-', pf: s.pf, pa: s.pa }));
+    return { league: config.leagueShort || 'FBL', title: 'Standings', subtitle: season.name ?? `Season ${n}`, teams, groups: [{ name: 'Overall', rows }] };
+  }
+
+  /** Weekly images are cached for an hour. kind: 'week' | 'standings'. */
+  function renderLeagueImage(kind, { force = false, maxAgeMs = 3600 * 1000 } = {}) {
+    const key = `league:${kind}`;
+    if (inflight.has(key)) return inflight.get(key);
+    const job = (async () => {
+      const file = path.join(dir, `${kind}.png`);
+      if (!force && fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < maxAgeMs) return { file, cached: true };
+      const data = kind === 'week' ? await weekData() : await standingsData();
+      if (!data) return null;
+      await r().render(kind === 'week' ? 'potg-week' : 'standings', data, file, { avatars: config.robloxLookup !== false });
+      return { file, data, cached: false };
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, job);
+    return job;
+  }
+
+  return { gameResult, renderGame, weekData, standingsData, renderLeagueImage, dir };
+}
+
+/** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
+export function gameMessage(rendered) {
+  const { data, recap, files } = rendered;
+  const a = data.away, h = data.home;
+  const winner = data.score[a] === data.score[h] ? null : data.score[a] > data.score[h] ? a : h;
+  const color = parseInt(String((winner && (data.teams[winner].accent || data.teams[winner].secondary)) || '#fbe30c').replace('#', ''), 16) || 0xfbe30c;
+  return {
+    content: `**FINAL${data.ot ? ' (OT)' : ''}** · ${data.teams[a].name} ${data.score[a]} - ${data.score[h]} ${data.teams[h].name}`,
+    embeds: [
+      {
+        title: String(recap.headline).slice(0, 256),
+        description: `${recap.recap}\n\n${recap.storylines.map((s) => `• ${s}`).join('\n')}`.slice(0, 4000),
+        color,
+        image: { url: 'attachment://final.png' },
+        footer: { text: `${data.league} · ${data.stage} · Game ID ${data.gameId}` },
+      },
+    ],
+    files: files.map((f) => ({ attachment: f, name: path.basename(f) })),
+    allowedMentions: { parse: [] },
+  };
+}
+
+/**
+ * Hook media into the bot. Called next to wireOfficeEvents.
+ * On every final: refresh the cached images, and post to MEDIA_CHANNEL_ID (if set) only the first time a game
+ * becomes final and never for /import-results backfills. Errors are logged here and never escape.
+ */
+export function wireMedia(client, { office, league, db, logger = console, media = null } = {}) {
+  const m = media ?? createMedia({ db, league, logger });
+  const channelId = config.mediaChannelId;
+  if (!channelId) logger.log('[media] MEDIA_CHANNEL_ID not set: graphics render for previews only, nothing is posted');
+  office?.events?.on('final', ({ gameId, created, backfill } = {}) => {
+    const shouldPost = Boolean(channelId && created && !backfill);
+    // Only spend a render now if we're posting or replacing an image someone already looked at.
+    const cached = fs.existsSync(path.join(m.dir, 'games', String(gameId ?? '').replace(/[^A-Za-z0-9-]/g, '')));
+    if (!shouldPost && !cached) return;
+    (async () => {
+      const rendered = await m.renderGame(gameId, { force: true });
+      if (!rendered || !shouldPost) return;
+      const channel = await client.channels.fetch(channelId);
+      await channel.send(gameMessage(rendered));
+      logger.log(`[media] posted graphics for ${gameId}`);
+    })().catch((err) => logger.warn(`[media] ${gameId}: ${err.message}`));
+  });
+  return m;
+}
+
+/** Express routes for previews. Never renders for a game that isn't final. */
+export function mediaRoutes(app, media, logger = console) {
+  const send = (res, file) => res.set('Cache-Control', 'public, max-age=300').sendFile(path.resolve(file));
+  app.get('/media/games/:id/:file', async (req, res) => {
+    const file = String(req.params.file);
+    if (!GAME_FILES.includes(file) || !/^[A-Za-z0-9-]{1,32}$/.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
+    try {
+      const out = await media.renderGame(req.params.id);
+      if (!out) return res.status(404).json({ error: 'not_found', message: 'No final game with a box score under that ID.' });
+      send(res, path.join(out.dir, file));
+    } catch (err) {
+      logger.warn(`[media] preview ${req.params.id}: ${err.message}`);
+      res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
+    }
+  });
+  for (const kind of ['week', 'standings']) {
+    app.get(`/media/${kind}.png`, async (req, res) => {
+      try {
+        const out = await media.renderLeagueImage(kind);
+        if (!out) return res.status(404).json({ error: 'not_found', message: kind === 'week' ? 'No games in the last 7 days.' : 'No standings yet.' });
+        send(res, out.file);
+      } catch (err) {
+        logger.warn(`[media] ${kind}: ${err.message}`);
+        res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
+      }
+    });
+  }
+}
+
+function poseFor(name) {
+  const d = path.join(MEDIA_ROOT, 'assets', 'renders', String(name).toLowerCase());
+  const pose = ['throw_side', 'stride_hold', 'arm_up'].find((f) => fs.existsSync(path.join(d, `${f}.png`)));
+  return pose ? `../assets/renders/${String(name).toLowerCase()}/${pose}.png` : null;
+}
+function safeJson(s, dflt) {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return dflt;
+  }
+}
+const isoDate = (ms) => new Date(ms || Date.now()).toISOString().slice(0, 10);
+const usDate = (ms) => {
+  const d = new Date(ms || Date.now());
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`;
+};
+export { WEEK_MS };

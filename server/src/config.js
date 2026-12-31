@@ -45,6 +45,7 @@ export const config = {
   createTeamRoles: (process.env.CREATE_TEAM_ROLES ?? 'true') !== 'false',
   setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
   linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel
+  staffChannelId: process.env.STAFF_CHANNEL_ID || '', // optional: owners' team name, colour and logo requests go here
   logChannelId: process.env.LINK_LOG_CHANNEL_ID || '', // optional: staff log of links/unlinks
 
   // League office.
@@ -90,6 +91,12 @@ export const config = {
   gameName: process.env.GAME_NAME || '',
   arenaUrl: process.env.ARENA_URL || '',
   helpChannelId: process.env.HELP_CHANNEL_ID || '',
+
+  // Post-game graphics and recaps (src/media.js). Empty channel = render previews only, post nothing.
+  mediaChannelId: process.env.MEDIA_CHANNEL_ID || '',
+  mediaDir: process.env.MEDIA_DIR || '',
+  mediaCacheBytes: Number(process.env.MEDIA_CACHE_MB || 100) * 1024 * 1024,
+  robloxLookup: !/^(off|false|0)$/i.test(process.env.ROBLOX_LOOKUP || ''),
 
   resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
 };

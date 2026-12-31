@@ -1,5 +1,6 @@
 // HTTP API that Roblox game servers call. Every /v1 route needs the X-FBL-Game-Key header.
 import crypto from 'node:crypto';
+import { mediaRoutes } from './media.js';
 import express from 'express';
 import { LinkError } from './linking.js';
 import { LeagueError } from './league.js';
@@ -26,11 +27,12 @@ const STATUS_FOR = {
   duplicate: 409,
   no_player: 404,
   pick_taken: 409,
+  season_changed: 409,
   on_team: 409,
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, media = null, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -88,7 +90,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         const game = await league.ingestResult(report, { season, seasonName: report.seasonLabel ?? undefined, source: 'game' });
         await live?.linkResult(game.id, game).catch((err) => logger.error('[live] could not link the replay', err));
         res.json({ ok: true, saved: true, game });
-        app.emit('game-final', game);
+        onFinal(game);
       } catch (err) {
         next(err);
       }
@@ -111,7 +113,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const game = await league.finishGame(req.params.id, req.body ?? {});
         res.json({ game });
-        app.emit('game-final', game);
+        onFinal(game);
       } catch (err) {
         next(err);
       }
@@ -200,6 +202,9 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     }
     app.use('/public', pub);
   }
+
+  // Post-game graphics previews (src/media.js).
+  if (media) mediaRoutes(app, media, logger);
 
   app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
 
