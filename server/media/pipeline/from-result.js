@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const TEAMS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "teams.json"), "utf8"));
+const TEAMS = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "config", "teams.json"), "utf8"));
 
 const n = (v) => {
   const x = Number(v ?? 0);
