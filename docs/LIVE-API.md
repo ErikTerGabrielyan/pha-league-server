@@ -36,8 +36,8 @@ Needs `X-FBL-Game-Key`. `:id` is made by the arena (`live-20261231013000-abc123`
 Coordinates are in studs: x is 0 at Home's goal line and 240 at Away's, z is 0 to 188 across the field.
 
 The answer is `{ "ok": true, "plays": 12 }`: how many plays the server has. The arena sends the plays after that number, so a lost
-request or a server restart fills itself in. Sending a batch twice changes nothing. `404 no_team` means one of the names isn't a
-league team (a custom team, for example), and the arena stops trying for that game.
+request or a server restart fills itself in. Sending a batch twice changes nothing. `404 no_team` means one of the names isn't a current
+league team (a custom or past team, for example), and the arena stops trying until the next match.
 
 ## `GET /public/games/:id/stream`
 

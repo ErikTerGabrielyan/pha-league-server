@@ -72,6 +72,18 @@ test('needs the game key and two league teams, and never makes up a team', async
   assert.equal((await watch(ID)).status, 404);
 });
 
+test('refuses past teams, and knows a renamed team by its old name', async () => {
+  await db('teams').insert([['LAK', 'Lakeside Labradors', false], ['AST', 'Atlantic Astros', false], ['EDM', 'Edmonton Elders', true]].map(([code, name, active]) => ({ code, slug: code.toLowerCase(), name, abbreviation: code, active })));
+  await db('team_names').insert({ name_key: 'edmonton oldnames', code: 'EDM', changed_at: 1 });
+  const from = (home, away, id) => post(`/v1/live/${id}`, batch({ game: { home, away, job: 'zzz999' } }));
+  const both = await from('Lakeside Labradors', 'Atlantic Astros', 'live-past-1');
+  const one = await from('Philadelphia Phantoms', 'Atlantic Astros', 'live-past-2');
+  assert.deepEqual([both.body.error, one.body.error], ['no_team', 'no_team']);
+  assert.equal((await from('Edmonton Oldnames', 'Philadelphia Phantoms', 'live-renamed')).status, 200);
+  live.stop();
+  live = make(); // forget it again
+});
+
 test('frames, plays and the box score reach a viewer, with site names', async () => {
   const a = await post(`/v1/live/${ID}`, batch({ frames: [frame(1)] }));
   assert.deepEqual(a.body, { ok: true, plays: 0 });

@@ -10,7 +10,7 @@ local task = require("@lune/task")
 
 local URL, KEY = process.args[1], process.args[2]
 local SPEED, HALF = tonumber(process.args[3]) or 1, (tonumber(process.args[4]) or 10) * 60
-local MODE = process.args[5] or "" -- "scrimmage": a game that must not be sent
+local MODE = process.args[5] or "" -- "scrimmage": a game that must not be sent; "casual": teams the league server refuses
 local began = os.clock()
 local function clock() return (os.clock() - began) * SPEED end
 local function wait_(n) return task.wait((n or 0) / SPEED) end
@@ -74,7 +74,7 @@ function TM.players(t)
 end
 local passed = { stat = 0, state = 0 }
 local BallLog = { stat = function() passed.stat += 1 end, state = function() passed.state += 1 end } -- the originals must still be called
-local TeamNames = { name = function(t) return t == "Home" and "Philadelphia Phantoms" or "Northern Nightmares" end }
+local TeamNames = { name = function(t) if MODE == "casual" then return t == "Home" and "Lakeside Labradors" or "Atlantic Astros" end return t == "Home" and "Philadelphia Phantoms" or "Northern Nightmares" end }
 
 local GD = node("GameDirector", {}, { module("Config", Config), module("BallManager", BM), module("Officiating", OF), module("TeamManager", TM), module("BallLog", BallLog) })
 local setup = node("LeagueSetup")

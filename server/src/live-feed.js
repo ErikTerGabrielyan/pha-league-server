@@ -61,15 +61,18 @@ export function createLiveFeed(db, opts = {}) {
     return ready;
   }
 
-  // Only teams the league already has: a custom or pickup team name must not create one.
+  // Only the league's current teams. A custom name must not create a team, and matches between past teams (the
+  // arena's casual match-ups use their jerseys) aren't league games.
   async function teamCode(name) {
     const key = text(name, 64).toLowerCase();
     if (!key) return null;
-    const rows = await db('teams').select('code', 'name', 'active');
-    const alias = aliases[key];
-    if (alias && rows.some((t) => t.code === alias)) return alias;
-    const hits = rows.filter((t) => t.name.toLowerCase() === key);
-    return (hits.find((t) => t.active) ?? hits[0])?.code ?? null;
+    const rows = (await db('teams').select('code', 'name', 'active')).filter((t) => t.active);
+    const current = (code) => rows.find((t) => t.code === code)?.code;
+    const named = current(aliases[key]) ?? rows.find((t) => t.name.toLowerCase() === key)?.code;
+    if (named) return named;
+    // A renamed team: the arena may still send the old name.
+    const was = await db('team_names').where({ name_key: key }).first();
+    return (was && current(was.code)) ?? null;
   }
 
   // The website files everyone under one name per Roblox account, so an old or new username shows as that name.

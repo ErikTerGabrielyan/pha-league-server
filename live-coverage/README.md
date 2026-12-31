@@ -12,7 +12,7 @@ game replays and the highlight clipper (`clipper.html` on the website).
 It only listens: to BallManager's and Officiating's signals, and to the two calls GameDirector already makes to BallLog (`stat` and
 `state`), which it passes straight on. If the league server is down, the game carries on.
 
-It sends one web request a second. Scrimmages, `/testauto` matches on live servers and custom teams are not sent.
+It sends one web request a second. Scrimmages and `/testauto` matches on live servers are not sent. The league server turns down custom and past teams (the default casual match-ups): the script says so once, then stays quiet until the next match.
 
 **Studio:** a `LeagueServerTest` StringValue in ServerStorage (Value = key, attribute `Url`) points it at a test server, like `LeagueServerLink`.
 

@@ -29,6 +29,7 @@ local statsFolder = RS:WaitForChild("GameStats"):WaitForChild("PlayerStats")
 local FIELD = Config.Field
 
 local live = nil -- the game being sent
+local refused = false -- the league server turned this match down: nothing more is sent until the next one
 local shot = nil -- a shot in the air: {p = roster number, at}
 local called = nil -- the last call an official made on a player: {why, at}
 
@@ -172,9 +173,17 @@ local function send(game_, url, key)
 		game_.boxSent = boxText
 		return true, reply.ended or ending
 	end
+	-- a refusal from the league server itself names an error; its host's own error pages (during an update, say) don't
+	local read, reply = pcall(function() return HttpService:JSONDecode(res.Body) end)
+	local reason = ok and read and type(reply) == "table" and type(reply.error) == "string" and reply.error or nil
 	local why = ok and ("the league server answered " .. res.StatusCode .. " " .. string.sub(res.Body, 1, 160)) or tostring(res)
-	if ok and res.StatusCode >= 400 and res.StatusCode < 500 and res.StatusCode ~= 429 then
-		warn("[LiveCoverage] this game isn't shown live: " .. why)
+	if reason and res.StatusCode >= 400 and res.StatusCode < 500 and res.StatusCode ~= 429 then
+		if live == game_ and not game_.over then refused = true end
+		if reason == "no_team" then
+			print("[LiveCoverage] " .. game_.home .. " vs " .. game_.away .. " isn't a league game, so it isn't sent")
+		else
+			warn("[LiveCoverage] this game isn't shown live: " .. why)
+		end
 		return true, true -- it refused: trying again won't help
 	end
 	return false, why
@@ -226,7 +235,9 @@ end
 -- ===== what happened =====
 local PERIODS = {"1st half", "2nd half", "Overtime"}
 local function onState(_, new)
-	if new == "TipOff" and (not live or live.over) then start() end
+	if new == "PostGame" or new == "WaitingForPlayers" or new == "Intermission" then refused = false end
+	-- every half starts with a TipOff, so a match that was refused must not start again at the next one
+	if new == "TipOff" and not refused and (not live or live.over) then start() end
 	if not live then return end
 	if new == "Timeout" then
 		addPlay("timeout", {text = "Timeout"})
