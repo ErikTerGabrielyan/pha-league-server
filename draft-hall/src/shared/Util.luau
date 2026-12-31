@@ -22,7 +22,7 @@ function Util.ink(c: Color3): Color3
 end
 
 -- Text in a team's color that still reads on the dark screen: whichever team color is brighter, lifted if both are dark.
-function Util.bright(team: any): Color3
+function Util.glow(team: any): Color3
 	local a, b = Util.color(team.Primary), Util.color(team.Secondary)
 	local function sat(c: Color3): number
 		local _, s, v = c:ToHSV()
@@ -35,10 +35,35 @@ function Util.bright(team: any): Color3
 	return best
 end
 
--- The color lights and particles use. Black doesn't glow, so dark teams use their second color.
-function Util.glow(team: any): Color3
-	return Util.bright(team)
+-- The team's color for text and lines on the dark panels: its glow if that's light enough to read, otherwise a colorful
+-- second color, otherwise the glow made lighter.
+function Util.bright(team: any): Color3
+	local glow, second = Util.glow(team), Util.color(team.Secondary)
+	if Util.luma(glow) >= 0.32 then
+		return glow
+	end
+	local _, s, v = second:ToHSV()
+	if Util.luma(second) >= 0.32 and s * v >= 0.35 then
+		return second
+	end
+	while Util.luma(glow) < 0.32 do
+		glow = glow:Lerp(Color3.new(1, 1, 1), 0.1)
+	end
+	return glow
 end
+
+-- Text and lines on top of the team's main color: the second color, or black or white, when the bright one is too close
+-- to the background.
+function Util.onTeam(team: any): Color3
+	local back = Util.color(team.Primary)
+	local function gap(c: Color3): number
+		return math.abs(Util.luma(c) - Util.luma(back))
+	end
+	local bright, second = Util.bright(team), Util.color(team.Secondary)
+	return if gap(bright) >= 0.2 then bright elseif gap(second) >= 0.2 then second else Util.ink(back)
+end
+
+-- The color lights and particles use. Black doesn't glow, so dark teams use their second color.
 
 function Util.ordinal(n: number): string
 	local t = n % 100

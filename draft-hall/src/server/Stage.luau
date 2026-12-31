@@ -90,7 +90,8 @@ function Stage.show(pad: BasePart, userId: string, team: any, settings: any)
 		model:ScaleTo(settings.AvatarScale)
 	end)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
-	local top = pad.Position + Vector3.new(0, pad.Size.Y / 2 + 3 * settings.AvatarScale, 0)
+	-- The pad is a cylinder on its side, so its thickness is Size.X.
+	local top = pad.Position + Vector3.new(0, pad.Size.X / 2 + 3 * settings.AvatarScale, 0)
 	-- Characters face -Z; the audience is at +Z.
 	local up = CFrame.new(top) * CFrame.Angles(0, math.pi, 0)
 	root.CFrame = up * CFrame.new(0, -7 * settings.AvatarScale, 0)

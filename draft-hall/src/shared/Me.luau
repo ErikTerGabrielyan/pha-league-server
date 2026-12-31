@@ -56,7 +56,7 @@ end
 function Me.drafted(last: any, team: any)
 	closeCard()
 	local w, h = 620, 300
-	local bright = Util.bright(team)
+	local bright = Util.onTeam(team)
 	local f = Ui.box(gui, 0, 0, w, h, Util.color(team.Primary))
 	card = f
 	f.Name = "Drafted"

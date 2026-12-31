@@ -175,6 +175,14 @@ end
 local w = world({ store = store, names = { NewGuy = 777 }, config = order })
 clean("server starts")
 check(#w.prospects > 20, "the board has players")
+do -- every team's text can be read
+	local shared = w.server.game:GetService("ReplicatedStorage").DraftHall
+	local Util = w.server.require(shared.Util)
+	for _, t in w.server.require(shared.Teams) do
+		check(Util.luma(Util.bright(t)) >= 0.32, `{t.Code} reads on the dark panels`)
+		check(math.abs(Util.luma(Util.onTeam(t)) - Util.luma(Util.color(t.Primary))) >= 0.2, `{t.Code} reads on its own color`)
+	end
+end
 local erik, ec = w.join(ERIK, "GoatedErik")
 local owner, oc = w.join(OWNER, "JT2416")
 local fan, fc = w.join(FAN, "Fan")

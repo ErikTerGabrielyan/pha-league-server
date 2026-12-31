@@ -28,7 +28,7 @@ return {
 		Ui.box(root, 0, 0, 10, top, bright)
 		Ui.crest(root, 44, 36, 130, team)
 		Ui.text(root, { Text = `ROUND {slot.round}  ·  PICK {slot.index}`, X = 198, Y = 42, W = 400, Size = 40, Color = C.text, Weight = "medium", Fit = true })
-		Ui.text(root, { Text = `{Util.ordinal(slot.overall)} OVERALL`, X = 198, Y = 82, W = 400, Size = 78, Color = bright, Fit = true })
+		Ui.text(root, { Text = `{Util.ordinal(slot.overall)} OVERALL`, X = 198, Y = 82, W = 400, Size = 78, Color = Util.onTeam(team), Fit = true })
 		Ui.text(root, { Text = string.upper(team.City), X = 44, Y = 190, W = 540, Size = 54, Weight = "medium", Fit = true })
 		Ui.text(root, { Text = string.upper(team.Nick), X = 44, Y = 232, W = 540, Size = 150, H = 150, Fit = true })
 

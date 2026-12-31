@@ -213,7 +213,7 @@ local function drawHeader(entry: any?, up: boolean)
 		elseif d.pickIn and up then "YOUR PICK IS IN"
 		elseif up then "YOU'RE ON THE CLOCK"
 		else "SCOUTING"
-	Ui.text(header, { Text = title, X = 100, Y = 6, W = 560, Size = 54, Color = if up and live then bright else C.text, Fit = true })
+	Ui.text(header, { Text = title, X = 100, Y = 6, W = 560, Size = 54, Color = if up and live and team then Util.onTeam(team) else C.text, Fit = true })
 	local line = if not slot then ""
 		elseif up then `{string.upper(team.Name)}  ·  ROUND {slot.round}, PICK {slot.overall}`
 		else `{state.rosters[slot.team].team.Nick} up now  ·  round {slot.round}, pick {slot.overall}`

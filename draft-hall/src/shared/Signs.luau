@@ -33,7 +33,7 @@ end
 -- Part of the desk in front of the owner.
 local function desk(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local bright = Util.bright(team)
+	local bright = Util.onTeam(team)
 	Ui.fade(f, 0, 0, 400, 100, Util.color(team.Primary), C.black, 0, 0, 0.4)
 	Ui.box(f, 0, 92, 400, 8, bright)
 	Ui.crest(f, 12, 12, 68, team)
@@ -44,7 +44,7 @@ end
 -- The team's business card: logo, name and who runs it.
 local function card(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local a, bright = Util.color(team.Primary), Util.bright(team)
+	local a, bright = Util.color(team.Primary), Util.onTeam(team)
 	Ui.box(f, 0, 0, 700, 400, C.black)
 	Ui.fade(f, 0, 0, 700, 400, a, a, 0, 0, 0.55)
 	Ui.box(f, 0, 0, 14, 400, bright)
@@ -66,7 +66,7 @@ end
 
 local function banner(f: Frame, entry: any, _live: boolean)
 	local team = entry.team
-	local a, bright = Util.color(team.Primary), Util.bright(team)
+	local a, bright = Util.color(team.Primary), Util.onTeam(team)
 	Ui.fade(f, 0, 0, 480, 800, a, a:Lerp(C.black, 0.6), 90)
 	Ui.box(f, 0, 0, 480, 16, bright)
 	Ui.box(f, 0, 784, 480, 16, bright)
@@ -83,7 +83,7 @@ end
 -- The tablets on the owner's table: when their next pick is.
 local function tablet(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local bright = Util.bright(team)
+	local bright = Util.onTeam(team)
 	Ui.fade(f, 0, 0, 360, 240, Util.color(team.Primary), C.black, 90)
 	Ui.box(f, 0, 0, 360, 6, bright)
 	Ui.crest(f, 18, 24, 84, team)
