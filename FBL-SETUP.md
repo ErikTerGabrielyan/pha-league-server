@@ -5,11 +5,12 @@ FBL runs the same code as PHA, as its own Railway service with its own database,
 ## Steps for Erik
 
 ### 1. Discord Developer Portal
-The bot made in December was deleted, so FBL needs a new one.
+The bot made in December was deleted, so this one replaces it.
 1. In the [Developer Portal](https://discord.com/developers/applications), press **New Application** and name it `FBL League Office`.
 2. On its **Bot** page, make sure **Public Bot** is on (so FBL's owner can add it), and turn on **Message Content Intent** (so it can read #league-games). Save.
 3. **Reset Token**, copy it, and paste it after `DISCORD_TOKEN=` in `Documents\Flickball\FBL League Server\railway-variables.txt`. Never paste it in chat.
-4. Copy the **Application ID** from **General Information**. It isn't secret, and the invite link needs it.
+
+Done: the new bot's Application ID is `1588051526574809237`.
 
 ### 2. Railway
 1. In a project, **Create > GitHub Repo > `pha-league-server`**. This adds a second service. Leave the PHA one alone.
@@ -19,9 +20,9 @@ The bot made in December was deleted, so FBL needs a new one.
 5. **Settings > Networking > Generate Domain**, then **Deploy**. The address isn't secret.
 
 ### 3. Adding the bot to the FBL Discord
-Only someone with Manage Server can do this. Put the Application ID in this link and send it to them:
+Only someone with Manage Server can do this. Send them this link:
 
-<https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=268520448>
+<https://discord.com/oauth2/authorize?client_id=1588051526574809237&scope=bot+applications.commands&permissions=268520448>
 
 It asks for Manage Roles, View Channels, Send Messages, Embed Links and Read Message History. It does not ask for Administrator.
 
