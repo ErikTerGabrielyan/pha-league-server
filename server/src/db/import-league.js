@@ -8,6 +8,14 @@ export async function importLeague(db, data, { force = false, log = console.log,
   await db.transaction(async (trx) => {
     // Teams
     let teamCount = 0;
+    // Only teams playing this season start out active; the rest stay in the history, and /team add <code> brings one back.
+    const playing = new Set([...((data.seasons ?? []).find((s) => Number(s.n) === season)?.teams ?? []), ...Object.keys(data.rosters?.[season] ?? {})]);
+    const ownerOf = {};
+    for (const [code, list] of Object.entries(data.rosters?.[season] ?? {})) {
+      const own = list.find((p) => p.role === 'OWN');
+      const id = own && data.avatars?.[own.name.toLowerCase()]?.id;
+      if (id) ownerOf[code] = String(id);
+    }
     for (const [code, t] of Object.entries(data.teams ?? {})) {
       const row = {
         code,
@@ -18,11 +26,10 @@ export async function importLeague(db, data, { force = false, log = console.log,
         nick: t.nick ?? null,
         primary_color: t.primary ?? null,
         secondary_color: t.secondary ?? null,
-        active: !t.hx, // historic teams from seasons 1-20 are kept but marked inactive
       };
       const existing = await trx('teams').where({ code }).first();
       if (existing) await trx('teams').where({ code }).update(row);
-      else await trx('teams').insert(row);
+      else await trx('teams').insert({ ...row, active: !t.hx && !t.folded && (playing.size === 0 || playing.has(code)), owner_roblox_id: ownerOf[code] ?? null });
       teamCount++;
     }
   
@@ -122,11 +129,13 @@ export async function importLeague(db, data, { force = false, log = console.log,
         });
         for (const [team, lines] of Object.entries(g.box ?? {})) {
           for (const l of lines) {
+            const base = { game_id: String(g.id).slice(0, 32), team, player_name: String(l.name).slice(0, 40), roblox_user_id: l.id ? String(l.id) : idOf(l.name), as_name: l.as ? String(l.as).slice(0, 40) : null };
+            const both = l.pos !== 'GK' && (l.sv > 0 || l.ga > 0); // played on the field and in goal: two lines, like ingestResult
             await trx('stat_lines').insert({
-              game_id: String(g.id).slice(0, 32), team, player_name: String(l.name).slice(0, 40), roblox_user_id: l.id ? String(l.id) : idOf(l.name), as_name: l.as ? String(l.as).slice(0, 40) : null,
-              pos: l.pos === 'GK' ? 'GK' : 'F', min: l.min ?? 0,
-              pts: l.pts ?? 0, ast: l.ast ?? 0, sm: l.sm ?? 0, sa: l.sa ?? 0, tka: l.tka ?? 0, int: l.int ?? 0, to: l.to ?? 0, sv: l.sv ?? 0, ga: l.ga ?? 0,
+              ...base, pos: l.pos === 'GK' ? 'GK' : 'F', min: l.min ?? 0,
+              pts: l.pts ?? 0, ast: l.ast ?? 0, sm: l.sm ?? 0, sa: l.sa ?? 0, tka: l.tka ?? 0, int: l.int ?? 0, to: l.to ?? 0, sv: both ? 0 : l.sv ?? 0, ga: both ? 0 : l.ga ?? 0,
             });
+            if (both) await trx('stat_lines').insert({ ...base, pos: 'GK', min: 0, pts: 0, ast: 0, sm: 0, sa: 0, tka: 0, int: 0, to: 0, sv: l.sv ?? 0, ga: l.ga ?? 0 });
           }
         }
         liveGames++;

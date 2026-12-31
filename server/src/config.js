@@ -41,6 +41,8 @@ export const config = {
   // Discord channel for schedule posts (#schedule).
   scheduleChannelId: process.env.SCHEDULE_CHANNEL_ID || '',
   signedRoleName: process.env.SIGNED_ROLE_NAME || '',
+  // false = never make team roles on start; for a Discord that already has its own (FBL).
+  createTeamRoles: (process.env.CREATE_TEAM_ROLES ?? 'true') !== 'false',
   setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
   linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel
   logChannelId: process.env.LINK_LOG_CHANNEL_ID || '', // optional: staff log of links/unlinks
@@ -51,6 +53,9 @@ export const config = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  // true = those same roles may also use /import-results, /new-season, /team and /team-owner, for a Discord where
+  // the people running the league don't have Manage Server or Administrator (FBL).
+  staffRunLeague: /^(1|true|yes)$/i.test(process.env.STAFF_RUN_LEAGUE || ''),
   transactionsChannelId: process.env.TRANSACTIONS_CHANNEL_ID || '', // optional: post every move here
   // Which website may read /public/league and /public/live. "*" lets any site read them (they're public anyway).
   publicCorsOrigin: process.env.PUBLIC_CORS_ORIGIN || '*',

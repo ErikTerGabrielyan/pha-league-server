@@ -2230,6 +2230,70 @@
  "transactions": [
   {
    "season": 0,
+   "date": "2026-12-20",
+   "type": "RELEASE",
+   "player": "sleepynlg",
+   "from": "WPG",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-20",
+   "type": "RELEASE",
+   "player": "Barzmonkey",
+   "from": "WPG",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-20",
+   "type": "RELEASE",
+   "player": "braej_a",
+   "from": "WPG",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-20",
+   "type": "RELEASE",
+   "player": "Fxmous_Vxn",
+   "from": "WPG",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-20",
+   "type": "RELEASE",
+   "player": "stardestroyer8779",
+   "from": "WPG",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-20",
+   "type": "RELEASE",
+   "player": "Voccid",
+   "from": "WPG",
+   "to": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-15",
+   "type": "SIGN",
+   "player": "worldvsghostie",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
+   "date": "2026-12-15",
+   "type": "SIGN",
+   "player": "benjimako",
+   "to": "NOR",
+   "from": "FA"
+  },
+  {
+   "season": 0,
    "date": "2026-12-11",
    "type": "RELEASE",
    "player": "Mochabadobee",
@@ -2739,6 +2803,16 @@
     "name": "Watchcar2",
     "role": "P",
     "stars": null
+   },
+   {
+    "name": "benjimako",
+    "role": "P",
+    "stars": null
+   },
+   {
+    "name": "worldvsghostie",
+    "role": "P",
+    "stars": null
    }
   ],
   "KYO": [
@@ -2835,38 +2909,7 @@
     "stars": 1
    }
   ],
-  "WPG": [
-   {
-    "name": "Voccid",
-    "role": "OWN",
-    "stars": null
-   },
-   {
-    "name": "stardestroyer8779",
-    "role": "P",
-    "stars": null
-   },
-   {
-    "name": "Fxmous_Vxn",
-    "role": "P",
-    "stars": null
-   },
-   {
-    "name": "braej_a",
-    "role": "P",
-    "stars": null
-   },
-   {
-    "name": "Barzmonkey",
-    "role": "P",
-    "stars": null
-   },
-   {
-    "name": "sleepynlg",
-    "role": "P",
-    "stars": null
-   }
-  ],
+  "WPG": [],
   "PHX": [
    {
     "name": "funnybear6",

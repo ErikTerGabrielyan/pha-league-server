@@ -12,7 +12,7 @@ const hex = (c) => {
   return Number.isFinite(v) ? v : theme.accent;
 };
 
-function isStaff(interaction) {
+export function isStaff(interaction) {
   const m = interaction.member;
   if (!m) return false;
   if (m.permissions?.has?.(PermissionFlagsBits.Administrator)) return true;

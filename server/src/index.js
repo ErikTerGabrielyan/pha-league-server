@@ -47,7 +47,8 @@ app.listen(config.port, () => {
 
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
-  await startBot({ linking, league, db, office });
+  // A Discord problem (a wrong token, say) must not take the game API down with it.
+  await startBot({ linking, league, db, office }).catch((err) => console.error(`[bot] could not start: ${err.message}. The game API is still running.`));
 } else {
   console.log('[bot] DISCORD_TOKEN not set, running the API only');
 }

@@ -2,6 +2,11 @@
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
 
+// Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
+// on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owner', 'team'];
+const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
+
 export const commandDefinitions = [
   new SlashCommandBuilder()
     .setName('link')
@@ -66,14 +71,14 @@ export const commandDefinitions = [
     .setName('import-results')
     .setDescription('Staff: read past result posts from a channel into the league stats')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.ManageGuild))
     .addChannelOption((o) => o.setName('channel').setDescription('Channel with FBL League Results posts').setRequired(true))
     .addIntegerOption((o) => o.setName('limit').setDescription('How many recent messages to read (default 500)').setMinValue(1).setMaxValue(5000)),
   new SlashCommandBuilder()
     .setName('new-season')
     .setDescription('Admin: start a season (like the test season) and show it on the website')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addStringOption((o) => o.setName('name').setDescription('Season name, e.g. Test Season').setRequired(true).setMaxLength(40))
     .addIntegerOption((o) => o.setName('number').setDescription('Season number, 0 for a test season (default: next unused number)').setMinValue(0).setMaxValue(999))
     .addBooleanOption((o) => o.setName('test').setDescription('Test season: kept out of career and all-time totals on the website'))
@@ -114,7 +119,7 @@ export const commandDefinitions = [
     .setName('team-owner')
     .setDescription('Admin: set who owns a team (they can make offers and moves in the Front Office)')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
@@ -123,13 +128,13 @@ export const commandDefinitions = [
     .setName('team')
     .setDescription('Admin: add, edit or remove a team')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addSubcommand((s) =>
       s
         .setName('add')
         .setDescription('Add a team (also makes its Discord role)')
         .addStringOption((o) => o.setName('code').setDescription('2-5 letter code, e.g. NYH').setRequired(true).setMinLength(2).setMaxLength(5))
-        .addStringOption((o) => o.setName('name').setDescription('Full name, e.g. New York Hammers').setRequired(true).setMaxLength(64))
+        .addStringOption((o) => o.setName('name').setDescription('Full name, e.g. New York Hammers (leave empty to bring back an old team by its code)').setMaxLength(64))
         .addStringOption((o) => o.setName('color').setDescription('Main colour, hex like #6A2BE0'))
         .addStringOption((o) => o.setName('color2').setDescription('Second colour, hex'))
     )
@@ -156,6 +161,12 @@ export const commandDefinitions = [
     .addNumberOption((o) => o.setName('stars').setDescription('0.5 to 5, half-star steps').setRequired(true).setMinValue(0.5).setMaxValue(5))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('player').setDescription('Or a Roblox username')),
+
+  new SlashCommandBuilder()
+    .setName('check-setup')
+    .setDescription("Admin: check the bot's roles, channels and storage")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
 
   new SlashCommandBuilder()
     .setName('cap')
