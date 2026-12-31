@@ -317,6 +317,7 @@ do
 		if g.Name == "DraftSign" and g.Adornee.Name == "LeagueSeal" then seals += 1 end
 	end
 	check(hall:FindFirstChild("LotterySet") and lot().step == "wait" and #lot().balls == 8 and w.screen.main == "lottery", "eight balls and nobody chosen")
+	check(not hall:FindFirstChild("PodiumBase", true), "the podium makes way for the bowl")
 	check(not w.act(erik, "start") and not w.act(erik, "shuffle") and not w.act(erik, "lotteryEven"), "nothing moves while it runs")
 	check(not w.act(owner, "lotteryChoose", FAN) and not w.act(erik, "lotteryChoose", 123), "admins choose, from who's here")
 	local show = fc.workspace.LotteryShow
@@ -457,6 +458,7 @@ do
 	end
 	check(after == seals - 1, "its sign goes with it")
 	check(not hall:FindFirstChild("LotterySet") and not ec.workspace:FindFirstChild("LotteryShow") and not ec.gui:FindFirstChild("LotteryBanner"), "nothing is left behind")
+	check(hall:FindFirstChild("PodiumBase", true), "and the podium is back")
 	press(panel, "Draft")
 	clean("lottery put away")
 end
@@ -486,6 +488,16 @@ local desk = owner.Character.Humanoid.SeatPart
 local before = home.Position
 local base = w.server.workspace.DraftHall:FindFirstChild("PodiumBase", true)
 check(desk and (before - base.Position).Magnitude > 20, "away from the podium")
+check(math.abs(base.Position.X) < 0.1, "which is at the center of the stage")
+-- Nobody walks through it: 2.7 to each side, 1.9 front and back, plus half a body.
+local through = false
+local function watch(frames)
+	for _ = 1, frames do
+		w.frames(1)
+		local off = home.Position - base.Position
+		through = through or (math.abs(off.X) < 3.5 and math.abs(off.Z) < 2.4)
+	end
+end
 press(room, "YES, DRAFT THEM")
 w.frames(4)
 w.frames(10)
@@ -498,15 +510,16 @@ check(home.Position.Z < -36 and home.Position.X > -30 and not owner.Character.Hu
 check(not room.Visible, "and their draft room is out of the way")
 snap(ec, "pickin")
 check(not w.server.game:GetService("ReplicatedStorage").DraftHall:FindFirstChild("HeroPick"), "nobody can peek at the avatar before the name is out")
-w.frames(126)
+watch(126)
 check(w.draft.pickIn and (home.Position - base.Position).Magnitude < 7 and home.Position.Z < base.Position.Z and home.CFrame.LookVector.Z > 0.99, "the owner is behind the podium before the name is out")
-for _ = 1, 3 do w.frames(30) end
+for _ = 1, 3 do watch(30) end
 clean("reveal")
 check(#w.draft.picks == 1 and w.draft.picks[1].team == "NOR", "Northern has the player")
 check(w.screen.main == "pick" and texts(main):find(string.upper(first.name), 1, true) or texts(main):find(first.name, 1, true), "the pick card shows the name")
 check((Mock.emitted or 0) > 0, "confetti went off")
 check(w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "the avatar is on stage")
-w.frames(75) -- the numbers finish counting up
+watch(75) -- the numbers finish counting up
+check(not through, "the owner walks around the podium, not through it")
 check(math.abs(home.Position.X) < 5 and home.Position.Z < -52 and home.CFrame.LookVector.Z > 0.99, "the owner is at center stage")
 check(w.server.workspace.DraftHall:GetAttribute("JerseyBy") == OWNER and w.server.workspace.DraftHall:GetAttribute("JerseyTeam") == "NOR", "with their team's jersey")
 local double = w.server.workspace.DraftHall:FindFirstChild("StandIn")

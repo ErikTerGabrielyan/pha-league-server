@@ -16,7 +16,7 @@ Both files are in `ReplicatedStorage > DraftHall`.
 
 - **Config**: who the admins and hosts are, rounds, seconds per pick, order, star cap, effects, screens, colors, sounds, and the league server.
 - **Teams**: names, colors, logos, jerseys and owners. Paste a Roblox image ID in `Logo` and it replaces the lettered crest everywhere.
-- **The look**: `Config.Theme` has the screen colors (FBL ball yellow, black, white and charcoal), and team colors fill whole blocks. The FBL ball is drawn in code; paste a Roblox image ID in `Config.Event.Logo` to use the real logo on the screens. The field, goals, boards, signs and champion banners are in `build/arena.luau`, and the list of champions is `build/champions.luau`: add a season there and rebuild.
+- **The look**: `Config.Theme` has the screen colors (FBL ball yellow, black, white and charcoal), and team colors fill whole blocks. The FBL ball is drawn in code; paste a Roblox image ID in `Config.Event.Logo` to use the real logo on the screens. The carpet runner, sign boards, signs and champion banners are in `build/arena.luau`, and the list of champions is `build/champions.luau`: add a season there and rebuild.
 - **Scenes**: one module per screen view. Copy one to add your own; the panel lists it by itself.
 
 Change `SaveName` in Config for each new draft.
@@ -38,7 +38,7 @@ Change `SaveName` in Config for each new draft.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 
-- When a pick is in, the team's owner walks up the stage steps to the podium. When the name is out, they walk to center stage, the drafted player comes up too, and the two hold up the team's jersey together, still and facing the crowd for `Reveal.PhotoSeconds`. If the player isn't in the server, their avatar stands in. Everyone goes back to their seat once the player's card comes down. If the owner isn't in the server, a coach goes. Teams with no jersey picture get one drawn in their colors. They still pick from their table. Turn it off with **Owner on stage for their pick** (panel, Screen tab) or `Reveal.OwnerOnStage`.
+- When a pick is in, the team's owner walks up the stage steps to the podium at center stage. When the name is out, they walk around to the front of it, the drafted player comes up too, and the two hold up the team's jersey together, still and facing the crowd for `Reveal.PhotoSeconds`. If the player isn't in the server, their avatar stands in. Everyone goes back to their seat once the player's card comes down. If the owner isn't in the server, a coach goes. Teams with no jersey picture get one drawn in their colors. They still pick from their table. Turn it off with **Owner on stage for their pick** (panel, Screen tab) or `Reveal.OwnerOnStage`.
 - The drafted player shows on the big screen and the stage in 3D, wearing the team's jersey in one of six poses (arms crossed, hands on hips, a raised fist, open arms and so on). Each player always gets the same one. If their avatar can't load, the screen keeps their normal Roblox picture. `Reveal.AvatarBody` switches between R15 and R6 bodies.
 - **Worst first** (panel, Order tab) sets the order straight from the standings.
 - When the last pick is in, the screen shows a recap with every team's picks, the highest rated player and the steal of the draft.

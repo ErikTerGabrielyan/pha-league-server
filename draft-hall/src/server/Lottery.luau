@@ -208,6 +208,7 @@ function step(name: string)
 end
 
 -- ---------------------------------------------------------------- controls
+local away: Instance?, awayFrom: Instance? = nil, nil -- the podium, while the bowl has its place
 local function bringOut()
 	local hall = workspace:FindFirstChild("DraftHall")
 	local template = Shared:FindFirstChild("LotterySet")
@@ -215,6 +216,23 @@ local function bringOut()
 		local copy = template:Clone() :: Model
 		copy.Parent = hall
 		set = copy
+		-- The bowl goes center stage, so the podium makes way.
+		local podium = hall:FindFirstChild("Podium", true)
+		if podium then
+			away, awayFrom = podium, podium.Parent
+			podium.Parent = nil
+		end
+	end
+end
+
+local function putAway()
+	if set then
+		set:Destroy()
+		set = nil
+	end
+	if away then
+		away.Parent = awayFrom
+		away, awayFrom = nil, nil
 	end
 end
 
@@ -223,9 +241,8 @@ function Lottery.mirror(state: any)
 	Lottery.state = state
 	if state then
 		bringOut()
-	elseif set then
-		set:Destroy()
-		set = nil
+	else
+		putAway()
 	end
 end
 
@@ -261,10 +278,7 @@ function Lottery.stop()
 	nextPicker = nil
 	Lottery.state = nil
 	inside, result = {}, {}
-	if set then
-		set:Destroy()
-		set = nil
-	end
+	putAway()
 end
 
 -- Puts someone at the bowl. Between balls they step up right away; otherwise they're next.

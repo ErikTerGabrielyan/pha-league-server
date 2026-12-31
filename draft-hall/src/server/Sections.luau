@@ -207,7 +207,7 @@ function Sections.seat(player: Player): (boolean, string?)
 	return true, `Welcome to the {api.team(code).Nick} section.`
 end
 
--- Puts the player who was just picked on stage, next to where their avatar rises.
+-- Puts the player who was just picked on stage, beside the podium.
 function Sections.stage(player: Player): (boolean, string?)
 	local hall = workspace:FindFirstChild("DraftHall")
 	local pad = hall and hall:FindFirstChild("AvatarPad", true) :: BasePart?
@@ -217,7 +217,7 @@ function Sections.stage(player: Player): (boolean, string?)
 		return false, "Wait until your character has loaded."
 	end
 	humanoid.Sit = false
-	character:PivotTo(CFrame.new(pad.Position + Vector3.new(12, 4, 8)) * CFrame.Angles(0, math.pi, 0))
+	character:PivotTo(CFrame.new(pad.Position + Vector3.new(14, 2, 28)) * CFrame.Angles(0, math.pi, 0))
 	return true
 end
 

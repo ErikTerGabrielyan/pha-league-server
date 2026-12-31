@@ -73,8 +73,8 @@ return function(sections: number)
 
 	-- ------------------------------------------------------------ room
 	local depth, midZ = Z1 - Z0, (Z0 + Z1) / 2
-	part(room, "Floor", V(X * 2, 2, depth), V(0, -1, midZ), arena.colors.grass, M.Grass)
-	arena.field(room, X, -52, 62)
+	part(room, "Floor", V(X * 2, 2, depth), V(0, -1, midZ), rgb(92, 92, 95), M.Fabric)
+	arena.floor(room, X, -40, 52.2)
 	part(room, "Ceiling", V(X * 2 + 4, 2, depth + 4), V(0, TOP + 1, midZ), rgb(66, 66, 68))
 	part(room, "StageWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z0 - 1), DARK)
 	part(room, "FarWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z1 + 1), WALL)
@@ -87,9 +87,6 @@ return function(sections: number)
 		for z = -37, Z1 - 6, 34 do
 			part(room, "Rib", V(2.5, TOP, 3), V(side * (X - 1.2), TOP / 2, z), STEEL, M.Metal)
 		end
-		arena.goal(room, CFrame.new(side * 148.5, 0, -64) * CFrame.Angles(0, math.pi, 0), if side == -1 then arena.colors.red else arena.colors.blue)
-		arena.ball(room, V(side * 134, 0, -56), 8)
-		arena.ball(room, V(side * 158, 0, -57), 4)
 	end
 
 	-- ------------------------------------------------------------ stage
@@ -104,15 +101,24 @@ return function(sections: number)
 			part(stage, "Step", V(18, i, 2.4), V(x, i / 2, -52 + (6 - i) * 2.4 - 1.2), PANEL)
 		end
 	end
-	-- Where the drafted player appears.
-	local pad = part(stage, "AvatarPad", V(1, 14, 14), CFrame.new(0, 5.7, -70) * CFrame.Angles(0, 0, math.pi / 2), arena.colors.yellow, M.SmoothPlastic)
+	-- Where the drafted player appears: raised at the back, so they stand clear of the podium.
+	local PAD = CFrame.new(0, 2, -92)
+	for i, d in { 21, 18.5 } do
+		local tier = part(stage, "PadRiser", V(1, d, d), PAD * CFrame.new(0, 2.75 + i, 0) * CFrame.Angles(0, 0, math.pi / 2), rgb(44, 44, 46))
+		tier.Shape = Enum.PartType.Cylinder
+	end
+	local pad = part(stage, "AvatarPad", V(1, 14, 14), PAD * CFrame.new(0, 5.7, 0) * CFrame.Angles(0, 0, math.pi / 2), arena.colors.yellow, M.SmoothPlastic)
 	pad.Shape = Enum.PartType.Cylinder
-	local ring = trim(stage, V(0.6, 16, 16), CFrame.new(0, 5.5, -70) * CFrame.Angles(0, 0, math.pi / 2))
+	local ring = trim(stage, V(0.6, 16, 16), PAD * CFrame.new(0, 5.5, 0) * CFrame.Angles(0, 0, math.pi / 2))
 	ring.Shape = Enum.PartType.Cylinder
-	local print = part(stage, "PadPrint", V(14, 0.05, 14), CFrame.new(0, 6.24, -70) * CFrame.Angles(0, math.pi / 2, 0), arena.colors.yellow)
+	local print = part(stage, "PadPrint", V(14, 0.05, 14), PAD * CFrame.new(0, 6.24, 0) * CFrame.Angles(0, math.pi / 2, 0), arena.colors.yellow)
 	print.Transparency, print.CanCollide, print.CanQuery = 1, false, false
 	arena.printBall(print)
-	furniture.podium(stage, CFrame.new(-44, 5.25, -62), trim)
+	-- Front and center. Its own model, because it makes way for the lottery bowl.
+	local podium = Instance.new("Model")
+	podium.Name = "Podium"
+	podium.Parent = stage
+	furniture.podium(podium, CFrame.new(0, 5.25, -68), trim)
 	furniture.hostDesk(stage, CFrame.new(50, 5.25, -58), trim)
 	-- Smoke jets along the front edge.
 	for i = -4, 4 do
@@ -290,8 +296,8 @@ return function(sections: number)
 		end
 		for i = -4, 4 do
 			local x = i * 34
-			-- Stage lights aim at the pad; the rest wash the floor.
-			local target = if z == -40 then V(i * 22, 5, -72) elseif z == 40 then V(x, 3, 6) else V(x, 20, 110)
+			-- Stage lights aim along the front, with two on the drafted player; the rest wash the floor.
+			local target = if z == -40 then (if math.abs(i) == 1 then V(i * 5, 10, -90) else V(i * 22, 5, -70)) elseif z == 40 then V(x, 3, 6) else V(x, 20, 110)
 			local cf = CFrame.lookAt(V(x, 113, z), target)
 			local can = part(lights, "Fixture", V(2, 2, 3), cf, rgb(12, 13, 17), M.Metal)
 			can.CanCollide = false

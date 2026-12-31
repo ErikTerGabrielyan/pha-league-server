@@ -1,6 +1,6 @@
 --!strict
 -- The people on stage for a pick. When the pick is in, the team's owner walks up the steps to the podium. When the name is
--- out, they walk to center stage and hold up the jersey together with the player they drafted (or that player's avatar), still for
+-- out, they walk around to the front of it and hold up the jersey together with the player they drafted (or that player's avatar), still for
 -- a photo. Then everyone goes back to where they were.
 --
 -- They are led there with a normal walk. Anyone who gets stuck, or is pressing keys, is put on the spot instead.
@@ -12,6 +12,8 @@ local Podium = {}
 
 local FRONT = -52 -- the edge of the stage; it runs away from the seats, toward -Z
 local DECK = 5.25
+local MARK = FRONT - 5.5 -- where the photo is taken, in front of the podium
+local BEAT = 1.8 -- how long the owner stays at the podium once the name is out, while the big avatar rises
 local STEPS = Vector3.new(0, 0.2, -37) -- the foot of the middle steps
 
 type Visit = { player: Player, character: Model, seat: Seat?, from: CFrame, leg: number }
@@ -180,13 +182,18 @@ function Podium.up(player: Player): boolean
 		Podium.free(player)
 		local v = visits[player]
 		local spot = riser.Position + Vector3.new(0, riser.Size.Y / 2, 0.5)
-		local beside = Vector3.new(riser.Position.X + 6, DECK, riser.Position.Z)
+		local beside = Vector3.new(riser.Position.X + 6.5, DECK, riser.Position.Z)
 		if v and here(v) then
-			walk(v, { beside, spot })
+			local _, root = here(v)
+			local onto = { beside, spot }
+			if root and root.Position.Z > MARK - 7 then -- still in front of the podium
+				table.insert(onto, 1, Vector3.new(beside.X, DECK, MARK - 2))
+			end
+			walk(v, onto)
 		else
 			v = bring(player, STEPS)
 			if v and v.leg == 0 then -- unless they were called to center stage already
-				walk(v, { Vector3.new(0, DECK, FRONT - 3), beside, spot })
+				walk(v, { Vector3.new(0, DECK, FRONT - 3), Vector3.new(beside.X, DECK, MARK - 2), beside, spot })
 			end
 		end
 	end)
@@ -211,16 +218,21 @@ function Podium.celebrate(team: string, drafted: Player?, seconds: number, stand
 		end
 	end
 	local side = 2.9 -- far enough apart that the jersey hangs between them
-	local mark = Vector3.new(0, DECK, FRONT - 5.5)
+	local mark = Vector3.new(0, DECK, MARK)
 	local pending = 0
 	local first: Visit?, second: Visit? = nil, nil
 	if v then
 		pending += 1
 		task.spawn(function()
+			task.wait(BEAT)
+			if turn ~= mine then
+				return
+			end
 			local _, root = here(v :: Visit)
 			local points = { mark - Vector3.new(side, 0, 0) }
-			if root and root.Position.X < -36 then -- around the podium first
-				table.insert(points, 1, Vector3.new(-38, DECK, -66))
+			if root and root.Position.Z < MARK - 7 then -- around the podium first
+				table.insert(points, 1, Vector3.new(-6.5, DECK, root.Position.Z))
+				table.insert(points, 2, Vector3.new(-6.5, DECK, MARK - 2))
 			end
 			if walk(v :: Visit, points) then
 				first = v

@@ -1,13 +1,11 @@
--- What makes the hall a flickball arena: the field, its lines and boards, the goals and balls, the signs and the
--- championship banners.
+-- What makes the hall the FBL's: the floor, the sign boards, the league's ball and the championship banners.
 local roblox = require("@lune/roblox")
 local Instance, CFrame, Color3, Enum, UDim2, UDim, Vector2 = roblox.Instance, roblox.CFrame, roblox.Color3, roblox.Enum, roblox.UDim2, roblox.UDim, roblox.Vector2
 local V, M, rgb, A = roblox.Vector3.new, Enum.Material, Color3.fromRGB, CFrame.Angles
 local champions = require("./champions")
 
 local COLORS = {
-	yellow = rgb(251, 227, 12), black = rgb(20, 20, 20), white = rgb(245, 245, 242), red = rgb(216, 38, 44), blue = rgb(43, 98, 217),
-	grass = rgb(52, 128, 62), grassLight = rgb(62, 142, 70),
+	yellow = rgb(251, 227, 12), black = rgb(20, 20, 20), white = rgb(245, 245, 242),
 }
 
 local F = { colors = COLORS }
@@ -66,39 +64,13 @@ return function(part)
 		return p
 	end
 
-	-- A thick ring lying flat, from short pieces.
-	local function ring(parent, at, radius, width, color, y)
-		local n = 32
-		for k = 1, n do
-			paint(parent, "Line", V(2 * math.pi * radius / n + 0.12, 0.06, width), CFrame.new(at) * A(0, k * 2 * math.pi / n, 0) * CFrame.new(0, y - at.Y, radius), color)
-		end
-	end
-
-	-- Mown grass with the markings of a flickball field, laid out so they show in the aisles between the sections.
-	function F.field(parent, X, z0, z1)
-		local stripe = 12
-		for i = 0, math.ceil((z1 - z0) / stripe) - 1 do
-			local a, b = z0 + i * stripe, math.min(z0 + (i + 1) * stripe, z1)
-			if i % 2 == 0 then
-				paint(parent, "Mown", V(X * 2, 0.06, b - a), V(0, 0.03, (a + b) / 2), COLORS.grassLight, M.Grass)
-			end
-		end
-		local function line(x, z, w, d, color)
-			paint(parent, "Line", V(w, 0.06, d), V(x, 0.08, z), color)
-		end
-		line(0, -50.6, X * 2 - 8, 0.7, COLORS.white) -- touchlines
-		line(0, 60.4, X * 2 - 8, 0.7, COLORS.white)
+	-- A black runner up the middle of the carpet to the stage, with the league's ball halfway.
+	function F.floor(parent, X, z0, z1)
+		local long, mid = z1 - z0, (z0 + z1) / 2
+		paint(parent, "Runner", V(16.6, 0.08, long), V(0, 0.04, mid), rgb(34, 34, 36), M.Fabric)
 		for _, s in { -1, 1 } do
-			line(s * (X - 4), 4.9, 0.7, 111, COLORS.white)
-			line(s * 8.4, 4.9, 0.5, 90, COLORS.white)
+			paint(parent, "RunnerEdge", V(0.5, 0.1, long), V(s * 8.05, 0.06, mid), COLORS.yellow)
 		end
-		line(0, 6, X * 2 - 8, 0.9, COLORS.red) -- halfway
-		line(0, -41, X * 2 - 8, 0.7, COLORS.blue)
-		line(0, 53, X * 2 - 8, 0.7, COLORS.blue)
-		-- The league's ball at the center spot.
-		ring(parent, V(0, 0, 6), 7.6, 0.6, COLORS.white, 0.12)
-		local spot = paint(parent, "CenterSpot", V(0.1, 14.4, 14.4), CFrame.new(0, 0.1, 6) * A(0, 0, math.pi / 2), COLORS.yellow)
-		spot.Shape = Enum.PartType.Cylinder
 		local logo = paint(parent, "CenterLogo", V(14, 0.1, 14), CFrame.new(0, 0.13, 6) * A(0, math.pi / 2, 0), COLORS.yellow)
 		logo.Transparency = 1
 		local f = sign(logo, "Top", 400, 400, COLORS.yellow)
@@ -107,11 +79,11 @@ return function(part)
 		f.Rotation = 180 -- read from the seats
 	end
 
-	-- Boards like the ones around the field: white, black kick strip, red rail.
+	-- Low sign boards in a black casing.
 	function F.boards(parent, cf, long, words)
 		local b = part(parent, "Board", V(long, 6, 0.8), cf * CFrame.new(0, 3, 0), COLORS.white)
-		part(parent, "BoardKick", V(long, 1, 1), cf * CFrame.new(0, 0.5, 0), COLORS.yellow)
-		part(parent, "BoardRail", V(long, 0.6, 1.2), cf * CFrame.new(0, 6.3, 0), COLORS.red)
+		part(parent, "BoardKick", V(long, 1, 1), cf * CFrame.new(0, 0.5, 0), COLORS.black)
+		part(parent, "BoardRail", V(long, 0.6, 1.2), cf * CFrame.new(0, 6.3, 0), COLORS.black)
 		local w, h = math.floor(long * 20), 120
 		local f = sign(b, "Front", w, h, COLORS.white)
 		local n = math.max(1, long // 28)
@@ -124,49 +96,6 @@ return function(part)
 			ball(f, i * each + 24, 12, 76)
 			text(f, say, i * each + 116, 10, each - 136, 80, if i % 2 == 1 then COLORS.yellow else COLORS.black, "Left")
 		end
-		return b
-	end
-
-	-- A goal with a net, open toward the front of cf.
-	function F.goal(parent, cf, color)
-		local w, h, d, step = 28, 16, 9, 2
-		local function bar(size, at)
-			part(parent, "GoalPost", size, cf * CFrame.new(at), color, M.Metal)
-		end
-		for _, s in { -1, 1 } do
-			bar(V(0.9, h, 0.9), V(s * w / 2, h / 2, 0))
-			bar(V(0.5, h, 0.5), V(s * w / 2, h / 2, d))
-			bar(V(0.5, 0.5, d), V(s * w / 2, h, d / 2))
-			bar(V(0.5, 0.5, d), V(s * w / 2, 0.25, d / 2))
-		end
-		bar(V(w + 0.9, 0.9, 0.9), V(0, h, 0))
-		bar(V(w, 0.5, 0.5), V(0, h, d))
-		local function cord(size, at)
-			local c = paint(parent, "Net", size, cf * CFrame.new(at), COLORS.white, M.Fabric)
-			c.Transparency = 0.15
-		end
-		local t = 0.14
-		for x = -w / 2 + step, w / 2 - step, step do
-			cord(V(t, h, t), V(x, h / 2, d))
-			cord(V(t, t, d), V(x, h, d / 2))
-		end
-		for y = step, h - step, step do
-			cord(V(w, t, t), V(0, y, d))
-			for _, s in { -1, 1 } do
-				cord(V(t, t, d), V(s * w / 2, y, d / 2))
-			end
-		end
-		for z = step, d - 1, step do
-			cord(V(w, t, t), V(0, h, z))
-			for _, s in { -1, 1 } do
-				cord(V(t, h, t), V(s * w / 2, h / 2, z))
-			end
-		end
-	end
-
-	function F.ball(parent, at, size)
-		local b = part(parent, "Flickball", V(size, size, size), at + V(0, size / 2, 0), COLORS.yellow)
-		b.Shape = Enum.PartType.Ball
 		return b
 	end
 

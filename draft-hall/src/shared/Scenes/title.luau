@@ -10,8 +10,7 @@ return {
 	Build = function(root: Frame, ctx: any): any
 		local w, h = ctx.w, ctx.h
 		local s = ctx.screen
-		Ui.turf(root, w, h, Color3.fromRGB(46, 128, 58), Color3.fromRGB(55, 141, 66), 0.35)
-		local band = 122
+				local band = 122
 		Ui.box(root, 0, h - band, w, band, C.black)
 		Ui.box(root, 0, h - band, w, 8, ctx.accent)
 		Ui.ball(root, w / 2 - 70, 12, 140)
