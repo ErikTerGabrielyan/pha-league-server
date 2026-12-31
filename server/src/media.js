@@ -299,7 +299,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       stars: row.stars === null ? null : Number(row.stars),
       position: pref?.position ?? null,
       plays: prof?.plays ?? null,
-      lastTeam: lastRow?.t && lastRow.t !== row.team ? lastRow.t : null,
+      lastTeam: lastRow?.t && lastRow.t !== 'FA' && lastRow.t !== row.team ? lastRow.t : null,
       career: prof?.career ?? null,
       ranks: prof?.ranks ?? {},
       awards: prof?.awards ?? [],
