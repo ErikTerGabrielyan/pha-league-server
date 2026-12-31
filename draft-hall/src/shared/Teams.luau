@@ -47,7 +47,7 @@ return {
 	{ Code = "WST", Name = "Western Wizards", City = "Western", Nick = "Wizards", Primary = "#FFEA00", Secondary = "#FFFFFF", Logo = "",
 		Home = { Shirt = 6946514289, Pants = 6946517385 }, Away = { Shirt = 3226559960, Pants = 3226680742 }, Owners = {} },
 	{ Code = "ARC", Name = "Arctic Avalanche", City = "Arctic", Nick = "Avalanche", Primary = "#7CD6FF", Secondary = "#FFFFFF", Logo = "",
-		Home = { Shirt = 6228667567, Pants = 6235271885 }, Away = { Shirt = 6947232663, Pants = 6941809786 }, Owners = {} },
+		Home = { Shirt = 6228667567, Pants = 6235271885, Sleeveless = true }, Away = { Shirt = 6947232663, Pants = 6941809786 }, Owners = {} },
 	{ Code = "CAR", Name = "Caribbean Commandos", City = "Caribbean", Nick = "Commandos", Primary = "#181818", Secondary = "#D30000", Logo = "",
 		Home = { Shirt = 6954151942, Pants = 6954149925 }, Away = { Shirt = 4101968212, Pants = 4101995391 }, Owners = {} },
 	{ Code = "MTN", Name = "Mountain Men", City = "Mountain", Nick = "Men", Primary = "#151515", Secondary = "#FFFFFF", Logo = "",

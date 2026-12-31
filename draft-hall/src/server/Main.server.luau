@@ -309,6 +309,7 @@ local function syncPick(pick: any, user: string, staff: boolean)
 end
 
 local function showOnStage(code: string, id: string)
+	task.spawn(Stage.toScreen, "Pick", id, teams[code], Config.Reveal)
 	if Config.Reveal.StageAvatar and screen.effects then
 		local hall = workspace:FindFirstChild("DraftHall")
 		local pad = hall and hall:FindFirstChild("AvatarPad", true)
@@ -376,6 +377,7 @@ local function pickIsIn()
 	send("draft")
 	Stage.clear()
 	moment("pickIn", { team = (draft.pending :: any).team })
+	task.spawn(Stage.prepare, (draft.pending :: any).id, teams[(draft.pending :: any).team], Config.Reveal)
 	task.spawn(callUp, (draft.pending :: any).team, (draft.pending :: any).by) -- on its own, so nothing on stage can hold up the draft
 	if not screen.waitForHost then
 		task.delay(Config.Reveal.SuspenseSeconds, function()
@@ -758,6 +760,7 @@ host("spotlight", function(_, id)
 		return false, "Pick a player."
 	end
 	spotlight = { id = found.id, name = found.name, position = positions[found.id], stars = found.stars, team = draft:onTeam(found.id), profile = profileOf(found.id, found.name) }
+	task.spawn(Stage.toScreen, "Player", found.id, if spotlight.team then teams[spotlight.team] else nil, Config.Reveal)
 	screen.player = found.id
 	screen.main = "player"
 	send("screen")

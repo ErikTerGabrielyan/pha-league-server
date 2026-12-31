@@ -14,7 +14,9 @@ return {
 			return nil
 		end
 		local team = if p.team then ctx.rosters[p.team].team else nil
-		PlayerCard.build(root, ctx.w, ctx.h, p, team, if team then "PLAYER SPOTLIGHT" else "PROSPECT SPOTLIGHT", if team then string.upper(team.Name) else "AVAILABLE IN THIS DRAFT", ctx.accent)
-		return nil
+		local step = PlayerCard.build(root, ctx.w, ctx.h, p, team, if team then "PLAYER SPOTLIGHT" else "PROSPECT SPOTLIGHT", if team then string.upper(team.Name) else "AVAILABLE IN THIS DRAFT", ctx.accent)
+		return function()
+			step(1)
+		end
 	end,
 }

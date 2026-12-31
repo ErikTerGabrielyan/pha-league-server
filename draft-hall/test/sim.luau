@@ -90,6 +90,13 @@ local function world(options)
 		for _ = 1, n or 1 do
 			Mock.advance(1 / 30)
 			for _, c in w.clients do
+				-- The posed avatars the server leaves for the screens.
+				local cs = c.game:GetService("ReplicatedStorage").DraftHall
+				for _, slot in { "HeroPick", "HeroPlayer" } do
+					local now, seen = shared:FindFirstChild(slot), cs:FindFirstChild(slot)
+					if seen and (not now or now:GetAttribute("Hero") ~= seen:GetAttribute("Hero")) then seen:Destroy() seen = nil end
+					if now and not seen then now:Clone().Parent = cs end
+				end
 				local rs = c.game:GetService("RunService")
 				rs.PreSimulation:fire(1 / 30)
 				rs.RenderStepped:fire(1 / 30)
@@ -144,6 +151,13 @@ local function dump(client, root)
 			o.kit = r.Name
 			o.team = p:GetAttribute("Team")
 			o.has = fig ~= nil
+			if r.Name == "Hero" and fig and p.CurrentCamera then
+				local at = fig:FindFirstChildOfClass("Model").HumanoidRootPart.CFrame
+				o.camera, o.fov, o.parts = { at:ToObjectSpace(p.CurrentCamera.CFrame):GetComponents() }, p.CurrentCamera.FieldOfView, {}
+				for _, d in fig:GetDescendants() do
+					if d:IsA("BasePart") and d.Transparency < 1 then table.insert(o.parts, { n = d.Name, s = { d.Size.X, d.Size.Y, d.Size.Z }, m = { at:ToObjectSpace(d.CFrame):GetComponents() } }) end
+				end
+			end
 		elseif p:IsA("SurfaceGui") then
 			o.canvas = { p.CanvasSize.X, p.CanvasSize.Y }
 			o.adornee = if p.Adornee then p.Adornee.Name else nil
@@ -471,6 +485,7 @@ check(texts(main):find("THE PICK IS IN"), "suspense screen")
 check(home.Position.Z < -36 and home.Position.X > -30 and not owner.Character.Humanoid.Sit, "the owner is on their way up the steps")
 check(not room.Visible, "and their draft room is out of the way")
 snap(ec, "pickin")
+check(not w.server.game:GetService("ReplicatedStorage").DraftHall:FindFirstChild("HeroPick"), "nobody can peek at the avatar before the name is out")
 w.frames(126)
 check(w.draft.pickIn and (home.Position - base.Position).Magnitude < 7 and home.Position.Z < base.Position.Z and home.CFrame.LookVector.Z > 0.99, "the owner is behind the podium before the name is out")
 for _ = 1, 3 do w.frames(30) end
@@ -484,6 +499,10 @@ check(math.abs(home.Position.X) < 5 and home.Position.Z < -52 and home.CFrame.Lo
 check(w.server.workspace.DraftHall:GetAttribute("JerseyBy") == OWNER and w.server.workspace.DraftHall:GetAttribute("JerseyTeam") == "NOR", "with their team's jersey")
 local double = w.server.workspace.DraftHall:FindFirstChild("StandIn")
 check(double and w.server.workspace.DraftHall:GetAttribute("JerseyWith") == 0 and math.abs(double.HumanoidRootPart.Position.X + home.Position.X) < 1 and home.Anchored, "the player's avatar holds the other side, and nobody moves")
+local hero = main:FindFirstChild("Hero", true)
+check(hero and hero.ImageTransparency == 0 and hero.CurrentCamera and hero:FindFirstChildOfClass("WorldModel"):FindFirstChildOfClass("Model"):FindFirstChild("Shirt"), "the player is on the big screen in 3D, in the team's jersey")
+local wears = hero:FindFirstChildOfClass("WorldModel"):FindFirstChildOfClass("Model")
+check(wears:FindFirstChild("Hat") and not wears:FindFirstChild("Jacket"), "with their hat, but no jacket over the jersey")
 snap(ec, "pick")
 w.frames(30)
 check(not w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "and the big avatar made way")
@@ -532,6 +551,42 @@ do -- who goes up, without spending a pick
 	clean("owner on stage")
 end
 
+do -- the poses, on both kinds of body
+	local scripts = w.server.game:GetService("ServerScriptService").DraftHall
+	local stance, players = w.server.require(scripts.Stance), w.server.game:GetService("Players")
+	local out = {}
+	for _, rig in { "R15", "R6" } do
+		for n = 1, stance.count do
+			local body
+			Mock.task.spawn(function() body = players:CreateHumanoidModelFromDescriptionAsync(nil, roblox.Enum.HumanoidRigType[rig]) end)
+			Mock.advance(0.3)
+			local root, arm = body.HumanoidRootPart, if rig == "R6" then "Right Arm" else "RightUpperArm"
+			local shoulder = if rig == "R6" then roblox.CFrame.new(0, 0.5, 0) else roblox.CFrame.new(0, 0.37, 0)
+			local feet = stance.strike(body, n)
+			check(feet > 2.7 and feet < 3.3, `{rig} pose {n} stands on its feet ({feet})`)
+			check(math.abs((body[arm].CFrame * shoulder).Position.Y - (if rig == "R6" then 0.5 else 0.76)) < 0.02, `{rig} pose {n} keeps its arms in their sockets`)
+			for _, p in body:GetChildren() do
+				if p:IsA("BasePart") and p ~= root then
+					local weld = p:FindFirstChild("Pose")
+					check(weld and weld.Part0 == root and not p:FindFirstChildOfClass("Motor6D") and (p.Position - root.Position).Magnitude < 5, `{rig} pose {n}: {p.Name} is solid`)
+				end
+			end
+			if rig == "R15" then
+				check((body.Hat.Handle.Position - body.Head.Position).Magnitude < 0.8, "the hat stays on")
+			end
+			for _, p in body:GetDescendants() do
+				if p:IsA("BasePart") and p.Transparency < 1 then
+					table.insert(out, { rig = rig, pose = n, n = p.Name, s = { p.Size.X, p.Size.Y, p.Size.Z }, m = { p.CFrame:GetComponents() } })
+				end
+			end
+		end
+	end
+	if previews then fs.writeFile(`{previews}/poses.json`, serde.encode("json", out)) end
+	local seen = {}
+	for id = 1000, 1100 do seen[stance.of(tostring(id))] = true end
+	check(#seen == stance.count, "every pose gets used")
+end
+
 do -- the jersey, as the crowd sees it: a team with a shirt picture, and one without
 	local h, seen = ec.workspace.DraftHall, nil
 	for _, p in ec.game:GetService("Players"):GetPlayers() do if p.UserId == OWNER then seen = p end end
@@ -555,6 +610,9 @@ do -- the jersey, as the crowd sees it: a team with a shirt picture, and one wit
 		local held = ec.workspace:FindFirstChild("HeldJersey")
 		local front = ec.gui:FindFirstChild("HeldJerseyFront")
 		check(held and front and (code == "NOR") == (front:FindFirstChildOfClass("ImageLabel") ~= nil), `{code} has a jersey to hold up`)
+		local sleeves = 0
+		for _, g in ec.gui:GetChildren() do if g.Name == "HeldJerseySleeve" then sleeves += 1 end end
+		check(sleeves == (if code == "NOR" then 2 else 0), "with its sleeves")
 		check(held.PhotoLight.CFrame.LookVector.Z < -0.9, "lit from the front")
 		local grip = (seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position
 		check(held.Torso.Position.Z > seen.Character.Torso.Position.Z + 1 and grip.Z > seen.Character.Torso.Position.Z + 1, "held out in front, toward the crowd")
@@ -580,7 +638,7 @@ do -- the jersey, as the crowd sees it: a team with a shirt picture, and one wit
 	h:SetAttribute("JerseyBy", nil)
 	w.frames(2)
 	h.StandIn:Destroy()
-	check(not ec.workspace:FindFirstChild("HeldJersey") and not ec.gui:FindFirstChild("HeldJerseyFront"), "and it goes away")
+	check(not ec.workspace:FindFirstChild("HeldJersey") and not ec.gui:FindFirstChild("HeldJerseyFront") and not ec.gui:FindFirstChild("HeldJerseySleeve"), "and it goes away")
 	clean("jersey")
 end
 

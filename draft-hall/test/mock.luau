@@ -406,10 +406,71 @@ local function character(side)
 		{ "RootJoint", "HumanoidRootPart", "HumanoidRootPart", "Torso", CF.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), CF.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0) },
 		{ "Right Shoulder", "Torso", "Torso", "Right Arm", CF.new(1, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), CF.new(-0.5, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0) },
 		{ "Left Shoulder", "Torso", "Torso", "Left Arm", CF.new(-1, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), CF.new(0.5, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0) },
+		{ "Right Hip", "Torso", "Torso", "Right Leg", CF.new(1, -1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), CF.new(0.5, 1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0) },
+		{ "Left Hip", "Torso", "Torso", "Left Leg", CF.new(-1, -1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), CF.new(-0.5, 1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0) },
+		{ "Neck", "Torso", "Torso", "Head", CF.new(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), CF.new(0, -0.6, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0) },
 	} do
 		local j = new("Motor6D", { Name = x[1], C0 = x[5], C1 = x[6] }, m:FindFirstChild(x[2]))
 		j.Part0, j.Part1, j.Transform = m:FindFirstChild(x[3]), m:FindFirstChild(x[4]), CF.new()
 	end
+	return m
+end
+
+-- The same with elbows and knees, at the usual R15 sizes, wearing a hat.
+local function r15(side)
+	local m = side.new("Model")
+	m.Name = "Character"
+	local function part(name, size, at)
+		local p = side.new("Part")
+		p.Name, p.Size, p.CFrame = name, size, CF.new(at)
+		p.Transparency = if name == "HumanoidRootPart" then 1 else 0
+		p.Parent = m
+		return p
+	end
+	part("HumanoidRootPart", V3.new(2, 2, 1), V3.new())
+	part("LowerTorso", V3.new(2, 0.4, 1), V3.new(0, -0.8, 0))
+	part("UpperTorso", V3.new(2, 1.6, 1), V3.new(0, 0.2, 0))
+	part("Head", V3.new(1.2, 1.2, 1.2), V3.new(0, 1.6, 0))
+	for s, x in { Left = -1, Right = 1 } do
+		part(s .. "UpperArm", V3.new(1, 1.17, 1), V3.new(x * 1.5, 0.39, 0))
+		part(s .. "LowerArm", V3.new(1, 1.05, 1), V3.new(x * 1.5, -0.3, 0))
+		part(s .. "Hand", V3.new(1, 0.3, 1), V3.new(x * 1.5, -0.95, 0))
+		part(s .. "UpperLeg", V3.new(1, 1.2, 1), V3.new(x * 0.5, -1.6, 0))
+		part(s .. "LowerLeg", V3.new(1, 1.2, 1), V3.new(x * 0.5, -2.4, 0))
+		part(s .. "Foot", V3.new(1, 0.3, 1), V3.new(x * 0.5, -2.95, 0))
+	end
+	D((function() local h = side.new("Humanoid") h.Parent = m return h end)()).extra.Health = 100
+	local function joint(name, a, b, at)
+		local j = side.new("Motor6D")
+		j.Name, j.C0, j.C1 = name, CF.new(at - m[a].Position), CF.new(at - m[b].Position)
+		j.Parent = m[b]
+		j.Part0, j.Part1 = m[a], m[b]
+	end
+	joint("Root", "HumanoidRootPart", "LowerTorso", V3.new(0, -1, 0))
+	joint("Waist", "LowerTorso", "UpperTorso", V3.new(0, -0.6, 0))
+	joint("Neck", "UpperTorso", "Head", V3.new(0, 1, 0))
+	for s, x in { Left = -1, Right = 1 } do
+		joint(s .. "Shoulder", "UpperTorso", s .. "UpperArm", V3.new(x, 0.76, 0))
+		joint(s .. "Elbow", s .. "UpperArm", s .. "LowerArm", V3.new(x * 1.5, 0.05, 0))
+		joint(s .. "Wrist", s .. "LowerArm", s .. "Hand", V3.new(x * 1.5, -0.8, 0))
+		joint(s .. "Hip", "LowerTorso", s .. "UpperLeg", V3.new(x * 0.5, -1, 0))
+		joint(s .. "Knee", s .. "UpperLeg", s .. "LowerLeg", V3.new(x * 0.5, -2, 0))
+		joint(s .. "Ankle", s .. "LowerLeg", s .. "Foot", V3.new(x * 0.5, -2.85, 0))
+	end
+	local jacket = side.new("Accessory")
+	jacket.Name, jacket.AccessoryType = "Jacket", roblox.Enum.AccessoryType.Jacket
+	jacket.Parent = m
+	local hat = side.new("Accessory")
+	hat.Name = "Hat"
+	hat.Parent = m
+	local handle = side.new("Part")
+	handle.Name, handle.Size = "Handle", V3.new(1.5, 0.4, 1.5)
+	handle.CFrame = CF.new(40, 0, 0) -- loose, like one that was never in the world: only its weld says where it goes
+	handle.Parent = hat
+	local w = side.new("Weld")
+	w.Name, w.C0, w.C1 = "AccessoryWeld", CF.new(0, -0.1, 0), CF.new(0, 0.6, 0)
+	w.Parent = handle
+	w.Part0, w.Part1 = handle, m.Head
 	return m
 end
 
@@ -462,7 +523,7 @@ function Mock.side(place: any, options: any)
 			error("no such user")
 		end,
 		GetHumanoidDescriptionFromUserIdAsync = function() task.wait(0.4) return side.new("HumanoidDescription") end,
-		CreateHumanoidModelFromDescriptionAsync = function() task.wait(0.1) return character(side) end,
+		CreateHumanoidModelFromDescriptionAsync = function(_, _, rig) task.wait(0.1) return if rig == roblox.Enum.HumanoidRigType.R15 then r15(side) else character(side) end,
 	})
 	service("HttpService", {
 		JSONDecode = function(_, s) return serde.decode("json", s) end,
@@ -512,6 +573,7 @@ function Mock.side(place: any, options: any)
 		side.teleports = side.teleports or {}
 		for _, p in players do table.insert(side.teleports, { player = p, job = how.ServerInstanceId }) end
 	end })
+	service("ContentProvider", { PreloadAsync = function(_, list) assert(#list > 0) task.wait(0.3) end })
 	service("Debris", { AddItem = function(_, i, s) task.delay(s, function() if D(i).parent then i:Destroy() end end) end })
 	service("TweenService", { Create = function(_, o, info, goal)
 		for k in goal do assert(classHas(D(o).real.ClassName, k), `can't tween {k}`) end

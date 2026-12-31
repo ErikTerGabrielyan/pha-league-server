@@ -84,7 +84,8 @@ return {
 		PhotoSeconds = 8, -- how long they hold the jersey up, standing still
 		StageAvatar = true, -- the player's real avatar rises on stage in the team's jersey
 		AvatarScale = 2,
-		AvatarAnimation = 129423030, -- Roblox's R6 cheer
+		AvatarBody = "R15", -- body for the posed avatars on the big screen and the stage. "R6" gives blocky arms without elbows.
+		AvatarAnimation = 0, -- a looping animation for the one on stage instead of a pose (made for AvatarBody). 0 = pose
 	},
 
 	-- The team sections on the floor.

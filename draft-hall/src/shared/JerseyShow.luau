@@ -11,12 +11,12 @@ local Util = require(Shared.Util)
 
 local JerseyShow = {}
 
-local W, H, SLEEVE, THICK = 2.7, 3, 0.95, 0.22
+local W, H, SLEEVE, CUFF, THICK = 2.7, 3, 0.95, 0.85, 0.22
 
 local state: any = nil
 local key = ""
 local model: Model? = nil
-local gui: SurfaceGui? = nil
+local guis: { SurfaceGui } = {}
 local posed: { Model } = {}
 
 local function clear()
@@ -24,10 +24,10 @@ local function clear()
 		model:Destroy()
 		model = nil
 	end
-	if gui then
-		gui:Destroy()
-		gui = nil
+	for _, g in guis do
+		g:Destroy()
 	end
+	guis = {}
 	for _, m in posed do
 		Pose.relax(m)
 	end
@@ -69,15 +69,26 @@ local function make(team: any)
 	model = m
 	if team.Home then
 		-- Roblox blurs shirts this close up, so the front of the same picture goes on top at full size.
-		local g = Ui.new("SurfaceGui", {
-			Name = "HeldJerseyFront", Adornee = m:FindFirstChild("Torso"), Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-			CanvasSize = Vector2.new(540, 600), LightInfluence = 1, ResetOnSpawn = false,
-		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-		Ui.new("ImageLabel", {
-			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = Util.image(team.Home.Shirt),
-			ImageRectOffset = Vector2.new(231, 74), ImageRectSize = Vector2.new(128, 128),
-		}, g)
-		gui = g
+		-- On the sleeves only the cloth is used: below it the picture is empty, where a player's bare arm would be.
+		for name, piece in {
+			Torso = { x = 231, y = 74, w = 128, h = 128, size = Vector2.new(540, 600) },
+			["Right Arm"] = { x = 217, y = 355, w = 64, h = 43, size = Vector2.new(190, 170) },
+			["Left Arm"] = { x = 308, y = 355, w = 64, h = 43, size = Vector2.new(190, 170) },
+		} do
+			if team.Home.Sleeveless and name ~= "Torso" then
+				(m:FindFirstChild(name) :: BasePart).Transparency = 1
+				continue
+			end
+			local g = Ui.new("SurfaceGui", {
+				Name = if name == "Torso" then "HeldJerseyFront" else "HeldJerseySleeve", Adornee = m:FindFirstChild(name), Face = Enum.NormalId.Front,
+				SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = piece.size, LightInfluence = 1, ResetOnSpawn = false,
+			}, Players.LocalPlayer:WaitForChild("PlayerGui"))
+			Ui.new("ImageLabel", {
+				Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = Util.image(team.Home.Shirt),
+				ImageRectOffset = Vector2.new(piece.x, piece.y), ImageRectSize = Vector2.new(piece.w, piece.h),
+			}, g)
+			table.insert(guis, g)
+		end
 	else
 		local on = Util.onTeam(team)
 		local g = Ui.new("SurfaceGui", {
@@ -91,7 +102,7 @@ local function make(team: any)
 		Ui.box(f, 0, 470, 540, 26, on)
 		Ui.box(f, 0, 512, 540, 12, on)
 		Ui.box(f, 0, 576, 540, 24, on)
-		gui = g
+		table.insert(guis, g)
 	end
 end
 
@@ -190,8 +201,8 @@ function JerseyShow.start()
 		torso.CFrame = top * CFrame.new(0, -h / 2, 0)
 		for _, s in { -1, 1 } do
 			local arm = m:FindFirstChild(if s == 1 then "Right Arm" else "Left Arm") :: BasePart
-			arm.Size = Vector3.new(SLEEVE, math.max(0.15, 1.5 * open), THICK * 0.95)
-			arm.CFrame = top * CFrame.new(s * (W / 2 - 0.12), -0.12, 0) * CFrame.Angles(0, 0, s * math.rad(32)) * CFrame.new(s * 0.36, -0.62 * open, 0)
+			arm.Size = Vector3.new(SLEEVE, math.max(0.15, CUFF * open), THICK * 0.95)
+			arm.CFrame = top * CFrame.new(s * (W / 2 - 0.12), -0.12, 0) * CFrame.Angles(0, 0, s * math.rad(32)) * CFrame.new(s * 0.36, -0.3 * open, 0)
 		end
 	end)
 end

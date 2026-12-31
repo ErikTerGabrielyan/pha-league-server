@@ -1,6 +1,7 @@
 --!strict
 -- The full-screen player card used by the pick reveal and the prospect spotlight: avatar, stars, all-time stats with
 -- league ranks, honors and season history.
+local Hero = require(script.Parent.Hero)
 local Ui = require(script.Parent.Ui)
 local Util = require(script.Parent.Util)
 local C = Ui.color
@@ -63,7 +64,7 @@ function PlayerCard.stats(profile: any): { any }
 	return out
 end
 
--- Returns a function that counts the numbers up; call it with 0 to 1.
+-- Returns a function that keeps the card moving; call it every frame with how far the numbers have counted up, 0 to 1.
 function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: any?, kicker: string, line: string, accent: Color3): (number) -> ()
 	local profile = player.profile or {}
 	local career = profile.career or { seasons = 0 }
@@ -76,7 +77,8 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	if team then
 		Ui.crest(root, 26, 24, 92, team)
 	end
-	Ui.avatar(root, 235 - h * 0.49, h * 0.04, h * 0.98, player.id)
+	local picture = Ui.avatar(root, 235 - h * 0.49, h * 0.04, h * 0.98, player.id)
+	local hero = Hero.over(picture, root, 0, h * 0.03, 470, h * 0.97, player.id, if team then team.Code else "")
 	Ui.box(root, 470, 34, 5, h - 68, bright)
 
 	-- Right: who they are.
@@ -153,6 +155,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	end
 
 	return function(progress: number)
+		hero()
 		for _, n in numbers do
 			n.label.Text = Util.commas(n.value * progress)
 		end
