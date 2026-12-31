@@ -1,0 +1,858 @@
+--!strict
+-- FBL draft hall, server side. Owns the draft, checks who may do what, and tells every client what to show.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
+
+local Shared = ReplicatedStorage:WaitForChild("DraftHall")
+local Config = require(Shared:WaitForChild("Config")) :: any
+local TeamList = require(Shared:WaitForChild("Teams")) :: any
+local Util = require(Shared:WaitForChild("Util"))
+local Remotes = Shared:WaitForChild("Remotes")
+local StateEvent = Remotes:WaitForChild("State") :: RemoteEvent
+local ActionFunction = Remotes:WaitForChild("Action") :: RemoteFunction
+
+local Access = require(script.Parent.Access)
+local Archive = require(script.Parent.Archive)
+local Backend = require(script.Parent.Backend)
+local Engine = require(script.Parent.Engine)
+local Stage = require(script.Parent.Stage)
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- ---------------------------------------------------------------- state
+local teams: { [string]: any } = {}
+for _, t in TeamList do
+	teams[t.Code] = t
+end
+
+local draft = Engine.new(Config.Draft)
+for i = #draft.order, 1, -1 do
+	if not teams[draft.order[i]] then
+		warn(`[DraftHall] Config.Draft.Order has "{draft.order[i]}", which isn't in Teams. Leaving it out.`)
+		table.remove(draft.order, i)
+	end
+end
+draft:_buildSlots()
+
+local function defaultScreen(): any
+	local s, e = Config.Screen, Config.Event
+	return {
+		main = s.Main,
+		left = s.Left,
+		right = s.Right,
+		showTopBar = s.ShowTopBar,
+		showTicker = s.ShowTicker,
+		autoScenes = s.AutoScenes,
+		brightness = s.Brightness,
+		title = e.Title,
+		subtitle = e.Subtitle,
+		ticker = e.Ticker,
+		headline = "",
+		body = "",
+		image = "",
+		accent = Config.Theme.Accent,
+		effects = true,
+		sounds = true,
+		waitForHost = Config.Reveal.WaitForHost,
+		team = draft.order[1],
+		player = nil :: string?,
+	}
+end
+local screen: any = defaultScreen()
+local spotlight: any = nil -- the player on the "player" scene, with their profile
+local lastPick: any = nil -- the last revealed pick, with the player's profile
+
+local function fillFromLeagueData()
+	draft.rosters = {}
+	draft.prospects = {}
+	local rosters = Archive.rosters()
+	for code, list in rosters do
+		if teams[code] then
+			draft.rosters[code] = {}
+			for _, p in list do
+				if Config.Draft.StartingRosters ~= "empty" or p.role == "OWN" then
+					table.insert(draft.rosters[code], p)
+				elseif p.id then
+					table.insert(draft.prospects, { id = p.id, name = p.name, stars = p.stars })
+				end
+			end
+		end
+	end
+	for _, p in Archive.prospects() do
+		draft:addProspect(p)
+	end
+	draft:sortProspects()
+end
+fillFromLeagueData()
+
+-- ---------------------------------------------------------------- saving
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore("FBLDraftHall")
+	end)
+	if ok then
+		store = result
+	end
+end
+local dirty = false
+local canSave = false -- stays off if the last draft couldn't be read, so it's never overwritten by an empty one
+
+local function saveNow()
+	if not store or not dirty or not canSave then
+		return
+	end
+	dirty = false
+	local ok, err = pcall(function()
+		(store :: DataStore):SetAsync(Config.SaveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick })
+	end)
+	if not ok then
+		dirty = true
+		warn("[DraftHall] couldn't save the draft, will try again:", err)
+	end
+end
+
+local function loadSaved()
+	if not store then
+		return
+	end
+	local ok, data = pcall(function()
+		return (store :: DataStore):GetAsync(Config.SaveName)
+	end)
+	if not ok then
+		warn("[DraftHall] saving is off in this server (turn on Studio Access to API Services to test it):", data)
+		return
+	end
+	canSave = true
+	if data and data.draft then
+		draft:load(data.draft)
+		lastPick = data.lastPick
+		for k, v in data.screen or {} do
+			screen[k] = v
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- telling clients
+local function profileOf(id: string, name: string): any
+	return Backend.profile(id, name) or Archive.find(id, name) or { name = name, id = id, career = { seasons = 0 }, rows = {} }
+end
+
+local function draftPayload(): any
+	local picks = {}
+	for _, p in draft.picks do
+		table.insert(picks, p)
+	end
+	table.sort(picks, function(a, b)
+		return a.overall < b.overall
+	end)
+	return {
+		phase = draft.phase,
+		rounds = draft.rounds,
+		snake = draft.snake,
+		secondsPerPick = draft.secondsPerPick,
+		order = draft.order,
+		slots = draft.slots,
+		picks = picks,
+		current = draft.current,
+		deadline = draft.deadline,
+		remaining = draft.remaining,
+		pickIn = draft.pending ~= nil, -- never who: clients could read it before the reveal
+		cap = draft.cap,
+		enforceCap = draft.enforceCap,
+		lastPick = lastPick,
+		league = { enabled = Backend.enabled(), online = Backend.online, message = Backend.message, waiting = Backend.waiting() },
+	}
+end
+
+local function rosterPayload(): any
+	local out = {}
+	for code, team in teams do
+		out[code] = { team = team, players = draft.rosters[code] or {}, used = draft:capUsed(code) }
+	end
+	return out
+end
+
+local function prospectPayload(): any
+	local out = {}
+	for i, p in draft.prospects do
+		local s = Archive.summary(p.id, p.name)
+		s.id, s.name, s.stars = p.id, p.name, p.stars
+		out[i] = s
+	end
+	return out
+end
+
+local function screenPayload(): any
+	local out = table.clone(screen)
+	out.spotlight = spotlight
+	return out
+end
+
+local payloads: { [string]: () -> any } = {
+	draft = draftPayload,
+	rosters = rosterPayload,
+	prospects = prospectPayload,
+	screen = screenPayload,
+}
+
+local function send(...: string)
+	dirty = true
+	for _, channel in { ... } do
+		StateEvent:FireAllClients(channel, payloads[channel]())
+	end
+end
+
+local function moment(name: string, data: any?)
+	StateEvent:FireAllClients("moment", { name = name, data = data })
+end
+
+Backend.onChange = function()
+	send("draft")
+end
+
+local function scene(name: string)
+	if screen.autoScenes then
+		screen.main = name
+		send("screen")
+	end
+end
+
+-- ---------------------------------------------------------------- picks
+local revealToken = 0
+
+local function markSync(overall: number, id: string, status: string, message: string?)
+	local pick = draft.picks[overall]
+	if pick and pick.id == id then
+		pick.sync, pick.syncMessage = status, message
+		send("draft")
+	end
+end
+
+local function syncPick(pick: any, user: string, staff: boolean)
+	if not Backend.enabled() then
+		return
+	end
+	pick.sync, pick.syncMessage = "waiting", nil
+	Backend.savePick(pick, user, staff, function(ok, message)
+		markSync(pick.overall, pick.id, if ok then "saved" else "failed", message)
+	end)
+end
+
+local function reveal()
+	revealToken += 1
+	local mine = revealToken
+	local pending = draft.pending
+	if not pending then
+		return
+	end
+	local profile = profileOf(pending.id, pending.name) -- may wait on the league server
+	if draft.pending ~= pending then -- taken back in the meantime
+		return
+	end
+	local pick = draft:reveal(now()) :: any
+	syncPick(pick, pick.by, pick.staff == true)
+	lastPick = { overall = pick.overall, round = pick.round, team = pick.team, id = pick.id, name = pick.name, stars = pick.stars, profile = profile }
+	if screen.autoScenes then
+		screen.main = "pick"
+	end
+	-- The draft goes last: it's what lifts "the pick is in" off the screen, and everything under it is ready by then.
+	send("screen", "rosters", "prospects", "draft")
+	moment("reveal", { team = pick.team })
+	if Config.Reveal.StageAvatar and screen.effects then
+		local hall = workspace:FindFirstChild("DraftHall")
+		local pad = hall and hall:FindFirstChild("AvatarPad", true)
+		if pad and pad:IsA("BasePart") then
+			task.spawn(Stage.show, pad, pick.id, teams[pick.team], Config.Reveal)
+		end
+	end
+	task.delay(Config.Reveal.ShowPickSeconds, function()
+		-- Only if nobody has made another pick or changed the scene by hand.
+		if revealToken == mine and screen.main == "pick" and not draft.pending then
+			scene(if draft.phase == "done" then "board" else "clock")
+		end
+	end)
+end
+
+local function pickIsIn()
+	revealToken += 1
+	local mine = revealToken
+	send("draft")
+	Stage.clear()
+	moment("pickIn", { team = (draft.pending :: any).team })
+	if not screen.waitForHost then
+		task.delay(Config.Reveal.SuspenseSeconds, function()
+			if revealToken == mine then
+				reveal()
+			end
+		end)
+	end
+end
+
+local function submit(id: string, player: Player?, staff: boolean, override: boolean?): (boolean, string?)
+	local by = if player then tostring(player.UserId) else tostring(game.CreatorId)
+	local ok, message = draft:submit(id, by, now(), override)
+	if ok then
+		(draft.pending :: any).staff = staff
+		pickIsIn()
+	end
+	return ok, message
+end
+
+-- ---------------------------------------------------------------- actions from the panel
+-- Text typed on the panel is shown to everyone, so Roblox requires it to go through the chat filter.
+local function filter(text: any, player: Player, limit: number): string?
+	local s = string.sub(tostring(text or ""), 1, limit)
+	if string.match(s, "^%s*$") then
+		return ""
+	end
+	local ok, result = pcall(function()
+		return TextService:FilterStringAsync(s, player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	return if ok then result else nil
+end
+
+local function whole(v: any): number?
+	return if type(v) == "number" and v == v and math.abs(v) < 1e6 then math.floor(v) else nil
+end
+
+type Action = { role: string, run: (Player, any) -> (boolean, string?) }
+local actions: { [string]: Action } = {}
+
+local function admin(name: string, run: (Player, any) -> (boolean, string?))
+	actions[name] = { role = "admin", run = run }
+end
+local function host(name: string, run: (Player, any) -> (boolean, string?))
+	actions[name] = { role = "host", run = run }
+end
+
+admin("start", function()
+	local ok, message = draft:start(now())
+	if ok then
+		send("draft")
+		moment("start")
+		if not draft.pending then
+			scene("clock")
+		elseif not screen.waitForHost then
+			pickIsIn() -- a restart caught this pick between "in" and the name
+		end
+	end
+	return ok, message
+end)
+admin("pause", function()
+	local ok, message = draft:pause(now())
+	send("draft")
+	return ok, message
+end)
+admin("setTime", function(_, seconds)
+	local s = whole(seconds)
+	if not s then
+		return false, "Give a number of seconds."
+	end
+	local ok, message = draft:setTime(s, now())
+	send("draft")
+	return ok, message
+end)
+admin("addTime", function(_, seconds)
+	local s = whole(seconds)
+	if not s then
+		return false, "Give a number of seconds."
+	end
+	local ok, message = draft:setTime(math.ceil(draft:timeLeft(now())) + s, now())
+	send("draft")
+	return ok, message
+end)
+admin("setSecondsPerPick", function(_, seconds)
+	local s = whole(seconds)
+	if not s then
+		return false, "Give a number of seconds."
+	end
+	local ok, message = draft:setSecondsPerPick(s, now())
+	send("draft")
+	return ok, message
+end)
+admin("skip", function()
+	local ok, message = draft:skip(now())
+	send("draft")
+	return ok, message
+end)
+admin("goTo", function(_, overall)
+	local n = whole(overall)
+	if not n then
+		return false, "Give a pick number."
+	end
+	local ok, message = draft:goTo(n, now())
+	send("draft")
+	return ok, message
+end)
+admin("takeBack", function()
+	local ok, message = draft:takeBackPending(now())
+	if ok then
+		revealToken += 1
+		send("draft")
+		moment("takeBack")
+	end
+	return ok, message
+end)
+admin("undo", function(player, overall)
+	local ok, message, pick = draft:undo(whole(overall), now())
+	if ok and pick then
+		revealToken += 1
+		Stage.clear()
+		if lastPick and lastPick.overall == pick.overall then
+			lastPick = nil
+		end
+		if screen.main == "pick" then
+			screen.main = "clock"
+		end
+		if Backend.enabled() then
+			Backend.undoPick(pick.overall, tostring(player.UserId), function(saved, why)
+				if not saved then
+					warn(`[DraftHall] the league server kept pick {pick.overall}: {why}`)
+				end
+			end)
+		end
+		send("draft", "rosters", "prospects", "screen")
+		return true, `{pick.name} is back on the board and {pick.team} is on the clock.`
+	end
+	return ok, message
+end)
+admin("retrySync", function(player)
+	local n = 0
+	for _, pick in draft.picks do
+		if pick.sync == "failed" or (pick.sync == nil and Backend.enabled()) then
+			n += 1
+			syncPick(pick, tostring(player.UserId), true)
+		end
+	end
+	send("draft")
+	return true, if Backend.enabled() then `Sending {n} picks to the league server.` else "The league server isn't turned on in Config."
+end)
+admin("reset", function(_, confirm)
+	if confirm ~= "RESET" then
+		return false, "Type RESET to confirm."
+	end
+	for _, pick in draft.picks do
+		if pick.sync == "saved" or pick.sync == "waiting" then
+			return false, "These picks are in the league database. Undo them one by one instead."
+		end
+	end
+	revealToken += 1
+	Stage.clear()
+	local rounds, snake, order, seconds = draft.rounds, draft.snake, draft.order, draft.secondsPerPick
+	draft = Engine.new(Config.Draft)
+	draft.rounds, draft.snake, draft.order, draft.secondsPerPick = rounds, snake, order, seconds
+	draft.remaining = seconds
+	draft:_buildSlots()
+	fillFromLeagueData()
+	lastPick, spotlight = nil, nil
+	screen.main = Config.Screen.Main
+	screen.player = nil
+	send("draft", "rosters", "prospects", "screen")
+	return true, "The draft is back to the start."
+end)
+
+admin("moveTeam", function(_, arg)
+	if type(arg) ~= "table" or type(arg.team) ~= "string" then
+		return false, "Pick a team."
+	end
+	local ok, message = draft:moveTeam(arg.team, if arg.by == -1 then -1 else 1, now())
+	send("draft")
+	return ok, message
+end)
+admin("toggleTeam", function(_, code)
+	if type(code) ~= "string" or not teams[code] then
+		return false, "Pick a team."
+	end
+	local ok, message = draft:toggleTeam(code, now())
+	send("draft")
+	return ok, message
+end)
+admin("shuffle", function()
+	local random = Random.new()
+	local ok, message = draft:shuffle(function(a, b)
+		return random:NextInteger(a, b)
+	end, now())
+	send("draft")
+	return ok, message
+end)
+admin("setRounds", function(_, n)
+	local ok, message = draft:setRounds(whole(n) or draft.rounds, now())
+	send("draft")
+	return ok, message
+end)
+admin("setSnake", function(_, on)
+	local ok, message = draft:setSnake(on == true, now())
+	send("draft")
+	return ok, message
+end)
+admin("tradeSlot", function(_, arg)
+	if type(arg) ~= "table" or type(arg.team) ~= "string" or not teams[arg.team] then
+		return false, "Pick a team."
+	end
+	local ok, message = draft:tradeSlot(whole(arg.overall) or draft.current, arg.team)
+	send("draft")
+	return ok, message
+end)
+
+admin("addProspect", function(_, name)
+	if type(name) ~= "string" or not string.match(name, "^[%w_]+$") or #name < 3 or #name > 20 then
+		return false, "Type a Roblox username."
+	end
+	local ok, id = Util.load(Players, "GetUserIdFromName", name)
+	if not ok or not id then
+		return false, `Roblox doesn't know anyone called {name}.`
+	end
+	local okName, current = Util.load(Players, "GetNameFromUserId", id)
+	local real = if okName and current then current else name
+	local added, message = draft:addProspect({ id = tostring(id), name = real })
+	send("prospects")
+	return added, message or `{real} is on the board.`
+end)
+admin("addServer", function()
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		if draft:addProspect({ id = tostring(p.UserId), name = p.Name }) then
+			n += 1
+		end
+	end
+	send("prospects")
+	return true, `Added {n} from this server.`
+end)
+admin("removeProspect", function(_, id)
+	local ok, message = draft:removeProspect(tostring(id))
+	send("prospects")
+	return ok, message
+end)
+admin("setStars", function(_, arg)
+	if type(arg) ~= "table" then
+		return false, "Pick a player."
+	end
+	local stars = if type(arg.stars) == "number" and arg.stars == arg.stars then arg.stars else nil
+	local ok, message = draft:setStars(tostring(arg.id), stars)
+	send("prospects")
+	return ok, message
+end)
+
+host("reveal", function()
+	if not draft.pending then
+		return false, "There's no pick to reveal."
+	end
+	reveal()
+	return true
+end)
+host("spotlight", function(_, id)
+	local wanted = tostring(id)
+	local found: any = draft:findProspect(wanted)
+	if not found then
+		for _, list in draft.rosters do
+			for _, p in list do
+				if p.id == wanted then
+					found = p
+				end
+			end
+		end
+	end
+	if not found then
+		return false, "Pick a player."
+	end
+	spotlight = { id = found.id, name = found.name, stars = found.stars, team = draft:onTeam(found.id), profile = profileOf(found.id, found.name) }
+	screen.player = found.id
+	screen.main = "player"
+	send("screen")
+	return true
+end)
+
+-- Everything about the screen that can be changed live: what kind of value each setting takes.
+local settings: { [string]: any } = {
+	main = "scene", left = "scene", right = "scene",
+	showTopBar = "boolean", showTicker = "boolean", autoScenes = "boolean",
+	effects = "boolean", sounds = "boolean", waitForHost = "boolean",
+	title = 40, subtitle = 60, ticker = 160, headline = 60, body = 240,
+	image = "image", accent = "color", team = "team", brightness = "brightness",
+}
+host("set", function(player, arg)
+	if type(arg) ~= "table" or type(arg.key) ~= "string" then
+		return false, "Nothing to change."
+	end
+	local kind, value = settings[arg.key], arg.value
+	if type(kind) == "number" then
+		local clean = filter(value, player, kind)
+		if not clean then
+			return false, "Roblox's text filter didn't answer. Try again."
+		end
+		value = clean
+	elseif kind == "boolean" then
+		value = value == true
+	elseif kind == "scene" then
+		if type(value) ~= "string" or not Shared.Scenes:FindFirstChild(value) then
+			return false, "There's no scene with that name."
+		end
+		if value == "pick" and not lastPick then
+			return false, "No picks have been revealed yet."
+		end
+		if value == "player" and not spotlight then
+			return false, "Choose a player to spotlight first."
+		end
+		if arg.key == "main" then
+			revealToken += if draft.pending then 0 else 1 -- a choice by hand cancels the automatic scene change
+		end
+	elseif kind == "color" then
+		if type(value) ~= "string" or not string.match(value, "^#%x%x%x%x%x%x$") then
+			return false, "Colors look like #FBE30C."
+		end
+	elseif kind == "team" then
+		if not teams[value] then
+			return false, "Pick a team."
+		end
+	elseif kind == "image" then
+		value = string.match(tostring(value), "%d+") or ""
+	elseif kind == "brightness" then
+		value = math.clamp(if type(value) == "number" and value == value then value else 1, 0.2, 5)
+	else
+		return false, "That can't be changed here."
+	end
+	screen[arg.key] = value
+	send("screen")
+	return true
+end)
+host("resetScreen", function()
+	local main = screen.main
+	screen = defaultScreen()
+	screen.main = main
+	send("screen")
+	return true, "The screen is back to what's in Config."
+end)
+
+-- Picking is the one action owners share with admins.
+local function ownsTeamOnClock(player: Player): boolean
+	local slot = draft:slot()
+	local team = slot and teams[slot.team]
+	if not team or not Config.Access.OwnersCanPick then
+		return false
+	end
+	return table.find(team.Owners or {}, player.UserId) ~= nil
+end
+
+local lastAction: { [Player]: number } = {}
+
+ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (boolean, string?)
+	local t = os.clock()
+	if lastAction[player] and t - lastAction[player] < 0.1 then
+		return false, "Too fast. Try again."
+	end
+	lastAction[player] = t
+	if type(name) ~= "string" then
+		return false, "Unknown action."
+	end
+	local role = Access.role(player, Config)
+
+	if name == "hello" then
+		for channel, payload in payloads do
+			StateEvent:FireClient(player, channel, payload())
+		end
+		return true, role
+	end
+	if name == "profile" then
+		-- The same public history the website shows, for the panel's player card.
+		local p = type(arg) == "string" and draft:findProspect(arg)
+		return p ~= nil and p ~= false, (if p then Archive.find(p.id, p.name) else nil) :: any
+	end
+	if name == "pick" then
+		if type(arg) ~= "table" then
+			return false, "Pick a player."
+		end
+		if role == "admin" then
+			return submit(tostring(arg.id), player, true, arg.override == true)
+		elseif ownsTeamOnClock(player) then
+			return submit(tostring(arg.id), player, false, false)
+		end
+		return false, "Your team isn't on the clock."
+	end
+
+	local action = actions[name]
+	if not action then
+		return false, "Unknown action."
+	end
+	if role ~= "admin" and not (role == "host" and action.role == "host") then
+		return false, "You don't have access to that."
+	end
+	return action.run(player, arg)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	Access.forget(player)
+	lastAction[player] = nil
+end)
+
+-- ---------------------------------------------------------------- live league data
+local function onLeagueData(data: any)
+	if draft.pending then
+		return -- don't move rosters under a pick that's about to be revealed
+	end
+	local mine = {} -- picks this game knows about; the server may not have them yet
+	for _, p in draft.picks do
+		mine[p.id] = true
+	end
+	for _, t in data.teams or {} do
+		local known = teams[t.id]
+		if not known then
+			known = { Code = t.id, Name = t.name, City = t.city or "", Nick = t.nick or t.name, Primary = t.color or "#3A4256", Secondary = t.color2 or "#FFFFFF", Logo = "", Owners = {} }
+			teams[t.id] = known
+		else
+			known.Name = t.name or known.Name
+			known.Primary = t.color or known.Primary
+			known.Secondary = t.color2 or known.Secondary
+		end
+		local owner = tonumber(t.ownerId)
+		if owner ~= known.LeagueOwner then
+			-- The league changed the owner: the old one can't pick any more. Anyone listed in Teams still can.
+			local old = if known.LeagueOwner then table.find(known.Owners, known.LeagueOwner) else nil
+			if old then
+				table.remove(known.Owners, old)
+			end
+			known.LeagueOwner = nil
+			if owner and not table.find(known.Owners, owner) then
+				table.insert(known.Owners, owner)
+				known.LeagueOwner = owner
+			end
+		end
+		local list = {}
+		local seen = {}
+		for _, p in t.players or {} do
+			-- Players who never linked have no ID; their name keeps them apart.
+			local id = p.id or ("name:" .. p.name)
+			seen[id] = true
+			table.insert(list, { id = id, name = p.name, role = p.role, stars = p.stars })
+		end
+		for _, p in draft.picks do
+			if p.team == t.id and not seen[p.id] then
+				table.insert(list, { id = p.id, name = p.name, role = "P", stars = p.stars, drafted = p.overall })
+			end
+		end
+		draft.rosters[t.id] = list
+	end
+	if data.season and data.season.cap then
+		draft.cap = data.season.cap
+	end
+	-- Anyone who signed elsewhere leaves the board; new free agents join it.
+	for i = #draft.prospects, 1, -1 do
+		if draft:onTeam(draft.prospects[i].id) then
+			table.remove(draft.prospects, i)
+		end
+	end
+	for _, p in data.prospects or {} do
+		local known = draft:findProspect(p.id)
+		if known then
+			known.stars = p.stars or known.stars
+			known.name = p.name
+		elseif not mine[p.id] then
+			draft:addProspect({ id = p.id, name = p.name, stars = p.stars })
+		end
+	end
+	draft:sortProspects()
+	send("draft", "rosters", "prospects")
+end
+
+-- ---------------------------------------------------------------- jersey walls and team tables
+-- Markers named JerseySpot and TeamTable in the hall, each with a Slot number, are filled from Teams in draft order.
+local function dressHall()
+	local hall = workspace:WaitForChild("DraftHall", 30)
+	if not hall then
+		warn("[DraftHall] there's no DraftHall model in Workspace, so only the panel will work.")
+		return
+	end
+	local shown: { any } = {}
+	for _, code in draft.order do
+		table.insert(shown, teams[code])
+	end
+	for _, t in TeamList do
+		if not table.find(shown, t) and t.Home then
+			table.insert(shown, t)
+		end
+	end
+	local spots = {}
+	for _, d in hall:GetDescendants() do
+		if d.Name == "JerseySpot" and d:IsA("BasePart") then
+			table.insert(spots, d)
+		end
+	end
+	for _, spot in spots do
+		local team, sign = shown[spot:GetAttribute("Slot") :: number], spot:FindFirstChild("TeamSign")
+		if team and sign then
+			sign:SetAttribute("Team", team.Code) -- the clients draw the sign
+		end
+	end
+	for _, spot in spots do
+		local team = shown[spot:GetAttribute("Slot") :: number]
+		if team then
+			for i, which in { "Home", "Away" } do
+				local model = Stage.mannequin(team, which)
+				if model then
+					pcall(function()
+						model:ScaleTo(1.5)
+					end)
+					-- Spots face the hall along their front; mannequins stand side by side on top.
+					local offset = CFrame.new(if i == 1 then 3.6 else -3.6, spot.Size.Y / 2 + 4.5, 0)
+					model:PivotTo(spot.CFrame * offset)
+					model.Parent = spot
+				end
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- go
+loadSaved()
+if lastPick and draft.phase == "setup" then
+	lastPick = nil
+end
+if (screen.main == "pick" and not lastPick) or screen.main == "player" then
+	screen.main = if draft.phase == "setup" then "title" else "clock"
+end
+-- Picks that were still on their way when the last server closed.
+Backend.start(Config.Backend, onLeagueData)
+for _, pick in draft.picks do
+	if pick.sync == "waiting" then
+		syncPick(pick, pick.by, (pick :: any).staff == true)
+	end
+end
+send("draft", "rosters", "prospects", "screen")
+task.spawn(Stage.shareFigure)
+task.spawn(dressHall)
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		if draft:tick(now()) == "expired" then
+			moment("timeUp")
+			if draft.whenTimeRunsOut == "skip" then
+				draft:skip(now())
+			elseif draft.whenTimeRunsOut == "auto" then
+				local slot = draft:slot() :: any
+				local best = draft:bestFor(slot.team)
+				if best then
+					submit(best.id, nil, true, false)
+				end
+			end
+			send("draft")
+		end
+	end
+end)
+task.spawn(function()
+	while true do
+		task.wait(8)
+		saveNow()
+	end
+end)
+game:BindToClose(function()
+	dirty = true
+	if not RunService:IsStudio() then
+		saveNow()
+	end
+end)

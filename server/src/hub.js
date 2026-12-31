@@ -42,6 +42,8 @@ export function createHub({ db, league, office, linking }) {
     switch (t.type) {
       case 'SIGN':
         return `${teamName(t.to)} signed ${t.player}`;
+      case 'DRAFT':
+        return `${teamName(t.to)} drafted ${t.player}`;
       case 'HIRE':
         return `${teamName(t.to)} hired ${t.player} as ${t.role === 'HC' ? 'head coach' : 'assistant coach'}`;
       case 'RELEASE':

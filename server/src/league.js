@@ -211,7 +211,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Sign a free agent (or hire a coach) onto a team. */
-  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false }) {
+  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null }) {
     if (!player || !/^[A-Za-z0-9_]{3,20}$/.test(player)) throw new LeagueError('bad_player', 'Give a valid Roblox username.');
     role = String(role || 'P').toUpperCase();
     if (!ROLES.includes(role)) throw new LeagueError('bad_role', 'Role must be P (player), HC or AHC.');
@@ -232,7 +232,7 @@ export function createLeague(db, opts = {}) {
       if (used + s > cap && !override) {
         throw new LeagueError('over_cap', `${t.name} would be at ${used + s}★, over the ${cap}★ cap (they're at ${used}★ now).`);
       }
-      await trx('roster').insert({
+      const [spot] = await trx('roster').insert({
         season,
         team: t.code,
         player_name: player,
@@ -241,13 +241,30 @@ export function createLeague(db, opts = {}) {
         stars: s,
         role,
         joined_at: now(),
-      });
-      const type = role === 'P' ? 'SIGN' : 'HIRE';
-      const note =
-        role === 'P'
+      }).returning('id');
+      const type = draft ? 'DRAFT' : role === 'P' ? 'SIGN' : 'HIRE';
+      const note = draft
+        ? `Round ${draft.round}, pick ${draft.overall} · ${s}★${used + s > cap ? ' · cap override' : ''}`
+        : role === 'P'
           ? `Signed from free agency · ${s}★${used + s > cap ? ' · cap override' : ''}`
           : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'} · ${s}★`;
       const tx = await logTransaction(trx, { season, type, player, to: t.code, role, stars: s, note, by });
+      if (draft) {
+        await trx('draft_picks').insert({
+          season,
+          overall: draft.overall,
+          round: draft.round,
+          team: t.code,
+          player_name: player,
+          player_key: keyOf(player),
+          roblox_user_id: robloxUserId ? String(robloxUserId) : null,
+          stars: s,
+          roster_id: typeof spot === 'object' ? spot.id : spot,
+          transaction_id: tx.id,
+          made_by: by ?? null,
+          created_at: now(),
+        });
+      }
       return { transaction: tx, team: t, stars: s, capUsed: used + s, cap, season };
     });
   }
@@ -681,6 +698,17 @@ export function createLeague(db, opts = {}) {
       const byTeam = {};
       for (const r of roster) (byTeam[r.team] ??= []).push({ name: r.name, stars: r.stars, role: r.role });
       base.rosters = { ...(base.rosters ?? {}), [season]: byTeam };
+    }
+
+    // Picks saved by the draft hall, in the same shape as the imported Season 21 draft.
+    const picks = await db('draft_picks').orderBy('season').orderBy('overall');
+    if (picks.length > 0) {
+      base.draft = { ...(base.draft ?? {}) };
+      for (const s of new Set(picks.map((p) => Number(p.season)))) {
+        base.draft[s] = picks
+          .filter((p) => Number(p.season) === s)
+          .map((p) => ({ pick: Number(p.overall), team: p.team, player: p.player_name, stars: p.stars === null ? null : Number(p.stars), round: Number(p.round) }));
+      }
     }
 
     // Every transaction, newest first in the database, oldest first like the import.

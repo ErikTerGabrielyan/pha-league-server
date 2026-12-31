@@ -1,0 +1,155 @@
+--!strict
+-- Connection to the league server (see docs/DRAFT-API.md in the league server repository). Off until Config.Backend.Enabled.
+-- Picks go out one at a time and in order. If the server can't be reached they wait and are tried again, so a dropped
+-- connection never loses a pick or holds up the show.
+local HttpService = game:GetService("HttpService")
+
+local Backend = {}
+
+local config: any = nil
+local key: any = nil
+local queue: { any } = {}
+local working = false
+
+Backend.online = false
+Backend.message = "Not connected"
+Backend.onChange = function() end
+
+local function setStatus(online: boolean, message: string)
+	if Backend.online ~= online or Backend.message ~= message then
+		Backend.online, Backend.message = online, message
+		Backend.onChange()
+	end
+end
+
+function Backend.enabled(): boolean
+	return config ~= nil and config.Enabled
+end
+
+-- { ok, retry, data, message }. retry = the server never decided, so asking again is right.
+function Backend.request(method: string, path: string, body: any?): any
+	if not key then
+		local ok, secret = pcall(function()
+			return HttpService:GetSecret(config.SecretName)
+		end)
+		if not ok or not secret then
+			return { ok = false, retry = true, message = `Secret "{config.SecretName}" is missing` }
+		end
+		key = secret
+	end
+	local ok, res = pcall(function()
+		return HttpService:RequestAsync({
+			Url = config.BaseUrl .. path,
+			Method = method,
+			Headers = { ["Content-Type"] = "application/json", ["X-FBL-Game-Key"] = key },
+			Body = if body then HttpService:JSONEncode(body) else nil,
+		})
+	end)
+	if not ok then
+		return { ok = false, retry = true, message = "League server can't be reached" }
+	end
+	local parsed, data = pcall(function()
+		return HttpService:JSONDecode(res.Body)
+	end)
+	if not parsed then
+		data = nil
+	end
+	if res.Success and data then
+		return { ok = true, data = data }
+	end
+	return {
+		ok = false,
+		retry = res.StatusCode >= 500 or res.StatusCode == 429 or res.StatusCode == 401,
+		message = if data and data.message then data.message else `League server error {res.StatusCode}`,
+	}
+end
+
+local function work()
+	if working then
+		return
+	end
+	working = true
+	task.spawn(function()
+		local wait = 2
+		while #queue > 0 do
+			local job = queue[1]
+			local res = Backend.request("POST", job.path, job.body)
+			if res.ok or not res.retry then
+				table.remove(queue, 1)
+				wait = 2
+				setStatus(true, "Connected")
+				job.done(res.ok, res.message)
+			else
+				setStatus(false, res.message)
+				task.wait(wait)
+				wait = math.min(wait * 2, 60)
+			end
+		end
+		working = false
+	end)
+end
+
+function Backend.savePick(pick: any, user: string, staff: boolean, done: (boolean, string?) -> ())
+	table.insert(queue, {
+		path = "/v1/draft/pick",
+		body = {
+			user = user,
+			staff = staff,
+			overall = pick.overall,
+			round = pick.round,
+			teamId = pick.team,
+			playerId = pick.id,
+			name = pick.name,
+			stars = pick.stars,
+			override = pick.override,
+		},
+		done = done,
+	})
+	work()
+end
+
+function Backend.undoPick(overall: number, user: string, done: (boolean, string?) -> ())
+	table.insert(queue, { path = "/v1/draft/undo", body = { user = user, staff = true, overall = overall }, done = done })
+	work()
+end
+
+function Backend.waiting(): number
+	return #queue
+end
+
+-- Asks for teams, rosters and free agents every RefreshSeconds and hands them to onData.
+function Backend.start(settings: any, onData: (any) -> ())
+	config = settings
+	if not config.Enabled then
+		setStatus(false, "Not connected")
+		return
+	end
+	task.spawn(function()
+		while true do
+			-- With picks still on their way the server's rosters are behind this game's, so skip that round.
+			if #queue == 0 then
+				local res = Backend.request("GET", "/v1/draft")
+				if res.ok then
+					setStatus(true, "Connected")
+					if #queue == 0 then
+						onData(res.data)
+					end
+				else
+					setStatus(false, res.message)
+				end
+			end
+			task.wait(config.RefreshSeconds)
+		end
+	end)
+end
+
+-- The league server's profile is newer than the one shipped with the hall. nil if it has none.
+function Backend.profile(id: string, name: string): any?
+	if not Backend.online then
+		return nil
+	end
+	local res = Backend.request("GET", `/v1/draft/profile?id={HttpService:UrlEncode(id)}&name={HttpService:UrlEncode(name)}`)
+	return if res.ok then res.data else nil
+end
+
+return Backend

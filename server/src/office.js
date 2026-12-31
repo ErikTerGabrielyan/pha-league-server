@@ -427,6 +427,8 @@ export function createOffice(db, league, linking, opts = {}) {
 
   return {
     events,
+    announce: emit,
+    assertCanManage,
     teamsManagedBy,
     setOwner,
     scheduleGame,

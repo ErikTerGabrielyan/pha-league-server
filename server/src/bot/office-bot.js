@@ -80,6 +80,25 @@ export function wireOfficeEvents(client, { office, league, linking, logger = con
               .setTimestamp(),
           ],
         });
+      } else if (ev.kind === 'draft') {
+        const { team, transaction } = ev.result;
+        if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
+        await send(client, config.transactionsChannelId, {
+          embeds: [
+            new EmbedBuilder()
+              .setColor(hex(team.primary))
+              .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
+              .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
+              .setDescription(transaction.note)
+              .setFooter({ text: theme.footer })
+              .setTimestamp(),
+          ],
+        });
+      } else if (ev.kind === 'draft_undo') {
+        if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: ev.team.name });
+        await send(client, config.transactionsChannelId, {
+          embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  DRAFT` }).setTitle(`Pick ${ev.overall} was taken back`).setDescription(`${ev.player} is available again`).setFooter({ text: theme.footer }).setTimestamp()],
+        });
       } else if (ev.kind === 'release') {
         const { team } = ev.result;
         await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: team.name });

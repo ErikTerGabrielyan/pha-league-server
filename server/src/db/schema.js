@@ -259,6 +259,26 @@ export async function migrate(knex) {
     });
   }
 
+  // Draft picks announced in the draft hall. Each one also has a roster row and a DRAFT transaction, saved together.
+  if (!(await s.hasTable('draft_picks'))) {
+    await s.createTable('draft_picks', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.integer('overall').notNullable();
+      t.integer('round').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('player_key', 40).notNullable();
+      t.string('roblox_user_id', 20);
+      t.float('stars');
+      t.integer('roster_id').notNullable();
+      t.integer('transaction_id').notNullable();
+      t.string('made_by', 64);
+      t.bigInteger('created_at').notNullable();
+      t.unique(['season', 'overall']);
+    });
+  }
+
   // The name a stat line was posted under, when it differs from the player's current name.
   if (!(await knex.schema.hasColumn('stat_lines', 'as_name'))) {
     await knex.schema.alterTable('stat_lines', (t) => {

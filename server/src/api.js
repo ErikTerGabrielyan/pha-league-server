@@ -23,10 +23,13 @@ const STATUS_FOR = {
   no_offer: 404,
   offer_closed: 409,
   duplicate: 409,
+  no_player: 404,
+  pick_taken: 409,
+  on_team: 409,
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, gameApiKey, publicCorsOrigin = '*', logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -118,6 +121,21 @@ export function createApi({ linking, league, hub = null, gameApiKey, publicCorsO
         next(err);
       }
     });
+  }
+
+  // ---- Draft hall (contract in docs/DRAFT-API.md) ----
+  if (draft) {
+    const route = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.get('/draft', route(() => draft.view()));
+    v1.get('/draft/profile', route((req) => draft.profile({ id: req.query.id && String(req.query.id), name: req.query.name && String(req.query.name) })));
+    v1.post('/draft/pick', route(async (req) => ({ ok: true, ...(await draft.pick(req.body ?? {})) })));
+    v1.post('/draft/undo', route(async (req) => ({ ok: true, ...(await draft.undo(req.body ?? {})) })));
   }
 
   app.use('/v1', v1);

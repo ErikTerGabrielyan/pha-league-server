@@ -1,0 +1,145 @@
+--!strict
+-- Lights, confetti, jets and sound for the big moments. Runs on each client, so it never slows the server.
+local Debris = game:GetService("Debris")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = script.Parent
+local Config = require(Shared.Config) :: any
+local Ui = require(Shared.Ui)
+local Util = require(Shared.Util)
+
+local Effects = {}
+
+local hall: Instance? = nil
+local glowParts: { BasePart } = {}
+local lights: { Light } = {}
+local beams: { Beam } = {}
+local confetti: { ParticleEmitter } = {}
+local jets: { ParticleEmitter } = {}
+local base: { [Light]: number } = {}
+local sounds: { [string]: Sound } = {}
+
+Effects.on = true
+Effects.soundOn = true
+
+function Effects.setup(model: Instance)
+	hall = model
+	local function add(d: Instance)
+		if d:IsA("BasePart") and d:HasTag("DraftGlow") then
+			table.insert(glowParts, d)
+		elseif d:IsA("Light") and d:HasTag("DraftLight") then
+			table.insert(lights, d)
+			base[d] = d.Brightness
+		elseif d:IsA("Beam") then
+			table.insert(beams, d)
+		elseif d:IsA("ParticleEmitter") then
+			table.insert(if d.Name == "Confetti" then confetti else jets, d)
+		end
+	end
+	for _, d in model:GetDescendants() do
+		add(d)
+	end
+	model.DescendantAdded:Connect(add)
+	for name, id in Config.Sounds do
+		if type(id) == "string" and id ~= "" then
+			sounds[name] = Ui.new("Sound", { Name = "Draft" .. name, SoundId = id, Volume = 0.6 }, SoundService)
+		end
+	end
+	if sounds.Music then
+		sounds.Music.Looped = true
+		sounds.Music.Volume = Config.Sounds.MusicVolume
+	end
+end
+
+local function play(name: string)
+	if Effects.soundOn and sounds[name] then
+		sounds[name]:Play()
+	end
+end
+Effects.play = play
+
+function Effects.music()
+	local m = sounds.Music
+	if m then
+		if Effects.soundOn and not m.IsPlaying then
+			m:Play()
+		elseif not Effects.soundOn and m.IsPlaying then
+			m:Stop()
+		end
+	end
+end
+
+-- Everything that glows, in one color.
+function Effects.tint(color: Color3, seconds: number, level: number?)
+	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	for _, p in glowParts do
+		TweenService:Create(p, info, { Color = color }):Play()
+	end
+	for _, l in lights do
+		TweenService:Create(l, info, { Color = color:Lerp(Color3.new(1, 1, 1), 0.35), Brightness = base[l] * (level or 1) }):Play()
+	end
+	for _, b in beams do
+		b.Color = ColorSequence.new(color)
+	end
+end
+
+function Effects.pickIn(team: any)
+	play("PickIn")
+	if Effects.on and Config.Reveal.Lights then
+		Effects.tint(Util.glow(team), 0.5, 0.25)
+	end
+end
+
+function Effects.reveal(team: any)
+	play("Reveal")
+	if not Effects.on then
+		return
+	end
+	local glow = Util.glow(team)
+	if Config.Reveal.Lights then
+		Effects.tint(Color3.new(1, 1, 1), 0.05, 2.2)
+		task.delay(0.12, Effects.tint, glow, 1.2, 1)
+	end
+	if Config.Reveal.Confetti then
+		local colors = { glow, Color3.new(1, 1, 1), Util.color(team.Primary), Util.color(team.Secondary) }
+		for i, e in confetti do
+			e.Color = ColorSequence.new(colors[(i - 1) % #colors + 1])
+			e:Emit(60)
+		end
+		task.delay(0.7, function()
+			for _, e in confetti do
+				e:Emit(35)
+			end
+		end)
+	end
+	if Config.Reveal.Jets then
+		for _, e in jets do
+			e:Emit(45)
+		end
+	end
+end
+
+function Effects.timeUp()
+	play("TimeUp")
+	if Effects.on and hall then
+		for _, p in glowParts do
+			local before = p.Color
+			p.Color = Ui.color.bad
+			TweenService:Create(p, TweenInfo.new(0.9), { Color = before }):Play()
+		end
+	end
+end
+
+-- A short line at the top of this player's own screen, for anyone not looking at the big one.
+function Effects.toast(gui: ScreenGui, text: string, color: Color3)
+	local t = Ui.box(gui, 0, 0, 420, 50, Ui.color.black, 0.1)
+	t.AnchorPoint = Vector2.new(0.5, 0)
+	t.Position = UDim2.new(0.5, 0, 0, -60)
+	Ui.box(t, 0, 46, 420, 4, color)
+	Ui.text(t, { Text = text, X = 12, Y = 0, W = 396, H = 46, Size = 28, Align = "Center", Fit = true })
+	TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 14) }):Play()
+	Debris:AddItem(t, 5)
+end
+
+return Effects
