@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { config } from './config.js';
+import { createSettings, cardWanted } from './settings.js';
 
 const require = createRequire(import.meta.url);
 const MEDIA_ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'media');
@@ -399,21 +400,19 @@ export function pickMessage(rendered) {
 
 /**
  * Hook media into the bot. Called next to wireOfficeEvents.
- * On every final: refresh the cached images, and post to MEDIA_CHANNEL_ID (if set) only the first time a game
- * becomes final and never for /import-results backfills. Errors are logged here and never escape.
+ * On every final: refresh the cached images, and post to the recaps channel (/posts, or MEDIA_CHANNEL_ID) only the
+ * first time a game becomes final and never for /import-results backfills. No channel = nothing is posted. Errors are logged here and never escape.
  */
-export function wireMedia(client, { office, league, db, logger = console, media = null } = {}) {
+export function wireMedia(client, { office, league, db, logger = console, media = null, settings = createSettings(db), plainPick = async () => {} } = {}) {
   const m = media ?? createMedia({ db, league, logger });
-  const channelId = config.mediaChannelId;
-  if (!channelId) logger.log('[media] MEDIA_CHANNEL_ID not set: graphics render for previews only, nothing is posted');
   office?.events?.on('final', ({ gameId, created, backfill } = {}) => {
-    const shouldPost = Boolean(channelId && created && !backfill);
-    // Only spend a render now if we're posting or replacing an image someone already looked at.
-    const cached = fs.existsSync(path.join(m.dir, 'games', String(gameId ?? '').replace(/[^A-Za-z0-9-]/g, '')));
-    if (!shouldPost && !cached) return;
     (async () => {
+      const channelId = created && !backfill ? await settings.channel('recaps') : '';
+      // Only spend a render now if we're posting or replacing an image someone already looked at.
+      const cached = fs.existsSync(path.join(m.dir, 'games', String(gameId ?? '').replace(/[^A-Za-z0-9-]/g, '')));
+      if (!channelId && !cached) return;
       const rendered = await m.renderGame(gameId, { force: true });
-      if (!rendered || !shouldPost) return;
+      if (!rendered || !channelId) return;
       const channel = await client.channels.fetch(channelId);
       await channel.send(gameMessage(rendered));
       logger.log(`[media] posted graphics for ${gameId}`);
@@ -421,19 +420,24 @@ export function wireMedia(client, { office, league, db, logger = console, media 
   });
 
   // Draft night: a card for each pick the hall saves (live mode only; practice picks never reach the server).
-  const draftChannel = config.mediaDraftChannelId || channelId;
   office?.events?.on('transaction', (ev = {}) => {
-    if (ev.kind !== 'draft' || !ev.overall) return;
-    const rounds = config.mediaDraftRounds;
-    const wanted = !rounds || Number(ev.round) <= rounds;
-    if (!draftChannel || !wanted) return;
+    if (ev.kind !== 'draft' || !ev.overall || !cardWanted(ev)) return;
     (async () => {
-      const season = ev.result?.season ?? (await league.currentSeason()).number;
-      const out = await m.renderPick(season, ev.overall, { force: true });
-      if (!out) return;
-      const channel = await client.channels.fetch(draftChannel);
-      await channel.send(pickMessage(out));
-      logger.log(`[media] posted draft pick ${ev.overall}`);
+      const channelId = await settings.channel('picks');
+      if (!channelId) return;
+      const instead = await settings.cardReplacesPost(ev);
+      try {
+        const season = ev.result?.season ?? (await league.currentSeason()).number;
+        const out = await m.renderPick(season, ev.overall, { force: true });
+        if (!out) throw new Error('that pick is not saved any more');
+        const channel = await client.channels.fetch(channelId);
+        await channel.send(pickMessage(out));
+        logger.log(`[media] posted draft pick ${ev.overall}`);
+      } catch (err) {
+        // The card was standing in for the plain post, so the pick still has to be announced.
+        if (instead) await plainPick(ev);
+        throw err;
+      }
     })().catch((err) => logger.warn(`[media] draft pick ${ev.overall}: ${err.message}`));
   });
   return m;

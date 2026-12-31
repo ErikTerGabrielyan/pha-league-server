@@ -22,15 +22,16 @@ Done: the new bot's Application ID is `1588051526574809237`.
 ### 3. Adding the bot to the FBL Discord
 Only someone with Manage Server can do this. Send them this link:
 
-<https://discord.com/oauth2/authorize?client_id=1588051526574809237&scope=bot+applications.commands&permissions=268520448>
+<https://discord.com/oauth2/authorize?client_id=1588051526574809237&scope=bot+applications.commands&permissions=268553216>
 
-It asks for Manage Roles, View Channels, Send Messages, Embed Links and Read Message History. It does not ask for Administrator.
+It asks for Manage Roles, View Channels, Send Messages, Embed Links, Attach Files and Read Message History. It does not ask for Administrator.
 
 ### 4. In the FBL Discord
 1. **Server Settings > Roles**: drag the bot's role above the team roles.
 2. Let the bot see and post in #transactions and #schedule, and see #league-games.
-3. Run `/check-setup`. It lists anything still missing.
-4. Run `/import-results channel:#league-games` once to load the games played since the seed. Running it twice never double counts.
+3. Give the bot's role **Attach Files**, which the score graphics need. The first invite link didn't include it.
+4. Run `/check-setup`. It lists anything still missing.
+5. Run `/import-results channel:#league-games` once to load the games played since the seed. Running it twice never double counts.
 
 ### 5. In the Roblox game
 Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value from `railway-variables.txt`, and put the Railway address in the hub's and arena's server setting.
@@ -65,6 +66,16 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
 | Save a copy of the league | `/backup now` |
 | Go back to a saved copy | `/backup restore` |
+
+| See what the bot posts and where | `/posts status` |
+| See the graphics without posting them | `/posts preview` |
+| Post score graphics and recaps | `/posts on what:Score graphics and recaps channel:#...` |
+| Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
+| Stop either one | `/posts off` |
+| Choose who can be drafted | `/draft-pool` |
+| Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
+
+Score graphics, recaps, draft cards and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post.
 
 ## For owners and coaches
 | To... | Use |

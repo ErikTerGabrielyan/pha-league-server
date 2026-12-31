@@ -23,7 +23,8 @@ The first request for a game renders it (a few seconds). After that, the images 
 
 ## Posting to Discord (off until a channel is set)
 
-Set `MEDIA_CHANNEL_ID` to a channel ID. The bot then posts one message per game: the recap as an embed, with the
+Staff turn it on with `/posts on` in Discord and off with `/posts off`; `/posts preview` shows one without posting it. What they choose there wins over
+`MEDIA_CHANNEL_ID`, which also works. `/posts on` refuses the results channel (#league-games), where the game posts scores itself. The bot then posts one message per game: the recap as an embed, with the
 final score image, plus the box score and POTG attached. It posts only the first time a game becomes final. It
 never posts for `/import-results` backfills. A corrected or re-sent result refreshes the cached images but doesn't
 post again. The bot needs Send Messages, Embed Links and Attach Files in that channel.
@@ -57,7 +58,8 @@ player's name, stars and position, their all-time FBL career and honours, and a 
 player holding up the team's jersey together, made from their Roblox avatars. Practice picks never reach the server.
 
 - Preview: `/media/draft/<season>/<overall>.png`
-- Posting: to `MEDIA_DRAFT_CHANNEL_ID`, or `MEDIA_CHANNEL_ID` if that's empty. Neither set = nothing is posted.
+- Posting: `/posts on what:Draft pick cards`. In the transactions channel the card replaces the plain draft post, which comes back if the card can't be made.
+  Without a choice made in Discord, it goes to `MEDIA_DRAFT_CHANNEL_ID`, or `MEDIA_CHANNEL_ID` if that's empty. Neither set = nothing is posted.
 - `MEDIA_DRAFT_ROUNDS`: how many rounds get a posted card (0 or empty = every round).
 - By hand: `node scripts/render-media.js pick:<season>:<overall>`
 

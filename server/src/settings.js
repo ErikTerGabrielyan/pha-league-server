@@ -1,0 +1,46 @@
+// Choices staff make from Discord, kept in the bot_settings table so they need no new environment variables:
+// where the bot posts recaps and draft pick cards, where the dev log goes, and who can be drafted.
+import { config } from './config.js';
+
+export const POST_KINDS = {
+  recaps: { label: 'Score graphics and recaps', files: true, fallback: () => config.mediaChannelId },
+  picks: { label: 'Draft pick cards', files: true, fallback: () => config.mediaDraftChannelId || config.mediaChannelId },
+  devlog: { label: 'Dev log', files: false, fallback: () => '' },
+};
+export const DRAFT_POOLS = { any: 'any free agent', linked: 'only players who linked their Discord' };
+
+export function createSettings(db) {
+  async function get(key) {
+    const row = await db('bot_settings').where({ key }).first();
+    return row ? JSON.parse(row.value) : null;
+  }
+  async function set(key, value) {
+    await db('bot_settings').insert({ key, value: JSON.stringify(value), updated_at: Date.now() }).onConflict('key').merge();
+  }
+
+  /** Channel ID for a kind of post, or '' when it is off. Turned off in Discord wins over the environment variable. */
+  async function channel(kind) {
+    const saved = await get(`channel:${kind}`);
+    return saved === null ? POST_KINDS[kind].fallback() : saved;
+  }
+  const setChannel = (kind, id) => set(`channel:${kind}`, id || '');
+
+  /** True when this pick's card goes to #transactions, so the plain "Pick 3: ..." post there would say it twice. */
+  async function cardReplacesPost(ev) {
+    const id = await channel('picks');
+    return Boolean(id && id === config.transactionsChannelId && cardWanted(ev));
+  }
+
+  const draftPool = async () => ((await get('draft_pool')) === 'linked' ? 'linked' : 'any');
+  async function setDraftPool(who) {
+    if (!DRAFT_POOLS[who]) throw new Error(`Unknown draft pool "${who}"`);
+    await set('draft_pool', who);
+  }
+
+  return { get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+}
+
+/** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */
+export function cardWanted(ev) {
+  return !config.mediaDraftRounds || Number(ev.round) <= config.mediaDraftRounds;
+}

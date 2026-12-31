@@ -85,7 +85,23 @@ export function offerButtons(id, prefix = '') {
   );
 }
 
-export function wireOfficeEvents(client, { office, league, linking, logger = console }) {
+/** The plain #transactions post for a draft pick. The pick card takes its place when cards go to the same channel. */
+export function postPlainPick(client, ev) {
+  const { team, transaction } = ev.result;
+  return send(client, config.transactionsChannelId, {
+    embeds: [
+      new EmbedBuilder()
+        .setColor(hex(team.primary))
+        .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
+        .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
+        .setDescription(transaction.note)
+        .setFooter({ text: theme.footer })
+        .setTimestamp(),
+    ],
+  });
+}
+
+export function wireOfficeEvents(client, { office, league, linking, settings = null, logger = console }) {
   office.events.on('transaction', async (ev) => {
     try {
       if (ev.kind === 'sign') {
@@ -103,19 +119,9 @@ export function wireOfficeEvents(client, { office, league, linking, logger = con
           ],
         });
       } else if (ev.kind === 'draft') {
-        const { team, transaction } = ev.result;
+        const { team } = ev.result;
         if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
-        await send(client, config.transactionsChannelId, {
-          embeds: [
-            new EmbedBuilder()
-              .setColor(hex(team.primary))
-              .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
-              .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
-              .setDescription(transaction.note)
-              .setFooter({ text: theme.footer })
-              .setTimestamp(),
-          ],
-        });
+        if (!(await settings?.cardReplacesPost(ev))) await postPlainPick(client, ev);
       } else if (ev.kind === 'draft_undo') {
         if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: ev.team.name });
         await send(client, config.transactionsChannelId, {

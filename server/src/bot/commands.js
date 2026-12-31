@@ -7,6 +7,7 @@ import { config } from '../config.js';
 export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owner', 'team'];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
+const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 export const commandDefinitions = [
@@ -240,6 +241,37 @@ export const commandDefinitions = [
     .setDescription("Admin: check the bot's roles, channels and storage")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
+
+  new SlashCommandBuilder()
+    .setName('posts')
+    .setDescription('Staff: choose where score graphics, recaps and draft pick cards are posted')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See what is on and where it goes'))
+    .addSubcommand((s) => s.setName('preview').setDescription('See one, only you, without posting it').addStringOption(whatOption))
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Start posting in a channel')
+        .addStringOption(whatOption)
+        .addChannelOption((o) => o.setName('channel').setDescription('Where to post').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Stop posting').addStringOption(whatOption)),
+
+  new SlashCommandBuilder()
+    .setName('devlog')
+    .setDescription('Staff: read the next dev log entry, edit it, and post it when you like it')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addChannelOption((o) => o.setName('channel').setDescription('Dev channel to post in (remembered)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    .addIntegerOption((o) => o.setName('number').setDescription('Entry number (default: the next one)').setMinValue(1).setMaxValue(9999)),
+
+  new SlashCommandBuilder()
+    .setName('draft-pool')
+    .setDescription('Staff: see or change who can be drafted')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' })),
 
   new SlashCommandBuilder()
     .setName('cap')

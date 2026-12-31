@@ -10,6 +10,8 @@ async function resultsSeason(league) {
 
 /** Save every result embed in one message. Returns how many games were saved. */
 export async function ingestMessage(message, league, logger = console, onFinal = () => {}) {
+  // Our own recaps name the score and game ID too. They come from saved games, so never read them back in.
+  if (message.author?.id && message.author.id === message.client?.user?.id) return 0;
   let saved = 0;
   for (const embed of message.embeds ?? []) {
     const parsed = parseResultEmbed(embed);

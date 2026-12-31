@@ -43,7 +43,9 @@ const { createHub } = await import('./hub.js');
 const { createDraft } = await import('./draft.js');
 const office = createOffice(db, league, linking);
 const hub = createHub({ db, league, office, linking });
-const draft = createDraft({ db, league, office });
+const { createSettings } = await import('./settings.js');
+const settings = createSettings(db);
+const draft = createDraft({ db, league, office, settings });
 const { createLiveFeed } = await import('./live-feed.js');
 const live = createLiveFeed(db);
 
@@ -64,7 +66,7 @@ backups.startDaily();
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office, backups, media }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups, media, settings }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });

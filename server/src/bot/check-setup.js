@@ -3,12 +3,15 @@ import { memoryLimitMb } from '../media.js';
 import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
+import { POST_KINDS } from '../settings.js';
 
-const CHANNEL_NEEDS = [
+export const CHANNEL_NEEDS = [
   ['View Channel', P.ViewChannel],
   ['Send Messages', P.SendMessages],
   ['Embed Links', P.EmbedLinks],
 ];
+
+export const FILE_NEEDS = [...CHANNEL_NEEDS, ['Attach Files', P.AttachFiles]];
 
 /** Where the database lives: 'postgres', 'volume' (survives restarts), 'temporary' (wiped on every deploy) or 'local'. */
 export function storageKind(cfg = config, env = process.env) {
@@ -32,7 +35,7 @@ export function healthStatus(client, { cfg = config, env = process.env, backups 
 }
 
 /** Returns a list of { ok, text }. Only reads; changes nothing. */
-export async function checkSetup(guild, { league, cfg = config, env = process.env }) {
+export async function checkSetup(guild, { league, settings = null, cfg = config, env = process.env }) {
   const out = [];
   const add = (ok, text) => out.push({ ok, text });
   const me = guild.members.me ?? (await guild.members.fetchMe());
@@ -60,6 +63,10 @@ export async function checkSetup(guild, { league, cfg = config, env = process.en
     ['Link log', cfg.logChannelId, CHANNEL_NEEDS],
     ...cfg.resultsChannelIds.map((id) => ['Results', id, [CHANNEL_NEEDS[0], ['Read Message History', P.ReadMessageHistory]]]),
   ].filter(([, id]) => id);
+  for (const [kind, { label, files }] of Object.entries(settings ? POST_KINDS : {})) {
+    const id = await settings.channel(kind);
+    if (id) channels.push([label, id, files ? FILE_NEEDS : CHANNEL_NEEDS]);
+  }
   for (const [label, id, needs] of channels) {
     const ch = await guild.channels.fetch(id).catch(() => null);
     if (!ch) {
@@ -70,6 +77,12 @@ export async function checkSetup(guild, { league, cfg = config, env = process.en
     add(!lacks.length, lacks.length ? `${label} <#${id}>: I need ${lacks.join(', ')}` : `${label}: <#${id}>`);
   }
 
+  const intents = guild.client?.options?.intents;
+  if (cfg.resultsChannelIds.length && intents) {
+    const reads = intents.has(GatewayIntentBits.MessageContent);
+    add(reads, reads ? 'I can read result posts' : 'I can\'t read result posts: turn on Message Content Intent on the Bot page of the Developer Portal, then restart the server');
+  }
+
   if (env.RAILWAY_ENVIRONMENT_ID && !cfg.databaseUrl) {
     const safe = storageKind(cfg, env) === 'volume';
     add(safe, safe ? 'Database is on the volume' : `Database is NOT on a volume, so every restart wipes it (file ${cfg.sqliteFile}, volume ${env.RAILWAY_VOLUME_MOUNT_PATH ?? 'none'})`);
@@ -77,9 +90,9 @@ export async function checkSetup(guild, { league, cfg = config, env = process.en
   return out;
 }
 
-export async function handleCheckSetup(interaction, { league }) {
+export async function handleCheckSetup(interaction, { league, settings = null }) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const list = await checkSetup(interaction.guild, { league });
+  const list = await checkSetup(interaction.guild, { league, settings });
   const bad = list.filter((x) => !x.ok).length;
   const embed = new EmbedBuilder()
     .setColor(bad ? theme.warning : theme.success)

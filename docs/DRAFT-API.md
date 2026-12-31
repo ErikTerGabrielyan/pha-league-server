@@ -11,6 +11,7 @@ What the FBL draft hall (`draft-hall/`) calls. Every call needs the header `X-FB
               "color": "#0C3D7D", "color2": "#00A6FF", "logo": null, "ownerId": "123", "ownerName": "Voccid", "capUsed": 5,
               "players": [{ "id": "456", "name": "Someone", "role": "P", "stars": 3.5 }] }],
   "prospects": [{ "id": "789", "name": "FreeAgent", "stars": null, "position": "Defense", "registered": true }],
+  "pool": "any",
   "fullPool": true,
   "standings": ["TOR", "KYO"],   // active teams, best first, from the newest season with games
   "picks": [{ "overall": 1, "round": 1, "teamId": "WPG", "playerId": "789", "name": "FreeAgent", "stars": 4, "at": 1767225600000 }]
@@ -18,6 +19,8 @@ What the FBL draft hall (`draft-hall/`) calls. Every call needs the header `X-FB
 ```
 
 Only active teams are listed. `prospects` is everyone who can be drafted: linked free agents (`registered: true`), plus people without a team who played in the last three numbered seasons or were on a roster. Current owners and alt accounts are left out. `stars` is this season's rating, or their last known one. `position` is null until they choose.
+
+Staff can change who can be drafted with `/draft-pool` in Discord. `pool` is `any` (the default, as above) or `linked`, and with `linked`, `prospects` holds only linked free agents and a pick of anyone else is refused with `not_linked`.
 
 ## GET /v1/draft/profile?id=&lt;robloxUserId&gt;&amp;name=&lt;username&gt;
 

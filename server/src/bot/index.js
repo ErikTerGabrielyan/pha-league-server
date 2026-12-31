@@ -11,8 +11,11 @@ import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
 import { handleCheckSetup } from './check-setup.js';
+import { handlePosts, handleDraftPool } from './post-commands.js';
+import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
+import { createSettings } from '../settings.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
-import { wireOfficeEvents, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
+import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
 
 const ERROR_TITLES = {
   invalid_code: 'Code not recognised',
@@ -217,7 +220,7 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
@@ -225,9 +228,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
   const client = new Client({ intents });
   if (league && readMessages) watchResults(client, league, logger, (r) => office?.announceFinal(r, { source: 'post' }));
 
-  client.once(Events.ClientReady, async (c) => {
-    logger.log(`[bot] logged in as ${c.user.tag}`);
-    // Keep the slash commands in step with this version on every start (server commands update instantly).
+  // Keep the slash commands in step with this version on every start (server commands update instantly).
+  const registerCommands = async (c) => {
     if (config.discordGuildId && config.registerCommandsOnStart) {
       try {
         const rest = new REST().setToken(config.discordToken);
@@ -237,8 +239,17 @@ export async function startBot({ linking, league, db, office, backups = null, me
         logger.warn(`[bot] could not register slash commands: ${e.message}`);
       }
     }
+  };
+  client.once(Events.ClientReady, async (c) => {
+    logger.log(`[bot] logged in as ${c.user.tag}`);
+    await registerCommands(c);
     if (db) await syncWelcomeOnStart(c, db, logger);
     if (league) await ensureTeamRoles(c, league, logger);
+  });
+
+  // Added to the league's Discord while already running: Discord refused the commands at start, so send them now.
+  client.on(Events.GuildCreate, (guild) => {
+    if (guild.id === config.discordGuildId) registerCommands(guild.client);
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
@@ -274,6 +285,14 @@ export async function startBot({ linking, league, db, office, backups = null, me
         return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
+    if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('devlog:') && settings) {
+      try {
+        return interaction.isButton() ? await handleDevlogButton(interaction, { settings }) : await handleDevlogText(interaction, { settings });
+      } catch (err) {
+        logger.error('[bot] dev log failed', err);
+        return interaction.reply({ content: `That didn't work: ${err.message}`, flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
+    }
     if (!interaction.isChatInputCommand()) return;
     if (config.staffRunLeague && STAFF_LEAGUE_COMMANDS.includes(interaction.commandName) && !isStaff(interaction)) {
       return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can use /${interaction.commandName}.`, flags: MessageFlags.Ephemeral }).catch(() => {});
@@ -289,7 +308,10 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
       if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });
       if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
-      if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league });
+      if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
+      if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
+      if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
+      if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
       if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
@@ -315,9 +337,9 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, settings, logger, readMessages: false });
   }
-  if (office) wireOfficeEvents(client, { office, league, linking, logger });
-  if (media) wireMedia(client, { office, league, db, logger, media });
+  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, logger });
+  if (media) wireMedia(client, { office, league, db, logger, media, settings, plainPick: (ev) => postPlainPick(client, ev) });
   return client;
 }

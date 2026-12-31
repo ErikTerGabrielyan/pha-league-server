@@ -1,12 +1,13 @@
 // Draft night. The Roblox draft hall runs the clock and the order; every pick it announces is saved here, which puts
 // the player on the roster, logs a DRAFT transaction and fires the bot's Discord post. Contract: docs/DRAFT-API.md.
 import { LeagueError } from './league.js';
+import { createSettings } from './settings.js';
 import { buildProfiles } from './profiles.js';
 
 const keyOf = (s) => String(s ?? '').trim().toLowerCase();
 const PROFILE_TTL_MS = 60_000;
 
-export function createDraft({ db, league, office, now = () => Date.now() }) {
+export function createDraft({ db, league, office, settings = createSettings(db), now = () => Date.now() }) {
   let cache = null;
   /** The league history and the profiles worked out from it, kept for a minute because building them is slow. */
   async function history() {
@@ -100,7 +101,8 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
     const picks = await db('draft_picks').where({ season }).orderBy('overall');
     const positions = Object.fromEntries((await db('player_positions')).map((r) => [r.roblox_user_id, r.position]));
     const known = await profiles();
-    const prospects = (await eligible(season, known)).map((p) => ({ ...p, position: positions[p.id] ?? null }));
+    const pool = await settings.draftPool();
+    const prospects = (await eligible(season, known)).filter((p) => pool === 'any' || p.registered).map((p) => ({ ...p, position: positions[p.id] ?? null }));
     const usernames = Object.fromEntries((await db('account_links').select('roblox_user_id', 'roblox_username')).map((r) => [String(r.roblox_user_id), r.roblox_username]));
     return {
       season: { number: season, name: row?.name ?? `Season ${season}`, cap, test: !!row?.is_test },
@@ -118,6 +120,7 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
         players: t.roster.map((p) => ({ id: p.robloxUserId, name: p.name, role: p.role, stars: p.stars, position: positions[p.robloxUserId] ?? null })),
       })),
       prospects,
+      pool, // 'any' free agent, or only 'linked' ones: staff choose with /draft-pool
       fullPool: true, // prospects is everyone who can be drafted, not only linked accounts
       standings: await standings(teams.map((t) => t.code)),
       picks: picks.map(pickOut),
@@ -185,6 +188,11 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
     if (playerId) {
       const spot = await db('roster').where({ season, roblox_user_id: playerId }).whereNull('left_at').first();
       if (spot) throw new LeagueError('on_team', `${spot.player_name} is already on ${spot.team}. Release or trade them first.`);
+    }
+
+    if ((await settings.draftPool()) === 'linked') {
+      const link = playerId && (await db('account_links').where({ roblox_user_id: playerId, link_type: 'main' }).first());
+      if (!link) throw new LeagueError('not_linked', `${player} hasn't linked their Discord yet, and only linked players can be drafted.`);
     }
 
     const signing = league.sign({
