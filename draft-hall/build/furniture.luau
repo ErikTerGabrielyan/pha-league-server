@@ -202,6 +202,8 @@ return function(part, teamGlow, countSeat)
 	-- The podium: a tapered walnut lectern with brass trim. Faces the hall (+Z).
 	function F.podium(parent, cf, glow)
 		part(parent, "PodiumBase", V(5.4, 0.3, 3.8), cf * CFrame.new(0, 0.15, 0), BRASS, M.Metal)
+		-- Whoever speaks stands on this, so the hall sees more than the top of their head.
+		part(parent, "PodiumRiser", V(5, 1.1, 3.4), cf * CFrame.new(0, 0.55, -3.62), WALNUT_DARK, M.Wood)
 		part(parent, "PodiumStep", V(5, 0.3, 3.4), cf * CFrame.new(0, 0.42, 0), WALNUT_DARK, M.Wood)
 		part(parent, "PodiumBody", V(3.6, 3.4, 2.2), cf * CFrame.new(0, 2.2, 0), WALNUT_DARK, M.Wood)
 		for _, x in { -1, 1 } do

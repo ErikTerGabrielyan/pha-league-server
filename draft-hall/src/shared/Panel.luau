@@ -393,6 +393,7 @@ local function screenTab(page: Frame)
 		{ "autoScenes", "Change views by itself" }, { "waitForHost", "Hold picks for a reveal" },
 		{ "showTopBar", "Top bar" }, { "showTicker", "Bottom ticker" },
 		{ "effects", "Lights and confetti" }, { "sounds", "Sounds" },
+		{ "ownerOnStage", "Owner on stage for their pick" },
 	}
 	caption(list, "OPTIONS", y)
 	y += 26
@@ -406,7 +407,7 @@ local function screenTab(page: Frame)
 			paint(b, if state.screen[t[1]] then "on" else "plain")
 		end)
 	end
-	y += 3 * 36 + 8
+	y += math.ceil(#toggles / 2) * 36 + 8
 
 	caption(list, "COLOR", y)
 	y += 26

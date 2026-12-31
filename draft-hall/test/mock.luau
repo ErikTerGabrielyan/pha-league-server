@@ -234,6 +234,7 @@ mt.__newindex = function(p, k, v)
 	if k == "Sit" and v == false and d.seat then -- standing up empties the seat
 		local s = d.seat
 		d.seat = nil
+		d.extra.SeatPart = nil
 		s.Occupant = nil
 	end
 	if d.changed[k] then d.changed[k]:fire() end
@@ -360,6 +361,7 @@ Special.AudioTextToSpeech = { LoadAsync = function() task.wait(0.1) end, Play = 
 Special.Seat = { Sit = function(self, humanoid)
 	humanoid.Sit = true
 	D(humanoid).seat = self
+	D(humanoid).extra.SeatPart = self
 	self.Occupant = humanoid
 end }
 Special.Animator = { LoadAnimation = function(_, a) assert(a.AnimationId ~= ""); return { Play = function() end, Looped = false } end }
@@ -384,7 +386,7 @@ local function character(side)
 	} do
 		new("Part", { Name = x[1], Size = x[2], CFrame = CF.new(x[3]), Transparency = if x[1] == "HumanoidRootPart" then 1 else 0 }, m)
 	end
-	new("Humanoid", {}, m)
+	D(new("Humanoid", {}, m)).extra.Health = 100
 	-- The joints a real R6 character has, with Roblox's usual offsets.
 	for _, x in {
 		{ "RootJoint", "HumanoidRootPart", "HumanoidRootPart", "Torso", CF.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), CF.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0) },

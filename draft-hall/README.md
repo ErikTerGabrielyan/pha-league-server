@@ -37,6 +37,7 @@ Change `SaveName` in Config for each new draft.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 
+- When a pick is in, the team's owner is taken to the podium for the announcement, then back to their seat once the player's card comes down. If the owner isn't in the server, a coach goes; with neither, the podium stays empty. They still pick from their table. Turn it off with **Owner on stage for their pick** (panel, Screen tab) or `Reveal.OwnerOnStage`.
 - **Worst first** (panel, Order tab) sets the order straight from the standings.
 - When the last pick is in, the screen shows a recap with every team's picks, the highest rated player and the steal of the draft.
 - If Roblox opens a second server, it shows the same draft a second or two behind. Admins, hosts, teams and players on the board are moved to the main one, and the second takes over if the main one closes.

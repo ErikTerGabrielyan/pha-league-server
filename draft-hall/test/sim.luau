@@ -62,6 +62,7 @@ local function world(options)
 			if out then break end
 			Mock.advance(0.05)
 		end
+		if not out then error(`{name} never answered: {table.concat(Mock.errors, " | ")}`, 2) end
 		return out[1], out[2]
 	end
 	function w.join(id, name)
@@ -441,6 +442,13 @@ press(room, "DRAFT PLAYER")
 w.frames(2)
 snap(oc, "room-confirm")
 check(#w.draft.picks == 0 and not w.draft.pickIn, "one press doesn't make a pick")
+local home = owner.Character.HumanoidRootPart
+check(w.act(owner, "section"), "the owner sits at their desk")
+Mock.advance(0.5)
+local desk = owner.Character.Humanoid.SeatPart
+local before = home.Position
+local base = w.server.workspace.DraftHall:FindFirstChild("PodiumBase", true)
+check(desk and (before - base.Position).Magnitude > 20, "away from the podium")
 press(room, "YES, DRAFT THEM")
 w.frames(4)
 w.frames(10)
@@ -449,6 +457,8 @@ for k, v in w.draft do
 	check(v ~= first.name and v ~= first.id, `nothing leaks the name ({k})`)
 end
 check(texts(main):find("THE PICK IS IN"), "suspense screen")
+check((home.Position - base.Position).Magnitude < 6 and home.Position.Z < base.Position.Z and home.CFrame.LookVector.Z > 0.99 and not owner.Character.Humanoid.Sit, "the owner is behind the podium, facing the hall")
+check(not room.Visible, "and their draft room is out of the way")
 snap(ec, "pickin")
 for _ = 1, 6 do w.frames(30) end
 clean("reveal")
@@ -460,9 +470,42 @@ w.frames(60) -- the numbers finish counting up
 snap(ec, "pick")
 for _ = 1, 14 do w.frames(30) end
 check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
+check((home.Position - before).Magnitude < 1 and owner.Character.Humanoid.SeatPart == desk, "the owner is back in their seat")
 check(not room.Visible, "the draft room closes after the pick")
 check(w.draft.picks[1].byName == "JT2416" and w.draft.picks[1].stat:find("SAVES"), "the pick knows who made it and the player's career")
 check(not w.act(owner, "pick", { id = w.prospects[1].id }), "the same owner can't pick for the next team")
+do -- who goes up, without spending a pick
+	local podium = w.server.require(w.server.game:GetService("ServerScriptService").DraftHall.Podium)
+	local function runs(ownerHere, coaches)
+		return function(p, coachesToo) return (ownerHere and p == erik) or (coachesToo and table.find(coaches, p) ~= nil) end
+	end
+	check(podium.choose(fan, runs(true, { owner, fan })) == erik, "the owner first")
+	check(podium.choose(fan, runs(false, { owner, fan })) == fan and podium.choose(erik, runs(false, { owner })) == owner, "then the coach who picked, then any coach")
+	check(podium.choose(erik, runs(false, {})) == nil, "or nobody")
+	local function near() return (home.Position - base.Position).Magnitude < 6 end
+	w.act(erik, "goTo", 1)
+	check(w.act(erik, "undo", 1) and w.act(erik, "goTo", 1), "undo the pick")
+	check(w.act(erik, "pick", { id = first.id, override = true }), "an admin picks for them")
+	Mock.advance(0.5)
+	check(near(), "the owner still goes up")
+	check(w.act(erik, "takeBack"), "take it back")
+	Mock.advance(0.5)
+	check(not near() and owner.Character.Humanoid.SeatPart == desk, "and they're seated again")
+	check(w.act(erik, "set", { key = "ownerOnStage", value = false }), "switch it off")
+	check(w.act(erik, "pick", { id = first.id, override = true }), "pick again")
+	Mock.advance(0.5)
+	check(not near(), "they stay in their seat")
+	check(w.act(erik, "takeBack") and w.act(erik, "set", { key = "ownerOnStage", value = true }), "switch it back on")
+	check(w.act(erik, "pick", { id = first.id, override = true }), "and again")
+	Mock.advance(0.5)
+	home.CFrame = home.CFrame + (before + roblox.Vector3.new(40, 0, 30) - home.Position) -- they walk off on their own
+	local strolled = home.Position
+	for _ = 1, 21 do w.frames(30) end
+	check((home.Position - strolled).Magnitude < 1, "someone who already left isn't dragged back")
+	check(w.act(owner, "section") and w.screen.main == "clock" and w.draft.current == 2, "back to pick 2")
+	w.frames(5)
+	clean("owner on stage")
+end
 
 -- Scouting: search, save a list, watch it change as players go.
 press(fc.gui.DraftHud, "Scouting")

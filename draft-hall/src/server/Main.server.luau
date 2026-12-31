@@ -21,6 +21,7 @@ local Backend = require(script.Parent.Backend)
 local Engine = require(script.Parent.Engine)
 local Lottery = require(script.Parent.Lottery)
 local Mirror = require(script.Parent.Mirror)
+local Podium = require(script.Parent.Podium)
 local Sections = require(script.Parent.Sections)
 local Stage = require(script.Parent.Stage)
 
@@ -63,6 +64,7 @@ local function defaultScreen(): any
 		effects = true,
 		sounds = true,
 		waitForHost = Config.Reveal.WaitForHost,
+		ownerOnStage = Config.Reveal.OwnerOnStage,
 		team = draft.order[1],
 		player = nil :: string?,
 	}
@@ -339,6 +341,7 @@ local function reveal()
 	send("screen", "rosters", "prospects", "draft")
 	moment("reveal", { team = pick.team, id = pick.id })
 	showOnStage(pick.team, pick.id)
+	Podium.downAfter(Config.Reveal.ShowPickSeconds)
 	task.delay(Config.Reveal.ShowPickSeconds, function()
 		-- Only if nobody has made another pick or changed the scene by hand.
 		if revealToken == mine and screen.main == "pick" and not draft.pending then
@@ -347,12 +350,27 @@ local function reveal()
 	end)
 end
 
+-- Takes whoever runs the team to the podium for their pick. With nobody from the team here, the podium stays empty.
+local function callUp(code: string, by: string)
+	local player = if screen.ownerOnStage
+		then Podium.choose(Players:GetPlayerByUserId(tonumber(by) or 0), function(p: Player, coachesToo: boolean): boolean
+			return Who.runs(entryOf(code), p.UserId, coachesToo)
+		end)
+		else nil
+	if player and Podium.up(player) then
+		tell(player, `You're on stage for the {teams[code].Nick} pick.`)
+	else
+		Podium.down()
+	end
+end
+
 local function pickIsIn()
 	revealToken += 1
 	local mine = revealToken
 	send("draft")
 	Stage.clear()
 	moment("pickIn", { team = (draft.pending :: any).team })
+	task.spawn(callUp, (draft.pending :: any).team, (draft.pending :: any).by) -- on its own, so nothing on stage can hold up the draft
 	if not screen.waitForHost then
 		task.delay(Config.Reveal.SuspenseSeconds, function()
 			if revealToken == mine then
@@ -472,6 +490,7 @@ admin("takeBack", function()
 	local ok, message = draft:takeBackPending(now())
 	if ok then
 		revealToken += 1
+		Podium.down()
 		send("draft")
 		moment("takeBack")
 	end
@@ -482,6 +501,9 @@ admin("undo", function(player, overall)
 	if ok and pick then
 		revealToken += 1
 		Stage.clear()
+		if not draft.pending then
+			Podium.down()
+		end
 		if lastPick and lastPick.overall == pick.overall then
 			lastPick = nil
 		end
@@ -525,6 +547,7 @@ admin("reset", function(_, confirm)
 	end
 	revealToken += 1
 	Stage.clear()
+	Podium.down()
 	local rounds, snake, order, seconds = draft.rounds, draft.snake, draft.order, draft.secondsPerPick
 	draft = Engine.new(Config.Draft)
 	draft.rounds, draft.snake, draft.order, draft.secondsPerPick = rounds, snake, order, seconds
@@ -739,7 +762,7 @@ end)
 local settings: { [string]: any } = {
 	main = "scene", left = "scene", right = "scene",
 	showTopBar = "boolean", showTicker = "boolean", autoScenes = "boolean",
-	effects = "boolean", sounds = "boolean", waitForHost = "boolean",
+	effects = "boolean", sounds = "boolean", waitForHost = "boolean", ownerOnStage = "boolean",
 	title = 40, subtitle = 60, ticker = 160, headline = 60, body = 240,
 	image = "image", accent = "color", team = "team", brightness = "brightness",
 }
@@ -971,6 +994,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	Sections.forget(player)
 	Lottery.forget(player)
+	Podium.forget(player)
 	storeList(player)
 	lists[player], unsaved[player] = nil, nil
 	Access.forget(player)

@@ -563,13 +563,12 @@ function DraftRoom.set(newState: any)
 			choose(best.id)
 		end
 		DraftRoom.open()
-	elseif wasUp and not onClock and not state.draft.pickIn and window.Visible then
-		-- Their pick is out. Get out of the way of the big moment.
+	elseif wasUp and not onClock and window.Visible then
+		-- Their pick is in. Get out of the way of the big moment.
 		window.Visible = false
 		message = ""
 	end
-	-- While their pick is in, the room stays "up" so an undone pick doesn't count as a new turn.
-	wasUp = onClock or (wasUp and up and state.draft.pickIn)
+	wasUp = onClock -- a pick that's taken back opens the room again
 	-- Whoever they were reading about is gone: move on to the next player in view.
 	if window.Visible and selected then
 		local still = false

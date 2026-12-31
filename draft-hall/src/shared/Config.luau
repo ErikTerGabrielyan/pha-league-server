@@ -80,6 +80,7 @@ return {
 		Confetti = true,
 		Lights = true, -- hall lights change to the team's colors
 		Jets = true, -- smoke jets along the stage
+		OwnerOnStage = true, -- the team's owner goes to the podium when their pick is in, then back to their seat. A coach goes if the owner isn't here.
 		StageAvatar = true, -- the player's real avatar rises on stage in the team's jersey
 		AvatarScale = 2,
 		AvatarAnimation = 129423030, -- Roblox's R6 cheer
