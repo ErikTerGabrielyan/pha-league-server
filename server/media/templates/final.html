@@ -124,7 +124,7 @@ document.getElementById("card").innerHTML = `
       <div class="who">${FBL.esc(P.name)}</div>
       <div class="tm">${FBL.esc(PT.name)} · ${P.pos === "GK" ? "Goalkeeper" : "Field"}</div>
       <div class="line">${potgLine.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
-      ${d.awards ? `<div class="aw"><span><small>Goalkeeper</small>${FBL.esc(d.awards.goalkeeper)}</span><span><small>Defensive</small>${FBL.esc(d.awards.defensive)}</span></div>` : ""}
+      ${(() => { const aw = [["Goalkeeper", d.awards?.goalkeeper], ["Defensive", d.awards?.defensive]].filter(([, v]) => v); return aw.length ? `<div class="aw">${aw.map(([k, v]) => `<span><small>${k}</small>${FBL.esc(v)}</span>`).join("")}</div>` : ""; })()}
       <div class="ghost">${P.pos === "GK" ? P.sv : P.pts}</div>
     </div>
   </div>

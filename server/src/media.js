@@ -215,7 +215,9 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [String(t.name).toLowerCase()]: { code: row.team, ...t } });
       teams[row.team] = rest;
     }
-    const rows = season.standings.map((s) => ({ team: s.team, w: s.w, l: s.l, conf: s.conf ?? null, gb: s.gb ?? '-', pf: s.pf, pa: s.pa }));
+    // Folded or inactive teams drop out unless they actually played this season.
+    const active = new Set((await league.listTeams()).map((t) => t.code));
+    const rows = season.standings.filter((s) => active.has(s.team) || Number(s.w) + Number(s.l) > 0).map((s) => ({ team: s.team, w: s.w, l: s.l, conf: s.conf ?? null, gb: s.gb ?? '-', pf: s.pf, pa: s.pa }));
     return { league: config.leagueShort || 'FBL', title: 'Standings', subtitle: season.name ?? `Season ${n}`, teams, groups: [{ name: 'Overall', rows }] };
   }
 

@@ -144,3 +144,11 @@ test('the cache drops its oldest entries past the size cap', () => {
   assert.deepEqual(fs.readdirSync(d).sort(), ['b', 'c']);
   fs.rmSync(d, { recursive: true, force: true });
 });
+
+test('standings leave out folded teams that never played', async () => {
+  await db('teams').insert({ code: 'WPG', slug: 'wpg', name: 'Winnipeg Snowpiercers', abbreviation: 'WPG', active: false });
+  const media = createMedia({ db, league, dir, renderer, logger: quiet });
+  const st = await media.standingsData();
+  assert.ok(!st.groups[0].rows.some((r) => r.team === 'WPG'));
+  assert.ok(st.groups[0].rows.some((r) => r.team === 'NOR'));
+});
