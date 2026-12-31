@@ -25,6 +25,13 @@ function leagueTime(ms) {
 }
 const round1 = (x) => Math.round(x * 10) / 10;
 
+/** Who won a final: 'home', 'away' or null for a tie. A forfeit can go against the score. */
+export function winnerOf(g) {
+  if (g.decided) return g.decided === g.home ? 'home' : g.decided === g.away ? 'away' : null;
+  const h = Number(g.home_score), a = Number(g.away_score);
+  return h > a ? 'home' : a > h ? 'away' : null;
+}
+
 export function createLeague(db, opts = {}) {
   const now = opts.now ?? (() => Date.now());
   // Tests pass their own; null turns the Roblox lookup off.
@@ -34,7 +41,7 @@ export function createLeague(db, opts = {}) {
    * One name per account. Order: the website's aka list (old name -> display name), then the Roblox user ID
    * (matched to a known player by the archive's avatars, rosters or earlier games), then the name as posted.
    */
-  async function identify(names) {
+  async function identify(names, knownIds = new Map()) {
     const archiveRow = await db('league_archive').where({ key: 'league' }).first();
     const archive = archiveRow ? JSON.parse(archiveRow.json) : {};
     const akaOf = new Map();
@@ -47,11 +54,13 @@ export function createLeague(db, opts = {}) {
     let ids = new Map();
     if (resolveNames) {
       try {
-        ids = await resolveNames(names);
+        const unknown = names.filter((n) => !knownIds.has(n.toLowerCase()));
+        if (unknown.length) ids = new Map(await resolveNames(unknown));
       } catch {
         ids = new Map();
       }
     }
+    for (const [k, id] of knownIds) ids.set(k, { id: String(id) });
     const out = new Map();
     for (const n of names) {
       const hit = ids.get(n.toLowerCase()) ?? null;
@@ -416,7 +425,7 @@ export function createLeague(db, opts = {}) {
   async function teamByName(name, colors = {}, players = []) {
     const alias = (opts.teamAliases ?? config.teamAliases ?? {})[String(name).trim().toLowerCase()];
     if (alias) {
-      const t = await getTeam(alias);
+      const t = await getTeam(alias).catch(() => null); // this league may not have that team
       if (t) return t;
     }
     const all = await listTeams();
@@ -468,8 +477,10 @@ export function createLeague(db, opts = {}) {
   /**
    * Save a game read from a results post. The first team in "Final: A x - y B" is stored as away.
    * Re-reading the same post (same Game ID) replaces it, so edits and catch-up runs are safe.
+   * source 'game' = sent by the game itself, with exact names and user IDs. A Discord post about that same game
+   * (cut-off names, no IDs) never replaces it.
    */
-  async function ingestResult(r, { season: seasonOverride, seasonName, teamColors = {} } = {}) {
+  async function ingestResult(r, { season: seasonOverride, seasonName, teamColors = {}, source = 'post' } = {}) {
     if (!r?.gameId) throw new LeagueError('bad_result', 'Result has no Game ID.');
     const cur = await currentSeason();
     const season = Number(r.season ?? seasonOverride ?? cur.number);
@@ -483,15 +494,20 @@ export function createLeague(db, opts = {}) {
     const home = await teamByName(nameB, teamColors[nameB], namesIn(nameB));
     const id = String(r.gameId).slice(0, 32);
     const existing = await db('games').where({ id }).first();
+    if (existing?.source === 'game' && source !== 'game') {
+      return { id, season: Number(existing.season), home: existing.home, away: existing.away, created: false, kept: true };
+    }
     const row = {
       id,
       season,
+      source,
       week: null,
       home: home.code,
       away: away.code,
       status: 'final',
       home_score: r.score[nameB],
       away_score: r.score[nameA],
+      decided: !r.decided ? null : r.decided === 'TIE' ? 'TIE' : r.decided === nameB ? home.code : away.code,
       period: r.overtime ? 3 : 2,
       clock: 0,
       venue: null,
@@ -515,7 +531,9 @@ export function createLeague(db, opts = {}) {
       return hits.length === 1 ? hits[0] : n;
     };
     const seasonRow = await db('seasons').where({ number: season }).first();
-    const who = await identify(Object.values(r.box ?? {}).flatMap((b) => b.players ?? []).map((p) => fullName(p.name)));
+    const everyone = Object.values(r.box ?? {}).flatMap((b) => b.players ?? []);
+    const knownIds = new Map(everyone.filter((p) => p.id).map((p) => [fullName(p.name).toLowerCase(), p.id]));
+    const who = await identify(everyone.map((p) => fullName(p.name)), knownIds);
     const awardName = (n) => (n ? (who.get(n)?.name ?? n) : n);
     await db.transaction(async (trx) => {
       if (existing) await trx('games').where({ id }).update(row);
@@ -543,7 +561,7 @@ export function createLeague(db, opts = {}) {
           id: `result-${id}`.slice(0, 64),
           created_at: row.starts_at,
           kicker: `${seasonRow?.name ?? `Season ${season}`} · Final${r.overtime ? ' (OT)' : ''}`,
-          title: `${r.winner ?? 'Draw'}${r.winner ? ` beat ${r.winner === nameA ? nameB : nameA} ${Math.max(row.home_score, row.away_score)}-${Math.min(row.home_score, row.away_score)}${r.overtime ? ' in overtime' : ''}` : ` ${row.home_score}-${row.away_score}`}`,
+          title: r.decided ? decidedTitle(r, nameA, nameB, row) : `${r.winner ?? 'Draw'}${r.winner ? ` beat ${r.winner === nameA ? nameB : nameA} ${Math.max(row.home_score, row.away_score)}-${Math.min(row.home_score, row.away_score)}${r.overtime ? ' in overtime' : ''}` : ` ${row.home_score}-${row.away_score}`}`,
           dek: `MVP ${awardName(r.awards.mvp.player)}: ${r.awards.mvp.line}`,
           body: JSON.stringify(
             [
@@ -560,6 +578,12 @@ export function createLeague(db, opts = {}) {
       }
     });
     return { id, season, home: home.code, away: away.code, created: !existing };
+  }
+
+  function decidedTitle(r, nameA, nameB, row) {
+    const score = `${Math.max(row.home_score, row.away_score)}-${Math.min(row.home_score, row.away_score)}`;
+    if (r.decided === 'TIE') return `${nameA} and ${nameB} tie (${score})`;
+    return `${r.decided} win ${r.forfeit ? 'by forfeit' : 'as opponents fall short of players'} over ${r.decided === nameA ? nameB : nameA} (${score})`;
   }
 
   // ---------------------------------------------------------------- public feeds for the website
@@ -719,7 +743,8 @@ export function createLeague(db, opts = {}) {
           const h = row(g.home), a = row(g.away);
           const hs = Number(g.home_score), as = Number(g.away_score);
           h.pf = (h.pf ?? 0) + hs; h.pa = (h.pa ?? 0) + as; a.pf = (a.pf ?? 0) + as; a.pa = (a.pa ?? 0) + hs;
-          if (hs > as) { h.w++; a.l++; } else if (as > hs) { a.w++; h.l++; }
+          const won = winnerOf(g);
+          if (won === 'home') { h.w++; a.l++; } else if (won === 'away') { a.w++; h.l++; }
         }
         const rows = [...table.values()].map((r) => ({ ...r, pd: r.pf === null || r.pa === null ? null : r.pf - r.pa }));
         rows.sort((x, y) => (y.w - y.l) - (x.w - x.l) || (y.pd ?? 0) - (x.pd ?? 0));
@@ -751,9 +776,8 @@ export function createLeague(db, opts = {}) {
           let e = p.gk.find((x) => x.s === s && x.t === l.team);
           if (!e) p.gk.push((e = { s, t: l.team, sv: 0, ga: 0, ast: 0, w: 0, l: 0, min: 0, gp: 0 }));
           e.sv += Number(l.sv); e.ga += Number(l.ga); e.ast += Number(l.ast); e.min = round1(e.min + Number(l.min)); e.gp += 1;
-          const mine = l.team === g.home ? Number(g.home_score) : Number(g.away_score);
-          const theirs = l.team === g.home ? Number(g.away_score) : Number(g.home_score);
-          if (mine > theirs) e.w += 1; else if (theirs > mine) e.l += 1;
+          const won = winnerOf(g);
+          if (won) e[(won === 'home') === (l.team === g.home) ? 'w' : 'l'] += 1;
         } else {
           let e = p.f.find((x) => x.s === s && x.t === l.team);
           if (!e) p.f.push((e = { s, t: l.team, pts: 0, ast: 0, tka: 0, int: 0, min: 0, gp: 0 }));

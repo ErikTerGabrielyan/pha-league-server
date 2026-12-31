@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { LinkError } from './linking.js';
 import { LeagueError } from './league.js';
+import { readGameReport } from './game-report.js';
 
 function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
@@ -26,7 +27,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, gameApiKey, publicCorsOrigin = '*', logger = console }) {
+export function createApi({ linking, league, hub = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -74,6 +75,20 @@ export function createApi({ linking, league, hub = null, gameApiKey, publicCorsO
 
   // ---- Official games, sent by the arena server ----
   if (league) {
+    // One finished game, whole, in the shape FBL's GameDirector already builds for its results sheet.
+    // Safe to send twice: the same gameId replaces itself. Test games and scrimmages are answered but not saved.
+    v1.post('/results', async (req, res, next) => {
+      try {
+        const report = readGameReport(req.body);
+        if (report.skip) return res.json({ ok: true, saved: false, reason: report.skip });
+        const season = resultsSeason ?? (await league.currentSeason()).number;
+        const game = await league.ingestResult(report, { season, seasonName: report.seasonLabel ?? undefined, source: 'game' });
+        res.json({ ok: true, saved: true, game });
+        app.emit('game-final', game);
+      } catch (err) {
+        next(err);
+      }
+    });
     v1.post('/games', async (req, res, next) => {
       try {
         res.json({ game: await league.startGame(req.body ?? {}) });

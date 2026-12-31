@@ -36,7 +36,7 @@ const { createHub } = await import('./hub.js');
 const office = createOffice(db, league, linking);
 const hub = createHub({ db, league, office, linking });
 
-const app = createApi({ linking, league, hub, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin });
+const app = createApi({ linking, league, hub, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);

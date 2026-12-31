@@ -3,7 +3,7 @@
 //   POST /v1/hub/action  {user, action, ...}        one move; replies {ok, message} or {error, message}
 // "user" is the Roblox ID the Roblox *server* sees (never a value a client sent). "staff" is set by the place
 // when the player holds a staff rank in the group. Full contract: docs/HUB-API.md.
-import { LeagueError } from './league.js';
+import { LeagueError, winnerOf } from './league.js';
 import { LEAGUE_TZ } from './office.js';
 
 const fmtTime = (ms) =>
@@ -18,8 +18,9 @@ export function createHub({ db, league, office, linking }) {
       rec[code][w ? 'wins' : 'losses']++;
     };
     for (const g of rows) {
-      if (Number(g.home_score) === Number(g.away_score)) continue;
-      const homeWon = Number(g.home_score) > Number(g.away_score);
+      const won = winnerOf(g);
+      if (!won) continue;
+      const homeWon = won === 'home';
       add(g.home, homeWon);
       add(g.away, !homeWon);
     }
