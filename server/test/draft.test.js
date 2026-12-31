@@ -72,7 +72,9 @@ test('a pick goes on the roster, in transactions, the hub and the website feed',
   assert.ok(!v.prospects.some((p) => p.id === '500'));
   assert.ok((await hub.view('')).transactions.some((t) => t.text === 'Toronto Wizards drafted Rookie_One'));
   const pub = await league.publicLeague();
-  assert.deepEqual(pub.draft[31], [{ pick: 1, team: 'TOR', player: 'Rookie_One', stars: 4, round: 1 }]);
+  const { at, ...pick } = pub.draft[31][0];
+  assert.ok(Math.abs(Date.now() - at) < 60_000);
+  assert.deepEqual([pub.draft[31].length, pick], [1, { pick: 1, team: 'TOR', player: 'Rookie_One', stars: 4, round: 1 }]);
   assert.deepEqual(events.at(-1), ['draft', 'Rookie_One']);
 });
 

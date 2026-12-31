@@ -688,6 +688,7 @@ export function createLeague(db, opts = {}) {
         if (t.from_team) o.from = t.from_team;
         if (t.role) o.role = t.role;
         o.note = t.note ?? '';
+        o.at = Number(t.created_at);
         return o;
       }),
       stories: stories.map((s) => ({
@@ -747,7 +748,7 @@ export function createLeague(db, opts = {}) {
       for (const s of new Set(picks.map((p) => Number(p.season)))) {
         base.draft[s] = picks
           .filter((p) => Number(p.season) === s)
-          .map((p) => ({ pick: Number(p.overall), team: p.team, player: p.player_name, stars: p.stars === null ? null : Number(p.stars), round: Number(p.round) }));
+          .map((p) => ({ pick: Number(p.overall), team: p.team, player: p.player_name, stars: p.stars === null ? null : Number(p.stars), round: Number(p.round), at: Number(p.created_at) }));
       }
     }
 
@@ -762,6 +763,8 @@ export function createLeague(db, opts = {}) {
       role: t.role,
       stars: t.stars === null ? null : Number(t.stars),
       date: leagueDate(Number(t.created_at)),
+      note: t.note ?? '',
+      at: Number(t.created_at),
     }));
 
     // Official games add onto the imported numbers for their season.

@@ -101,3 +101,23 @@ test('STAFF_RUN_LEAGUE shows league commands to staff, and only changes them whe
   const staff = config.transactionRoleNames[0];
   assert.deepEqual([isStaff(who(false, staff)), isStaff(who(false, 'Flickballers')), isStaff(who(true))], [true, false, true]);
 });
+
+test('the website feeds give draft picks and transactions a time and a note', async () => {
+  const fresh = await freshDb();
+  await importLeague(fresh, seed('league.json'), { live: seed('live.json'), log() {} });
+  const l = createLeague(fresh, { resolveNames: null });
+  const t0 = Date.now();
+  await l.sign({ player: 'RookieOne', robloxUserId: '987654', team: 'TOR', by: 'test', draft: { overall: 9, round: 2 } });
+  const pub = await l.publicLeague();
+  const pick = pub.draft[0].find((p) => p.player === 'RookieOne');
+  assert.equal(pick.stars, null);
+  assert.ok(pick.at >= t0);
+  const live = await l.publicLive();
+  for (const t of [pub.transactions.at(-1), live.transactions[0]]) {
+    assert.deepEqual([t.type, t.player], ['DRAFT', 'RookieOne']);
+    assert.match(t.note, /^Round 2, pick 9/);
+    assert.ok(t.at >= t0);
+    assert.equal('made_by' in t, false);
+  }
+  await fresh.destroy();
+});
