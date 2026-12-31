@@ -8,7 +8,7 @@ return {
 	Title = "Best available",
 	For = "side",
 	Build = function(root: Frame, ctx: any): any
-		Ui.heading(root, 18, 14, ctx.w - 36, "BEST AVAILABLE", nil, ctx.accent)
+		Ui.sideHeading(root, ctx.w, "BEST AVAILABLE", ctx.accent)
 		for i, p in ctx.prospects do
 			local y = 74 + (i - 1) * 73
 			if y + 66 > ctx.h then

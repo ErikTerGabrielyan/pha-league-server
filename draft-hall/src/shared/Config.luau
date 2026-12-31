@@ -109,11 +109,11 @@ return {
 
 	Theme = {
 		Accent = "#FBE30C", -- the FBL ball yellow
-		Background = "#07090D",
-		Panel = "#10151E",
-		PanelLight = "#1A212E",
-		Text = "#F3F6FB",
-		Muted = "#9AA5B8",
+		Background = "#1C1C1C",
+		Panel = "#2A2A2A",
+		PanelLight = "#3D3D3D",
+		Text = "#FFFFFF",
+		Muted = "#B8B8B4",
 		Good = "#3EF08A",
 		Bad = "#FF4D5E",
 		Font = "rbxasset://fonts/families/Oswald.json",

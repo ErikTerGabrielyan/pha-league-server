@@ -13,7 +13,7 @@ local ActionFunction = Shared:WaitForChild("Remotes"):WaitForChild("Action") :: 
 
 local Panel = {}
 
-local W, H = 460, 640
+local W, H = 460, 646
 local PAD = 14
 local IW = W - PAD * 2 -- inner width
 
@@ -60,7 +60,7 @@ end
 local STYLES = {
 	main = { C.accent, Util.ink(C.accent) },
 	plain = { C.light, C.text },
-	danger = { Color3.fromRGB(74, 24, 32), Color3.fromRGB(255, 170, 178) },
+	danger = { Color3.fromRGB(150, 28, 32), C.white },
 	on = { C.accent, Util.ink(C.accent) },
 }
 
@@ -80,7 +80,7 @@ local function button(parent: Instance, text: string, x: number, y: number, w: n
 		AutoButtonColor = true,
 	}, parent)
 	paint(b, style)
-	Ui.round(b, 5)
+	Ui.round(b, 4)
 	b.Activated:Connect(click)
 	return b
 end
@@ -124,7 +124,7 @@ local function field(parent: Instance, hint: string, x: number, y: number, w: nu
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ClearTextOnFocus = false,
 	}, parent)
-	Ui.round(box, 5)
+	Ui.round(box, 4)
 	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, box)
 	if submit then
 		box.FocusLost:Connect(function(enter)
@@ -175,7 +175,7 @@ local function playerList(parent: Instance, y: number, h: number, row: (Frame, a
 		for _, p in state.prospects do
 			if want == "" or string.find(string.lower(p.name), want, 1, true) then
 				local r = Ui.box(list, 0, n * 50, IW - 10, 46, C.panel)
-				Ui.round(r, 5)
+				Ui.round(r, 4)
 				Ui.head(r, 5, 5, 36, p.id)
 				Ui.text(r, { Text = p.name, X = 50, Y = 2, W = 180, Size = 25, Fit = true })
 				local line = if p.rookie then "New to FBL" elseif p.keeper then `{Util.commas(p.sv)} saves` else `{Util.commas(p.pts)} pts`
@@ -202,7 +202,7 @@ end
 -- ---------------------------------------------------------------- tabs
 local function draftTab(page: Frame)
 	local card = Ui.box(page, 0, 0, IW, 84, C.panel)
-	Ui.round(card, 6)
+	Ui.round(card, 4)
 	local crest = Ui.box(card, 10, 12, 60, 60)
 	local who = Ui.text(card, { Text = "", X = 82, Y = 8, W = 220, Size = 36, Fit = true })
 	local what = Ui.text(card, { Text = "", X = 82, Y = 46, W = 220, Size = 22, Color = C.muted, Weight = "medium", Fit = true })
@@ -511,7 +511,7 @@ local function orderTab(page: Frame)
 				inDraft[code] = true
 				local team = state.rosters[code].team
 				local r = Ui.box(list, 0, y, w, 42, C.panel)
-				Ui.round(r, 5)
+				Ui.round(r, 4)
 				Ui.text(r, { Text = tostring(i), X = 8, Y = 0, W = 28, H = 42, Size = 28, Align = "Center", Color = C.accent })
 				Ui.crest(r, 42, 5, 32, team)
 				Ui.text(r, { Text = team.Name, X = 84, Y = 0, W = w - 220, H = 42, Size = 26, Fit = true })
@@ -628,7 +628,7 @@ local function lotteryTab(page: Frame)
 		if running then
 			for i, p in players do
 				local r = Ui.box(list, 0, (i - 1) * 46, w, 42, C.panel)
-				Ui.round(r, 5)
+				Ui.round(r, 4)
 				Ui.head(r, 5, 4, 34, tostring(p.UserId))
 				Ui.text(r, { Text = p.Name, X = 48, Y = 0, W = w - 160, H = 42, Size = 25, Fit = true })
 				local here = l.picker and l.picker.id == tostring(p.UserId)
@@ -647,7 +647,7 @@ local function lotteryTab(page: Frame)
 			local team = state.rosters[code].team
 			local n = d.lotteryBalls[code] or 1
 			local r = Ui.box(list, 0, (i - 1) * 46, w, 42, C.panel)
-			Ui.round(r, 5)
+			Ui.round(r, 4)
 			Ui.crest(r, 6, 5, 32, team)
 			Ui.text(r, { Text = team.Name, X = 48, Y = 0, W = w - 236, H = 42, Size = 25, Fit = true })
 			Ui.text(r, { Text = `{math.round(n / total * 1000) / 10}%`, X = w - 184, Y = 0, W = 70, H = 42, Size = 22, Align = "Right", Color = C.muted, Weight = "medium" })
@@ -715,8 +715,10 @@ local function build(gui: ScreenGui)
 	frame.Visible = false
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -12, 0.5, 0)
-	Ui.round(frame, 8)
-	Ui.new("UIStroke", { Color = C.light, Thickness = 1 }, frame)
+	Ui.box(frame, 0, 0, W, 40, C.white)
+	Ui.box(frame, 0, 40, W, 5, C.accent)
+	local plate = Ui.plate(frame, 0, 0, 262, 40, C.black)
+	Ui.ball(plate, 10, 4, 32)
 	local scale = Ui.new("UIScale", {}, frame)
 	local camera = workspace.CurrentCamera
 	local function fit()
@@ -726,14 +728,14 @@ local function build(gui: ScreenGui)
 	fit()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 
-	Ui.text(frame, { Text = "DRAFT CONTROLS", X = PAD, Y = 8, W = 280, Size = 32, Color = C.accent })
-	button(frame, "Close", W - PAD - 70, 10, 70, 28, "plain", toggle)
+	Ui.text(plate, { Text = "DRAFT CONTROLS", X = 50, Y = 0, W = 200, H = 40, Size = 30 })
+	button(frame, "Close", W - PAD - 70, 6, 70, 28, "plain", toggle)
 	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order", "Lottery" } else { "Draft", "Screen" }
 	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab, Lottery = lotteryTab }
 	local tw = (IW - (#names - 1) * 6) / #names
 	for i, name in names do
-		local page = Ui.box(frame, PAD, 84, IW, H - 116)
-		local b = button(frame, name, PAD + (i - 1) * (tw + 6), 46, tw, 30, "plain", function()
+		local page = Ui.box(frame, PAD, 90, IW, H - 116)
+		local b = button(frame, name, PAD + (i - 1) * (tw + 6), 53, tw, 30, "plain", function()
 			show(name)
 		end)
 		b.Visible = #names > 1

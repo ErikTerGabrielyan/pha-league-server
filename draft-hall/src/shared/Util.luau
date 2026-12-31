@@ -18,7 +18,7 @@ end
 
 -- Black or white text, whichever reads better on this color.
 function Util.ink(c: Color3): Color3
-	return if Util.luma(c) > 0.58 then Color3.fromRGB(10, 12, 16) else Color3.new(1, 1, 1)
+	return if Util.luma(c) > 0.58 then Color3.fromRGB(20, 20, 20) else Color3.new(1, 1, 1)
 end
 
 -- Text in a team's color that still reads on the dark screen: whichever team color is brighter, lifted if both are dark.
@@ -52,18 +52,27 @@ function Util.bright(team: any): Color3
 	return glow
 end
 
--- Text and lines on top of the team's main color: the second color, or black or white, when the bright one is too close
+-- The team's color for solid blocks: the main color, or the second for teams in black, which would vanish on charcoal.
+function Util.block(team: any): Color3
+	local a, b = Util.color(team.Primary), Util.color(team.Secondary)
+	local c = if Util.luma(a) < 0.13 and Util.luma(b) > 0.25 then b else a
+	local h, s, v = c:ToHSV()
+	if h > 0.25 and h < 0.45 and s > 0.9 and v > 0.9 then
+		c = c:Lerp(Color3.new(), 0.25) -- a whole wall of pure green glares
+	end
+	return c
+end
+
+-- Text and lines on top of that block: the second color, or black or white, when the bright one is too close
 -- to the background.
 function Util.onTeam(team: any): Color3
-	local back = Util.color(team.Primary)
+	local back = Util.block(team)
 	local function gap(c: Color3): number
 		return math.abs(Util.luma(c) - Util.luma(back))
 	end
 	local bright, second = Util.bright(team), Util.color(team.Secondary)
 	return if gap(bright) >= 0.2 then bright elseif gap(second) >= 0.2 then second else Util.ink(back)
 end
-
--- The color lights and particles use. Black doesn't glow, so dark teams use their second color.
 
 function Util.ordinal(n: number): string
 	local t = n % 100

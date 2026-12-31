@@ -22,11 +22,10 @@ return {
 			local x = 40 + ((i - 1) // rows) * (cw + gap)
 			local y = 70 + ((i - 1) % rows) * (ch + gap)
 			local row = Ui.box(root, x, y, cw, ch, C.panel)
-			Ui.fade(row, 0, 0, cw * 0.6, ch, Util.color(team.Primary), C.panel, 0, 0, 1)
-			Ui.box(row, 0, 0, 6, ch, Util.bright(team))
-			Ui.text(row, { Text = tostring(i), X = 20, Y = 0, W = 70, H = ch, Size = ch * 0.8, Fit = true, Color = Util.ink(Util.color(team.Primary)) })
+			Ui.plate(row, 0, 0, 116 + ch * 0.86, ch, Util.block(team))
+			Ui.text(row, { Text = tostring(i), X = 20, Y = 0, W = 70, H = ch, Size = ch * 0.8, Fit = true, Color = Util.ink(Util.block(team)) })
 			Ui.crest(row, 100, ch * 0.14, ch * 0.72, team)
-			Ui.text(row, { Text = string.upper(team.Name), X = 120 + ch * 0.72, Y = 0, W = cw - ch * 0.72 - 140, H = ch, Size = math.min(54, ch * 0.7), Fit = true })
+			Ui.text(row, { Text = string.upper(team.Name), X = 130 + ch * 0.86, Y = 0, W = cw - ch * 0.86 - 146, H = ch, Size = math.min(54, ch * 0.7), Fit = true })
 		end
 		return nil
 	end,

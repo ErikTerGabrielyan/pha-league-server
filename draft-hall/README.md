@@ -16,6 +16,7 @@ Both files are in `ReplicatedStorage > DraftHall`.
 
 - **Config**: who the admins and hosts are, rounds, seconds per pick, order, star cap, effects, screens, colors, sounds, and the league server.
 - **Teams**: names, colors, logos, jerseys and owners. Paste a Roblox image ID in `Logo` and it replaces the lettered crest everywhere.
+- **The look**: `Config.Theme` has the screen colors (FBL ball yellow, black, white and charcoal), and team colors fill whole blocks. The FBL ball is drawn in code; paste a Roblox image ID in `Config.Event.Logo` to use the real logo on the screens. The field, goals, boards, signs and champion banners are in `build/arena.luau`, and the list of champions is `build/champions.luau`: add a season there and rebuild.
 - **Scenes**: one module per screen view. Copy one to add your own; the panel lists it by itself.
 
 Change `SaveName` in Config for each new draft.
@@ -33,7 +34,7 @@ Change `SaveName` in Config for each new draft.
 - When a team is on the clock, the same window opens by itself for its owner and coaches, starting on their list. Picking takes two presses.
 - Owners come from the league server once it's connected. Until then they come from `Owners` in Teams and the last league rosters.
 - Each team gets a section with its business card, both jerseys, a walnut and marble owner's table for three and 20 seats. Only the team can sit there (`Sections.TeamSeatsOnly`).
-- The furniture (tables, chairs, hosts' desk, podium) is plain Roblox parts, so it can be recolored in Studio. To change every table at once, edit `build/furniture.luau` and rebuild. The logo in the table, the lamps, the glow and the tablets follow whichever team has the section.
+- The furniture (tables, chairs, hosts' desk, podium) is plain Roblox parts, so it can be recolored in Studio. To change every table at once, edit `build/furniture.luau` and rebuild. The logo in the table, the lamps, the trim, the carpet, the seat backs and the tablets follow whichever team has the section.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 

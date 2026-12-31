@@ -19,10 +19,12 @@ return {
 			local x = 40 + ((i - 1) // rows) * (cw + 20)
 			local y = 70 + ((i - 1) % rows) * 82
 			local row = Ui.box(root, x, y, cw, 74, C.panel)
-			Ui.text(row, { Text = tostring(i), X = 10, Y = 0, W = 54, H = 74, Size = 50, Align = "Center", Color = if i <= 3 then ctx.accent else C.muted, Fit = true })
-			Ui.head(row, 70, 7, 60, p.id)
-			Ui.text(row, { Text = p.name, X = 144, Y = 2, W = 300, Size = 44, Fit = true })
-			Ui.stars(row, 144, 42, 26, p.stars, ctx.accent)
+			local place = if i <= 3 then ctx.accent else C.black
+			Ui.plate(row, 0, 0, 72, 74, place)
+			Ui.text(row, { Text = tostring(i), X = 4, Y = 0, W = 50, H = 74, Size = 48, Align = "Center", Color = Util.ink(place), Fit = true })
+			Ui.head(row, 78, 7, 60, p.id)
+			Ui.text(row, { Text = p.name, X = 150, Y = 2, W = 300, Size = 44, Fit = true })
+			Ui.stars(row, 150, 42, 26, p.stars, ctx.accent)
 			local line = if p.rookie then "FIRST FBL SEASON" elseif p.keeper then `{Util.commas(p.sv)} SAVES` else `{Util.commas(p.pts)} POINTS`
 			Ui.text(row, { Text = line, X = cw - 230, Y = 4, W = 214, Size = 38, Align = "Right", Fit = true })
 			local honors = {}

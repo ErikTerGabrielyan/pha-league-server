@@ -13,7 +13,7 @@ local MARBLE, LEATHER, BLACK = rgb(24, 25, 29), rgb(38, 28, 24), rgb(14, 15, 18)
 
 local F = {}
 
-return function(part, teamGlow, countSeat)
+return function(part, teamTrim, countSeat)
 	-- Decoration never gets in anyone's way or costs physics.
 	local function deco(parent, name, size, cf, color, material, shape)
 		local p = part(parent, name, size, cf, color, material)
@@ -51,8 +51,8 @@ return function(part, teamGlow, countSeat)
 		deco(parent, "LampFoot", V(0.12, 0.8, 0.8), cf * CFrame.new(0, 0.06, 0) * UP, BRASS, M.Metal, "Cylinder")
 		deco(parent, "LampStem", V(1.5, 0.12, 0.12), cf * CFrame.new(0, 0.85, 0) * UP, BRASS, M.Metal, "Cylinder")
 		deco(parent, "LampArm", V(1.5, 0.14, 0.14), cf * CFrame.new(0, 1.6, 0), BRASS, M.Metal, "Cylinder")
-		-- The shade glows in the team's color.
-		local shade = teamGlow(parent, slot, V(1.3, 0.5, 0.5), cf * CFrame.new(0, 1.62, 0))
+		-- The shade is the team's color.
+		local shade = teamTrim(parent, slot, V(1.3, 0.5, 0.5), cf * CFrame.new(0, 1.62, 0))
 		shade.Shape = Enum.PartType.Cylinder
 		shade.Transparency = 0.15
 		local light = Instance.new("PointLight")
@@ -128,7 +128,7 @@ return function(part, teamGlow, countSeat)
 			deco(parent, "PanelFrame", V(4.3, 1.62, 0.1), front * CFrame.new(x, 0, -0.17), BRASS, M.Metal)
 			deco(parent, "Panel", V(4.12, 1.44, 0.12), front * CFrame.new(x, 0, -0.2), WALNUT, M.Wood)
 		end
-		teamGlow(parent, slot, V(14.4, 0.12, 0.12), cf * CFrame.new(0, 2.68, -1.95))
+		teamTrim(parent, slot, V(14.4, 0.12, 0.12), cf * CFrame.new(0, 2.68, -1.95))
 		-- The top, from the bottom up.
 		capsule(parent, "Apron", cf * CFrame.new(0, 2.72, 0), W - 0.7, D - 0.7, 0.2, WALNUT_DARK, M.Wood)
 		capsule(parent, "BrassEdge", cf * CFrame.new(0, 2.88, 0), W + 0.1, D + 0.1, 0.12, BRASS, M.Metal)
@@ -172,7 +172,7 @@ return function(part, teamGlow, countSeat)
 	end
 
 	-- The hosts' desk on stage: a sweeping curve facing the hall (+Z), with seats behind it.
-	function F.hostDesk(parent, cf, glow)
+	function F.hostDesk(parent, cf, trim)
 		local R, N, span = 17, 14, math.rad(74)
 		local step = span / N
 		for i = 1, N do
@@ -184,8 +184,8 @@ return function(part, teamGlow, countSeat)
 			if i % 2 == 0 then
 				deco(parent, "HostRib", V(0.16, 2.5, 0.16), at * CFrame.new(-w / 2, 1.5, 0.3), BRASS, M.Metal)
 			end
-			glow(parent, V(w + 0.05, 0.14, 0.14), at * CFrame.new(0, 2.72, 0.3))
-			glow(parent, V(w + 0.05, 0.14, 0.14), at * CFrame.new(0, 0.2, 0.3))
+			trim(parent, V(w + 0.05, 0.14, 0.14), at * CFrame.new(0, 2.72, 0.3))
+			trim(parent, V(w + 0.05, 0.14, 0.14), at * CFrame.new(0, 0.2, 0.3))
 			part(parent, "HostTop", V(w + 0.45, 0.3, 3.6), at * CFrame.new(0, 3.1, -0.9), WALNUT, M.Wood).Reflectance = 0.05
 			deco(parent, "HostEdge", V(w + 0.5, 0.1, 3.72), at * CFrame.new(0, 2.92, -0.9), BRASS, M.Metal)
 			deco(parent, "HostInlay", V(w + 0.3, 0.04, 2), at * CFrame.new(0, 3.26, -0.95), MARBLE, M.Marble)
@@ -200,7 +200,7 @@ return function(part, teamGlow, countSeat)
 	end
 
 	-- The podium: a tapered walnut lectern with brass trim. Faces the hall (+Z).
-	function F.podium(parent, cf, glow)
+	function F.podium(parent, cf, trim)
 		part(parent, "PodiumBase", V(5.4, 0.3, 3.8), cf * CFrame.new(0, 0.15, 0), BRASS, M.Metal)
 		-- Whoever speaks stands on this, so the hall sees more than the top of their head.
 		part(parent, "PodiumRiser", V(5, 1.1, 3.4), cf * CFrame.new(0, 0.55, -3.62), WALNUT_DARK, M.Wood)
@@ -210,7 +210,7 @@ return function(part, teamGlow, countSeat)
 			-- Angled wings make the taper.
 			local wing = part(parent, "PodiumWing", V(0.4, 3.5, 2.4), cf * CFrame.new(x * 2, 2.2, 0) * A(0, 0, math.rad(-7 * x)), WALNUT, M.Wood)
 			wing.CanCollide = false
-			glow(parent, V(0.1, 3.1, 0.1), cf * CFrame.new(x * 1.72, 2.2, 1.2) * A(0, 0, math.rad(-7 * x)))
+			trim(parent, V(0.1, 3.1, 0.1), cf * CFrame.new(x * 1.72, 2.2, 1.2) * A(0, 0, math.rad(-7 * x)))
 		end
 		deco(parent, "PodiumFrame", V(2.9, 2.6, 0.1), cf * CFrame.new(0, 2.3, 1.12), BRASS, M.Metal)
 		deco(parent, "PodiumPanel", V(2.7, 2.4, 0.12), cf * CFrame.new(0, 2.3, 1.15), WALNUT, M.Wood)
@@ -225,7 +225,7 @@ return function(part, teamGlow, countSeat)
 	end
 	-- The lottery: a big glass bowl on a walnut drum, and a platform behind it for whoever draws. Faces the hall (+Z).
 	-- The balls are made on each player's screen by the Lottery module; it looks for the part called Bowl.
-	function F.lotterySet(parent, cf, glow)
+	function F.lotterySet(parent, cf, trim)
 		local function disc(name, d, h, y, color, material)
 			local p = part(parent, name, V(h, d, d), cf * CFrame.new(0, y, 0) * UP, color, material)
 			p.Shape = Enum.PartType.Cylinder
@@ -265,7 +265,7 @@ return function(part, teamGlow, countSeat)
 				part(parent, "StandStep", V(1.1, h, 3.2), cf * CFrame.new(s * (2.7 + k * 1.1 - 0.55), h / 2, -4.2), WALNUT, M.Wood)
 			end
 		end
-		glow(parent, V(5.4, 0.12, 0.12), cf * CFrame.new(0, 0.2, -2.56))
+		trim(parent, V(5.4, 0.12, 0.12), cf * CFrame.new(0, 0.2, -2.56))
 	end
 	return F
 end

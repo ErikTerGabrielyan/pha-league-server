@@ -39,10 +39,10 @@ return {
 		local function callout(x: number, w: number, label: string, p: any)
 			local team = ctx.rosters[p.team].team
 			local box = Ui.box(root, x, 14, w, head - 18, C.panel)
-			Ui.box(box, 0, 0, 6, head - 18, Util.bright(team))
-			Ui.head(box, 14, 6, 50, p.id, Util.color(team.Primary))
-			Ui.text(box, { Text = label, X = 76, Y = 2, W = w - 90, Size = 24, Color = ctx.accent, Weight = "medium", Fit = true })
-			Ui.text(box, { Text = `{p.name}  ·  {team.Code}, {Util.ordinal(p.overall)}`, X = 76, Y = 24, W = w - 90, Size = 34, Fit = true })
+			Ui.plate(box, 0, 0, 82, head - 18, Util.block(team))
+			Ui.head(box, 10, 6, 50, p.id, C.black)
+			Ui.tag(box, w - 246, 14, 232, 34, label, ctx.accent)
+			Ui.text(box, { Text = `{p.name}  ·  {team.Code}, {Util.ordinal(p.overall)}`, X = 92, Y = 0, W = w - 350, H = head - 18, Size = 40, Fit = true })
 		end
 		local top = 0
 		if rated[1] then
@@ -76,10 +76,10 @@ return {
 			local y = top + 10 + ((i - 1) // cols) * (ch + gap)
 			local card = Ui.box(root, x, y, cw, ch, C.panel)
 			card.ClipsDescendants = true
-			Ui.fade(card, 0, 0, cw, 48, Util.color(team.Primary), C.panel, 0, 0, 1)
-			Ui.box(card, 0, 0, cw, 4, bright)
-			Ui.crest(card, 10, 9, 34, team)
-			Ui.text(card, { Text = string.upper(team.Nick), X = 54, Y = 5, W = cw - 64, H = 42, Size = 34, Fit = true })
+			local color = Util.block(team)
+			Ui.box(card, 0, 0, cw, 48, color)
+			Ui.crest(card, 8, 6, 36, team)
+			Ui.text(card, { Text = string.upper(team.Nick), X = 54, Y = 3, W = cw - 64, H = 42, Size = 38, Color = Util.ink(color), Fit = true })
 			local mine = byTeam[code] or {}
 			local rowH = 27
 			local fit = math.max(1, (ch - 54) // rowH)
@@ -88,6 +88,9 @@ return {
 				if n == fit and #mine > fit then
 					Ui.text(card, { Text = `+{#mine - fit + 1} more`, X = 14, Y = ry, W = cw - 28, Size = 24, Color = C.muted, Weight = "medium" })
 					break
+				end
+				if n % 2 == 0 then
+					Ui.box(card, 0, ry, cw, rowH, C.white, 0.94)
 				end
 				Ui.text(card, { Text = tostring(p.overall), X = 10, Y = ry, W = 34, Size = 24, H = 26, Color = bright, Align = "Center" })
 				Ui.text(card, { Text = p.name, X = 50, Y = ry, W = cw - 118, H = 26, Size = 26, Weight = "medium", Fit = true })

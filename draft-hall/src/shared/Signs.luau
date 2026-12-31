@@ -2,7 +2,6 @@
 -- Everything in the hall that wears a team's name or colors: desk signs, business cards, wall banners and light strips.
 local Players = game:GetService("Players")
 
-local Config = require(script.Parent.Config) :: any
 local Ui = require(script.Parent.Ui)
 local Util = require(script.Parent.Util)
 local Who = require(script.Parent.Who)
@@ -34,45 +33,46 @@ end
 local function desk(f: Frame, entry: any, live: boolean)
 	local team = entry.team
 	local bright = Util.onTeam(team)
-	Ui.fade(f, 0, 0, 400, 100, Util.color(team.Primary), C.black, 0, 0, 0.4)
-	Ui.box(f, 0, 92, 400, 8, bright)
-	Ui.crest(f, 12, 12, 68, team)
-	Ui.text(f, { Text = string.upper(team.City), X = 100, Y = 8, W = 290, Size = 32, Weight = "medium", Fit = true })
-	Ui.text(f, { Text = if live then "ON THE CLOCK" else string.upper(team.Nick), X = 100, Y = 36, W = 290, Size = 50, Color = if live then bright else C.text, Fit = true })
+	local color = Util.block(team)
+	Ui.box(f, 0, 0, 400, 100, color)
+	Ui.crest(f, 12, 14, 72, team)
+	Ui.text(f, { Text = string.upper(team.City), X = 100, Y = 8, W = 290, Size = 32, Color = Util.ink(color), Fit = true })
+	Ui.text(f, { Text = if live then "ON THE CLOCK" else string.upper(team.Nick), X = 100, Y = 36, W = 290, Size = 54, Color = if live then bright else Util.ink(color), Fit = true })
 end
 
 -- The team's business card: logo, name and who runs it.
 local function card(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local a, bright = Util.color(team.Primary), Util.onTeam(team)
-	Ui.box(f, 0, 0, 700, 400, C.black)
-	Ui.fade(f, 0, 0, 700, 400, a, a, 0, 0, 0.55)
-	Ui.box(f, 0, 0, 14, 400, bright)
+	local a, bright = Util.block(team), Util.onTeam(team)
+	local ink = Util.ink(a)
+	Ui.box(f, 0, 0, 700, 246, a)
 	Ui.crest(f, 48, 44, 170, team)
-	Ui.text(f, { Text = string.upper(team.City), X = 246, Y = 52, W = 426, Size = 60, Weight = "medium", Fit = true })
-	Ui.text(f, { Text = string.upper(team.Nick), X = 246, Y = 106, W = 426, Size = 100, Fit = true })
-	Ui.box(f, 48, 246, 604, 3, C.white, 0.7)
+	Ui.text(f, { Text = string.upper(team.City), X = 246, Y = 52, W = 426, Size = 60, Color = ink, Fit = true })
+	Ui.text(f, { Text = string.upper(team.Nick), X = 246, Y = 106, W = 426, Size = 100, Color = ink, Fit = true })
+	Ui.box(f, 0, 246, 700, 8, bright)
 	local owner = Who.owner(entry)
 	if live then
-		Ui.text(f, { Text = "ON THE CLOCK", X = 48, Y = 266, W = 604, H = 108, Size = 100, Color = bright, Fit = true })
+		Ui.text(f, { Text = "ON THE CLOCK", X = 48, Y = 266, W = 604, H = 122, Size = 104, Color = C.accent, Fit = true })
 	elseif owner then
-		Ui.head(f, 48, 272, 96, owner.id or "", C.black)
-		Ui.text(f, { Text = owner.name, X = 164, Y = 268, W = 488, Size = 64, Fit = true })
-		Ui.text(f, { Text = "TEAM OWNER", X = 164, Y = 330, W = 300, Size = 38, Color = bright, Weight = "medium" })
+		Ui.head(f, 48, 278, 96, owner.id or "", C.light)
+		Ui.text(f, { Text = owner.name, X = 164, Y = 274, W = 488, Size = 64, Fit = true })
+		Ui.text(f, { Text = "TEAM OWNER", X = 164, Y = 336, W = 300, Size = 38, Color = C.accent })
 	else
-		Ui.text(f, { Text = "OWNER TO BE ANNOUNCED", X = 48, Y = 290, W = 604, Size = 50, Weight = "medium", Fit = true })
+		Ui.text(f, { Text = "OWNER TO BE ANNOUNCED", X = 48, Y = 300, W = 604, Size = 50, Fit = true })
 	end
 end
 
 local function banner(f: Frame, entry: any, _live: boolean)
 	local team = entry.team
-	local a, bright = Util.color(team.Primary), Util.onTeam(team)
-	Ui.fade(f, 0, 0, 480, 800, a, a:Lerp(C.black, 0.6), 90)
-	Ui.box(f, 0, 0, 480, 16, bright)
-	Ui.box(f, 0, 784, 480, 16, bright)
-	Ui.crest(f, 80, 130, 320, team)
-	Ui.text(f, { Text = string.upper(team.City), X = 30, Y = 510, W = 420, Size = 68, Align = "Center", Weight = "medium", Fit = true })
-	Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 576, W = 420, Size = 120, Align = "Center", Fit = true })
+	local a, bright = Util.block(team), Util.onTeam(team)
+	Ui.box(f, 0, 0, 480, 800, a)
+	for i = 0, 2 do -- cloth stripes, like a scarf
+		Ui.box(f, 0, 22 + i * 34, 480, 16, bright)
+		Ui.box(f, 0, 694 + i * 34, 480, 16, bright)
+	end
+	Ui.crest(f, 85, 160, 310, team)
+	Ui.text(f, { Text = string.upper(team.City), X = 30, Y = 500, W = 420, Size = 68, Align = "Center", Color = Util.ink(a), Fit = true })
+	Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 566, W = 420, Size = 116, Align = "Center", Color = Util.ink(a), Fit = true })
 end
 
 -- The logo set into the marble of the owner's table.
@@ -84,27 +84,23 @@ end
 local function tablet(f: Frame, entry: any, live: boolean)
 	local team = entry.team
 	local bright = Util.onTeam(team)
-	Ui.fade(f, 0, 0, 360, 240, Util.color(team.Primary), C.black, 90)
-	Ui.box(f, 0, 0, 360, 6, bright)
+	local color = Util.block(team)
+	Ui.box(f, 0, 0, 360, 178, color)
 	Ui.crest(f, 18, 24, 84, team)
-	Ui.text(f, { Text = if live then "YOU'RE UP" else "NEXT PICK", X = 118, Y = 28, W = 226, Size = 44, Weight = "medium", Fit = true })
+	Ui.text(f, { Text = if live then "YOU'RE UP" else "NEXT PICK", X = 118, Y = 28, W = 226, Size = 44, Color = Util.ink(color), Fit = true })
 	local pick = nextPick(team.Code)
 	Ui.text(f, { Text = if pick then `#{pick.overall}` else "DONE", X = 118, Y = 68, W = 226, Size = 100, Color = bright, Fit = true })
-	Ui.text(f, { Text = if pick then `ROUND {pick.round}` else "NO PICKS LEFT", X = 18, Y = 182, W = 324, Size = 38, Color = C.muted, Weight = "medium", Fit = true })
+	Ui.text(f, { Text = if pick then `ROUND {pick.round}` else "NO PICKS LEFT", X = 18, Y = 188, W = 324, Size = 40, Color = C.accent, Fit = true })
 end
 
 -- The league's logo on the podium.
 local function seal(f: Frame)
-	local logo = Util.image(Config.Event.Logo)
-	if logo ~= "" then
-		Ui.image(f, 20, 20, 260, 260, logo)
-	else
-		Ui.text(f, { Text = Config.Event.League, X = 10, Y = 0, W = 280, H = 300, Size = 150, Align = "Center", Color = C.accent, Fit = true })
-	end
+	Ui.ball(f, 20, 20, 260)
 end
 
 local function empty(f: Frame, w: number, h: number)
-	Ui.text(f, { Text = "FBL", X = 0, Y = 0, W = w, H = h, Size = math.min(h, w) * 0.6, Align = "Center", Color = C.light })
+	local size = math.min(w, h) * 0.62
+	Ui.ball(f, (w - size) / 2, (h - size) / 2, size)
 end
 
 local function refresh()
@@ -146,7 +142,11 @@ local function refresh()
 	end
 	for part, section in strips do
 		local entry = at(section)
-		part.Color = if entry then Util.glow(entry.team) else C.light
+		if part.Name == "SectionCarpet" then
+			part.Color = if entry then Util.block(entry.team):Lerp(C.black, 0.25) else C.light
+		else
+			part.Color = if entry then Util.block(entry.team) else C.light
+		end
 	end
 end
 
@@ -165,7 +165,7 @@ function Signs.add(part: Instance)
 	if not part:IsA("BasePart") or type(section) ~= "number" then
 		return
 	end
-	if part.Name == "TeamGlow" then
+	if part.Name == "TeamTrim" or part.Name == "SectionCarpet" then
 		strips[part] = section
 		return
 	end

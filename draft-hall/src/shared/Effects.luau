@@ -70,7 +70,7 @@ function Effects.music()
 	end
 end
 
--- Everything that glows, in one color.
+-- The painted trim in one color. The light only leans toward it, so the hall stays lit like an arena.
 function Effects.tint(color: Color3, seconds: number, level: number?)
 	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 	for _, p in glowParts do
@@ -79,10 +79,10 @@ function Effects.tint(color: Color3, seconds: number, level: number?)
 	for _, l in lights do
 		-- The stage stays readable while the hall dims: the owner is walking up.
 		local stage = l:HasTag("StageLight")
-		TweenService:Create(l, info, { Color = color:Lerp(Color3.new(1, 1, 1), if stage then 0.85 else 0.35), Brightness = base[l] * (if stage then math.max(level or 1, 0.7) else level or 1) }):Play()
+		TweenService:Create(l, info, { Color = color:Lerp(Color3.new(1, 1, 1), if stage then 0.92 else 0.8), Brightness = base[l] * (if stage then math.max(level or 1, 0.7) else level or 1) }):Play()
 	end
 	for _, b in beams do
-		b.Color = ColorSequence.new(color)
+		b.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.8))
 	end
 end
 

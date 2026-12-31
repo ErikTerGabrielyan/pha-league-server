@@ -16,7 +16,7 @@ Ui.color = {
 	muted = Util.color(T.Muted),
 	good = Util.color(T.Good),
 	bad = Util.color(T.Bad),
-	black = Color3.fromRGB(6, 8, 12),
+	black = Color3.fromRGB(20, 20, 20),
 	white = Color3.new(1, 1, 1),
 }
 
@@ -46,19 +46,89 @@ function Ui.box(parent: Instance, x: number, y: number, w: number, h: number, co
 	}, parent)
 end
 
--- A rectangle that fades from one color to another. angle 0 = left to right, 90 = top to bottom.
-function Ui.fade(parent: Instance, x: number, y: number, w: number, h: number, from: Color3, to: Color3, angle: number?, clearFrom: number?, clearTo: number?): Frame
-	local f = Ui.box(parent, x, y, w, h, Ui.color.white)
-	Ui.new("UIGradient", {
-		Color = ColorSequence.new(from, to),
-		Transparency = NumberSequence.new(clearFrom or 0, clearTo or 0),
-		Rotation = angle or 0,
-	}, f)
-	return f
-end
-
 function Ui.round(o: GuiObject, radius: number)
 	Ui.new("UICorner", { CornerRadius = UDim.new(0, radius) }, o)
+end
+
+-- A solid block with a slanted end, like the plates on a scoreboard. Which ends: "right" (default), "left" or "both".
+-- Put text and pictures in the frame it returns.
+local LEAN = 12
+function Ui.plate(parent: Instance, x: number, y: number, w: number, h: number, color: Color3, ends: string?, lean: number?): Frame
+	local plate = Ui.box(parent, x, y, w, h)
+	local angle = lean or LEAN
+	local d = math.tan(math.rad(angle)) * h / 2 -- how far the slant reaches either side of its middle
+	local which = ends or "right"
+	local left = if which == "right" then 0 else math.min(d + h / 2, w / 2)
+	local right = if which == "left" then w else math.max(w - d - h / 2, w / 2)
+	left, right = math.max(0, math.floor(left) - 1), math.min(w, math.ceil(right) + 1) -- overlap, so no seam shows
+	Ui.box(plate, left, 0, right - left, h, color)
+	-- Each slanted end is a square, cut through its middle by a gradient that goes from solid to clear at once.
+	local function cut(middle: number, clearFrom: number, clearTo: number)
+		local end_ = Ui.box(plate, middle - h / 2, 0, h, h, color)
+		Ui.new("UIGradient", {
+			Rotation = angle,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, clearFrom), NumberSequenceKeypoint.new(0.497, clearFrom),
+				NumberSequenceKeypoint.new(0.503, clearTo), NumberSequenceKeypoint.new(1, clearTo),
+			}),
+		}, end_)
+	end
+	if which ~= "right" then
+		cut(d, 1, 0)
+	end
+	if which ~= "left" then
+		cut(w - d, 0, 1)
+	end
+	return plate
+end
+
+-- A short label on a slanted plate.
+function Ui.tag(parent: Instance, x: number, y: number, w: number, h: number, text: string, color: Color3): Frame
+	local tag = Ui.plate(parent, x, y, w, h, color, "both")
+	local d = math.tan(math.rad(LEAN)) * h
+	Ui.text(tag, { Text = text, X = d + 4, Y = 0, W = w - d * 2 - 8, H = h, Size = math.floor(h * 0.8), Align = "Center", Color = Util.ink(color), Fit = true })
+	return tag
+end
+
+-- The FBL ball, or the logo from Config if there is one.
+function Ui.ball(parent: Instance, x: number, y: number, size: number)
+	local logo = Util.image(Config.Event.Logo)
+	if logo ~= "" then
+		Ui.image(parent, x, y, size, size, logo)
+		return
+	end
+	local function disc(on: Instance, at: number, d: number, color: Color3): Frame
+		local c = Ui.box(on, at, at, d, d, color)
+		Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, c)
+		return c
+	end
+	local ring = disc(parent, 0, size, Ui.color.black)
+	ring.Position = UDim2.fromOffset(x, y)
+	local edge = size * 0.07
+	disc(ring, edge, size - edge * 2, Color3.fromRGB(232, 181, 74))
+	disc(ring, edge, size - edge * 2.9, Util.color("#FBE30C"))
+	local t = Ui.text(ring, { Text = "FBL", X = size * 0.12, Y = size * 0.24, W = size * 0.74, H = size * 0.5, Size = math.floor(size * 0.36), Align = "Center", Color = Ui.color.black, Fit = true })
+	t.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
+end
+
+-- The field, behind everything else: mown stripes and white markings. Faint on charcoal, or as green as the real one.
+function Ui.turf(parent: Instance, w: number, h: number, base: Color3, light: Color3, lines: number)
+	Ui.box(parent, 0, 0, w, h, base)
+	for i = 0, math.ceil(w / 200) - 1 do
+		Ui.box(parent, i * 200, 0, math.min(100, w - i * 200), h, light)
+	end
+	local white = Ui.color.white
+	Ui.box(parent, w / 2 - 2, 0, 4, h, white, lines)
+	local d = h * 0.62
+	local circle = Ui.box(parent, (w - d) / 2, (h - d) / 2, d, d, white, 1)
+	Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circle)
+	Ui.new("UIStroke", { Color = white, Thickness = 4, Transparency = lines }, circle)
+	local gw, gh = w * 0.09, h * 0.56
+	for _, x in { 0, w - gw } do -- the two goal areas
+		Ui.box(parent, x, (h - gh) / 2, gw, 4, white, lines)
+		Ui.box(parent, x, (h + gh) / 2 - 4, gw, 4, white, lines)
+		Ui.box(parent, if x == 0 then gw - 4 else x, (h - gh) / 2 + 4, 4, gh - 8, white, lines)
+	end
 end
 
 export type TextProps = {
@@ -153,49 +223,62 @@ function Ui.stars(parent: Instance, x: number, y: number, size: number, stars: n
 		Ui.text(parent, { Text = "NOT RATED", X = x, Y = y, W = size * 6, Size = size, Color = Ui.color.muted, Weight = "medium" })
 		return
 	end
-	-- Drawn as pips so half stars are exact and no font is needed.
-	local w, gap = size * 0.9, size * 0.22
+	local w, gap = size, size * 0.08
 	for i = 1, 5 do
-		local pip = Ui.box(parent, x + (i - 1) * (w + gap), y + size * 0.3, w, size * 0.42, Ui.color.white, 0.85)
+		local at = x + (i - 1) * (w + gap)
 		local fill = math.clamp(stars - (i - 1), 0, 1)
-		if fill > 0 then
-			Ui.box(pip, 0, 0, w * fill, size * 0.42, color or Ui.color.accent)
+		if fill < 1 then
+			Ui.text(parent, { Text = "★", X = at, Y = y, W = w, Size = size, Align = "Center", Color = Ui.color.white, Clear = 0.78 }).TextTruncate = Enum.TextTruncate.None
+		end
+		if fill > 0 then -- half a star is a whole one cut off at its middle
+			local part = Ui.box(parent, at, y, w * fill, size)
+			part.ClipsDescendants = true
+			Ui.text(part, { Text = "★", X = 0, Y = 0, W = w, Size = size, Align = "Center", Color = color or Ui.color.accent }).TextTruncate = Enum.TextTruncate.None
 		end
 	end
-	Ui.text(parent, { Text = `{Util.stars(stars)}★`, X = x + 5 * (w + gap) + 4, Y = y, W = size * 3, Size = size, Color = color or Ui.color.accent })
+	Ui.text(parent, { Text = Util.stars(stars), X = x + 5 * (w + gap) + 6, Y = y, W = size * 3, Size = size, Color = color or Ui.color.accent })
 end
 
 -- Star cap bar.
 function Ui.cap(parent: Instance, x: number, y: number, w: number, used: number, cap: number, color: Color3)
 	Ui.text(parent, { Text = "STAR CAP", X = x, Y = y, W = w / 2, Size = 22, Color = Ui.color.muted, Weight = "medium" })
 	Ui.text(parent, { Text = `{Util.stars(used)} / {cap}`, X = x + w / 2, Y = y, W = w / 2, Size = 22, Align = "Right" })
-	local bar = Ui.box(parent, x, y + 26, w, 8, Ui.color.white, 0.88)
-	Ui.box(bar, 0, 0, w * math.clamp(used / math.max(cap, 1), 0, 1), 8, if used > cap then Ui.color.bad else color)
+	local bar = Ui.box(parent, x, y + 25, w, 10, Ui.color.white, 0.85)
+	Ui.box(bar, 0, 0, w * math.clamp(used / math.max(cap, 1), 0, 1), 10, if used > cap then Ui.color.bad else color)
 end
 
--- A section heading with a short rule in the accent color.
+-- A section heading, with a slash in the accent color.
 function Ui.heading(parent: Instance, x: number, y: number, w: number, text: string, right: string?, accent: Color3)
-	Ui.box(parent, x, y + 6, 6, 32, accent)
-	Ui.text(parent, { Text = text, X = x + 18, Y = y, W = w - 18, Size = 44 })
+	Ui.box(parent, x + 5, y + 4, 9, 38, accent).Rotation = LEAN
+	Ui.text(parent, { Text = text, X = x + 28, Y = y, W = w - 28, Size = 46 })
 	if right then
 		Ui.text(parent, { Text = right, X = x, Y = y + 6, W = w, Size = 30, Color = Ui.color.muted, Align = "Right", Weight = "medium" })
 	end
 end
 
+-- The title across the top of a side screen, 60 high.
+function Ui.sideHeading(parent: Instance, w: number, text: string, accent: Color3)
+	Ui.box(parent, 0, 0, w, 54, Ui.color.white)
+	Ui.box(parent, 0, 54, w, 6, accent)
+	local tag = Ui.plate(parent, 0, 0, w - 58, 54, Ui.color.black)
+	Ui.text(tag, { Text = text, X = 18, Y = 0, W = w - 100, H = 54, Size = 40, Fit = true })
+	Ui.ball(parent, w - 52, 5, 44)
+end
+
 -- A figure wearing one of the team's kits, turning slowly. Needs the blank figure the server leaves in DraftHall.
 function Ui.kit(parent: Instance, x: number, y: number, w: number, h: number, team: any, which: string)
 	local back = Ui.box(parent, x, y, w, h, Ui.color.light)
-	Ui.fade(back, 0, h * 0.35, w, h * 0.65, Util.bright(team), Util.bright(team), 90, 1, 0.65)
 	local view = Ui.new("ViewportFrame", {
 		Name = `Kit{which}`,
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(w, h - 26),
+		Size = UDim2.fromOffset(w, h - 32),
 		Ambient = Color3.fromRGB(190, 190, 190),
 		LightColor = Color3.new(1, 1, 1),
 		LightDirection = Vector3.new(-1, -1, 1),
 	}, back)
 	view:SetAttribute("Team", team.Code)
-	Ui.text(back, { Text = string.upper(which), X = 0, Y = h - 30, W = w, Size = 24, Align = "Center", Color = Ui.color.text, Weight = "medium" })
+	Ui.box(back, 0, h - 32, w, 32, Ui.color.black)
+	Ui.text(back, { Text = string.upper(which), X = 0, Y = h - 32, W = w, H = 32, Size = 26, Align = "Center" })
 	local blank = script.Parent:FindFirstChild("Figure")
 	if not blank then
 		return

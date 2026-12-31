@@ -32,15 +32,15 @@ return {
 				local bright = Util.bright(team)
 				local pick = ctx.picked[s.overall]
 				local live = s.overall == d.current and d.phase ~= "setup"
-				local cell = Ui.box(root, x, y, cw, ch, if pick then Util.color(team.Primary) elseif live then C.light else C.panel)
-				Ui.box(cell, 0, 0, 5, ch, bright)
-				if live then
-					Ui.new("UIStroke", { Color = ctx.accent, Thickness = 3 }, cell)
+				local cell = Ui.box(root, x, y, cw, ch, if pick then Util.block(team) elseif live then ctx.accent else C.panel)
+				local solid = pick ~= nil or live
+				if not solid then
+					Ui.box(cell, 0, 0, 8, ch, Util.block(team))
 				end
-				local ink = if pick then Util.ink(Util.color(team.Primary)) else C.text
+				local ink = if solid then Util.ink(cell.BackgroundColor3) else C.text
 				local small = math.min(30, ch * 0.36)
-				Ui.text(cell, { Text = `{s.overall}`, X = 14, Y = 4, W = 60, Size = small, Color = if pick then ink else C.muted, Weight = "medium" })
-				Ui.text(cell, { Text = team.Code, X = 10, Y = 4, W = cw - 20, Size = small, Align = "Right", Color = if pick then ink else bright })
+				Ui.text(cell, { Text = `{s.overall}`, X = 14, Y = 4, W = 60, Size = small, Color = if solid then ink else C.muted })
+				Ui.text(cell, { Text = team.Code, X = 10, Y = 4, W = cw - 20, Size = small, Align = "Right", Color = if solid then ink else bright })
 				if pick then
 					local face = math.min(ch - small - 14, 46)
 					local wide = cw >= 150 and face >= 26
@@ -60,7 +60,7 @@ return {
 						Ui.text(cell, { Text = pick.name, X = nx, Y = ch - face - 8, W = cw - nx - 8, H = face, Size = 38, Color = ink, Fit = true })
 					end
 				elseif live then
-					Ui.text(cell, { Text = if d.pickIn then "PICK IS IN" else "ON THE CLOCK", X = 14, Y = ch - 46, W = cw - 24, H = 38, Size = 32, Color = ctx.accent, Fit = true })
+					Ui.text(cell, { Text = if d.pickIn then "PICK IS IN" else "ON THE CLOCK", X = 14, Y = ch - 46, W = cw - 24, H = 38, Size = 34, Color = ink, Fit = true })
 				elseif s.skipped then
 					Ui.text(cell, { Text = "SKIPPED", X = 14, Y = ch - 46, W = cw - 24, H = 38, Size = 30, Color = C.muted, Fit = true, Weight = "medium" })
 				end

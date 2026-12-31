@@ -17,6 +17,7 @@ type Screen = { gui: SurfaceGui, base: Frame, holder: Frame?, scene: string?, up
 local screens: { [string]: Screen } = {}
 local state: any = nil
 local overlay: Frame? = nil
+local overlaySince = 0
 
 local function modules(): { [string]: any }
 	local out = {}
@@ -71,33 +72,29 @@ local function bars(holder: Frame, screen: Screen, accent: Color3, w: number, h:
 	local top, bottom = 0, 0
 	if s.showTopBar then
 		top = TOP
-		local bar = Ui.box(holder, 0, 0, w, TOP, C.black)
+		local bar = Ui.box(holder, 0, 0, w, TOP, C.white)
 		bar.ZIndex = 5
-		local tag = Ui.box(bar, 0, 0, 150, TOP, accent)
-		local logo = Util.image(Config.Event.Logo)
-		if logo ~= "" then
-			Ui.image(tag, 8, 4, 134, TOP - 8, logo)
-		else
-			Ui.text(tag, { Text = Config.Event.League, X = 0, Y = 0, W = 150, H = TOP, Size = 52, Align = "Center", Color = Util.ink(accent) })
-		end
-		Ui.text(bar, { Text = string.upper(`{s.title}  ·  {s.subtitle}`), X = 172, Y = 0, W = if d.league.practice then 520 else 700, H = TOP, Size = 36, Weight = "medium", Fit = true })
+		Ui.box(bar, 0, TOP - 6, w, 6, accent)
+		local tag = Ui.plate(bar, 0, 0, 330, TOP - 6, C.black)
+		Ui.ball(tag, 12, 4, TOP - 14)
+		Ui.box(tag, 68, 9, 5, TOP - 24, accent).Rotation = 12
+		Ui.text(tag, { Text = string.upper(s.title), X = 86, Y = 0, W = 220, H = TOP - 6, Size = 38, Fit = true })
+		Ui.text(bar, { Text = string.upper(s.subtitle), X = 346, Y = 0, W = if d.league.practice then 350 else 500, H = TOP - 6, Size = 32, Color = C.black, Fit = true })
 		local slot = d.slots[d.current]
 		local practice = d.league.practice
 		if practice then
-			local tag2 = Ui.box(bar, 712, 11, 146, TOP - 22, C.bad)
-			Ui.round(tag2, 6)
-			Ui.text(tag2, { Text = "PRACTICE", X = 0, Y = 0, W = 146, H = TOP - 22, Size = 30, Align = "Center" })
+			Ui.tag(bar, 706, 8, 150, TOP - 22, "PRACTICE", Color3.fromRGB(216, 38, 44))
 		end
 		local right = if d.phase == "done" then "DRAFT COMPLETE" elseif slot then `ROUND {slot.round} OF {d.rounds}  ·  PICK {slot.overall}` else ""
-		Ui.text(bar, { Text = right, X = w - 530, Y = 0, W = 370, H = TOP, Size = 34, Align = "Right", Color = C.muted, Weight = "medium", Fit = true })
-		screen.clock = Ui.text(bar, { Text = "", X = w - 140, Y = 0, W = 118, H = TOP, Size = 48, Align = "Right", Color = accent })
+		Ui.text(bar, { Text = right, X = w - 540, Y = 0, W = 380, H = TOP - 6, Size = 32, Align = "Right", Color = C.black, Fit = true })
+		local plate = Ui.plate(bar, w - 146, 0, 146, TOP - 6, C.black, "left")
+		screen.clock = Ui.text(plate, { Text = "", X = 14, Y = 0, W = 122, H = TOP - 6, Size = 46, Align = "Center", Color = accent })
 	end
 	if s.showTicker then
 		bottom = BOTTOM
-		local bar = Ui.box(holder, 0, h - BOTTOM, w, BOTTOM, C.black)
+		local bar = Ui.box(holder, 0, h - BOTTOM, w, BOTTOM, accent)
 		bar.ZIndex = 5
 		bar.ClipsDescendants = true
-		Ui.box(bar, 0, 0, w, 3, accent)
 		local parts = {}
 		if s.ticker ~= "" then
 			table.insert(parts, string.upper(s.ticker))
@@ -107,7 +104,7 @@ local function bars(holder: Frame, screen: Screen, accent: Color3, w: number, h:
 			table.insert(parts, `{p.overall}. {p.team}  {p.name}`)
 		end
 		local text = table.concat(parts, "     •     ")
-		local label = Ui.text(bar, { Text = text, X = 0, Y = 4, W = 4000, H = BOTTOM - 4, Size = 32, Weight = "medium" })
+		local label = Ui.text(bar, { Text = text, X = 0, Y = 0, W = 4000, H = BOTTOM, Size = 32, Color = Util.ink(accent) })
 		label.TextTruncate = Enum.TextTruncate.None
 		label.Name = "Ticker"
 	end
@@ -134,11 +131,12 @@ local function draw(which: string)
 	local holder = Ui.box(screen.base, 0, 0, size.X, size.Y, C.bg)
 	holder.ClipsDescendants = true
 	local accent = Util.color(state.screen.accent)
+	if which == "Main" and not scene.Bare then
+		Ui.turf(holder, size.X, size.Y, C.bg, Color3.fromRGB(33, 33, 33), 0.93)
+	end
 	local top, bottom = 0, 0
 	if which == "Main" and not scene.Bare then
 		top, bottom = bars(holder, screen, accent, size.X, size.Y)
-	elseif not scene.Bare then
-		Ui.box(holder, 0, 0, size.X, 5, accent)
 	end
 	local content = Ui.box(holder, 0, top, size.X, size.Y - top - bottom)
 	content.ClipsDescendants = true
@@ -227,18 +225,17 @@ function Screens.step(now: number)
 				local span = ticker.TextBounds.X
 				local w = screen.gui.CanvasSize.X
 				if span > w - 40 then
-					ticker.Position = UDim2.fromOffset(w - (now * 90) % (span + w), 4)
+					ticker.Position = UDim2.fromOffset(w - (now * 90) % (span + w), 0)
 				else
-					ticker.Position = UDim2.fromOffset(20, 4)
+					ticker.Position = UDim2.fromOffset(20, 0)
 				end
 			end
 		end
 	end
 	if overlay then
-		local pulse = overlay:FindFirstChild("Pulse") :: Frame?
-		if pulse then
-			pulse.BackgroundTransparency = 0.72 + 0.2 * math.sin(now * 6)
-		end
+		-- Slides in from the right.
+		local t = math.clamp((os.clock() - overlaySince) / 0.45, 0, 1)
+		overlay.Position = UDim2.fromOffset(SIZES.Main.X * (1 - t) ^ 3, 0)
 	end
 end
 
@@ -257,19 +254,21 @@ function Screens.pickIn(team: any)
 		return
 	end
 	local size = SIZES.Main
-	local a = Util.color(team.Primary)
-	local bright = Util.bright(team)
+	local a = Util.block(team)
+	local on = Util.onTeam(team)
 	local o = Ui.box(main.gui, 0, 0, size.X, size.Y, a)
 	o.ZIndex = 10
-	Ui.fade(o, 0, 0, size.X, size.Y, a, C.black, 90, 0, 0.25)
-	local pulse = Ui.box(o, 0, 0, size.X, size.Y, bright, 0.8)
-	pulse.Name = "Pulse"
-	Ui.box(o, 0, 0, size.X, 14, bright)
-	Ui.box(o, 0, size.Y - 14, size.X, 14, bright)
-	Ui.crest(o, 90, 170, 260, team)
-	Ui.text(o, { Text = string.upper(team.Name), X = 400, Y = 150, W = 920, Size = 64, Weight = "medium", Fit = true })
-	Ui.text(o, { Text = "THE PICK IS IN", X = 400, Y = 210, W = 940, Size = 230, H = 230, Fit = true })
-	overlay = o
+	Ui.turf(o, size.X, size.Y, a, a:Lerp(Util.ink(a), 0.06), 0.8)
+	Ui.crest(o, 80, 60, 210, team)
+	Ui.text(o, { Text = string.upper(team.City), X = 330, Y = 66, W = 980, Size = 70, Color = Util.ink(a), Fit = true })
+	Ui.text(o, { Text = string.upper(team.Nick), X = 330, Y = 128, W = 980, Size = 140, Color = on, Fit = true })
+	local plate = Ui.box(o, 0, 310, size.X, 230, C.black)
+	local accent = Util.color(state.screen.accent)
+	Ui.box(plate, 0, 0, size.X, 10, accent)
+	Ui.ball(plate, 70, 40, 160)
+	Ui.text(plate, { Text = "THE PICK IS IN", X = 280, Y = 14, W = 1060, H = 210, Size = 200, Color = accent, Fit = true })
+	o.Position = UDim2.fromOffset(size.X, 0)
+	overlay, overlaySince = o, os.clock()
 end
 
 -- { { Name, Title } } for the panel's buttons.

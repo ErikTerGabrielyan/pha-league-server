@@ -131,12 +131,14 @@ local function dump(client, root)
 			o.size = { b.X.Scale, b.X.Offset, b.Y.Scale, b.Y.Offset }
 			o.anchor = { an.X, an.Y }
 			o.bg, o.bgT, o.z, o.clip, o.visible = c3(p.BackgroundColor3), p.BackgroundTransparency, p.ZIndex, p.ClipsDescendants, p.Visible
+			o.turn = p.Rotation
 		end
 		if p:IsA("TextLabel") or p:IsA("TextButton") or p:IsA("TextBox") then
 			o.text, o.textSize, o.color, o.textT = p.Text, p.TextSize, c3(p.TextColor3), p.TextTransparency
 			o.ax, o.ay = p.TextXAlignment.Name, p.TextYAlignment.Name
 			o.wrap, o.fit, o.weight = p.TextWrapped, p.TextScaled, p.FontFace.Weight.Name
 			o.trunc = p.TextTruncate.Name
+			o.italic = p.FontFace.Style.Name == "Italic"
 			if p:IsA("TextBox") then o.placeholder = p.PlaceholderText end
 		elseif p:IsA("ImageLabel") then
 			o.image, o.scaleType, o.imageT = p.Image, p.ScaleType.Name, p.ImageTransparency
@@ -144,8 +146,14 @@ local function dump(client, root)
 			o.rotation = p.Rotation
 			local k, t = p.Color.Keypoints, p.Transparency.Keypoints
 			o.from, o.to, o.fromT, o.toT = c3(k[1].Value), c3(k[#k].Value), t[1].Value, t[#t].Value
+			if #t == 4 then -- cut off at the middle
+				o.cut = true
+			end
 		elseif p:IsA("UICorner") then
-			o.radius = p.CornerRadius.Offset
+			o.radius = p.CornerRadius.Offset + p.CornerRadius.Scale * 4000 -- half a side or more is a circle
+		elseif p:IsA("UIStroke") then
+			o.stroke, o.thick = c3(p.Color), p.Thickness
+			o.strokeT = p.Transparency
 		elseif p:IsA("UIScale") then
 			o.scale = p.Scale
 		elseif p:IsA("ScrollingFrame") then
@@ -211,7 +219,7 @@ do -- every team's text can be read
 	local Util = w.server.require(shared.Util)
 	for _, t in w.server.require(shared.Teams) do
 		check(Util.luma(Util.bright(t)) >= 0.32, `{t.Code} reads on the dark panels`)
-		check(math.abs(Util.luma(Util.onTeam(t)) - Util.luma(Util.color(t.Primary))) >= 0.2, `{t.Code} reads on its own color`)
+		check(math.abs(Util.luma(Util.onTeam(t)) - Util.luma(Util.block(t))) >= 0.2, `{t.Code} reads on its own color`)
 	end
 end
 local erik, ec = w.join(ERIK, "GoatedErik")

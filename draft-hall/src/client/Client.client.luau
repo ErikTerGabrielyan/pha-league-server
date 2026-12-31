@@ -33,7 +33,7 @@ local function addButton(text: string, click: () -> ()): TextButton
 		Text = text, Size = UDim2.fromOffset(150, 36), BackgroundColor3 = Ui.color.light, TextColor3 = Ui.color.text, BorderSizePixel = 0,
 		FontFace = Ui.fonts.medium, TextSize = 20, LayoutOrder = barCount,
 	}, bar)
-	Ui.round(b, 6)
+	Ui.round(b, 4)
 	b.Activated:Connect(click)
 	return b
 end

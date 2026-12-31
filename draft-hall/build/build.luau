@@ -86,14 +86,14 @@ game:GetService("HttpService").HttpEnabled = true
 local L = game:GetService("Lighting")
 L.ClockTime = 0
 L.Brightness = 1
-L.Ambient = Color3.fromRGB(96, 102, 122)
-L.OutdoorAmbient = Color3.fromRGB(40, 44, 58)
+L.Ambient = Color3.fromRGB(122, 120, 115)
+L.OutdoorAmbient = Color3.fromRGB(50, 49, 47)
 L.EnvironmentDiffuseScale = 0.2
 L.EnvironmentSpecularScale = 0.4
 L.GlobalShadows = true
 L.Technology = Enum.Technology.Future
 local bloom = Instance.new("BloomEffect")
-bloom.Intensity, bloom.Size, bloom.Threshold = 0.25, 18, 1.8
+bloom.Intensity, bloom.Size, bloom.Threshold = 0.12, 14, 2
 bloom.Parent = L
 fs.writeFile(`{out}/FBL Draft Hall.rbxl`, roblox.serializePlace(game))
 print(`built {#hall:GetDescendants()} hall pieces, {seats} seats, into {out}`)

@@ -90,15 +90,16 @@ local function make(team: any)
 			table.insert(guis, g)
 		end
 	else
-		local on = Util.onTeam(team)
+		local color = Util.color(team.Primary)
+		local on = if Util.block(team) == color then Util.onTeam(team) else Util.bright(team)
 		local g = Ui.new("SurfaceGui", {
 			Name = "HeldJerseyFront", Adornee = m:FindFirstChild("Torso"), Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
 			CanvasSize = Vector2.new(540, 600), LightInfluence = 0.6, ResetOnSpawn = false,
 		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-		local f = Ui.box(g, 0, 0, 540, 600, Util.color(team.Primary))
+		local f = Ui.box(g, 0, 0, 540, 600, color)
 		Ui.box(f, 170, 0, 200, 26, on) -- collar
 		Ui.crest(f, 160, 80, 220, team)
-		Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 320, W = 480, Size = 110, Align = "Center", Fit = true })
+		Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 320, W = 480, Size = 110, Align = "Center", Color = Util.ink(color), Fit = true })
 		Ui.box(f, 0, 470, 540, 26, on)
 		Ui.box(f, 0, 512, 540, 12, on)
 		Ui.box(f, 0, 576, 540, 24, on)

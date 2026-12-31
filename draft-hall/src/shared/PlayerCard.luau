@@ -68,25 +68,22 @@ end
 function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: any?, kicker: string, line: string, accent: Color3): (number) -> ()
 	local profile = player.profile or {}
 	local career = profile.career or { seasons = 0 }
-	local tint = if team then Util.color(team.Primary) else C.light
-	local bright = if team then Util.bright(team) else accent
+	local tint = if team then Util.block(team) else C.light
 
 	-- Left: the player's real avatar in front of the team's color.
-	Ui.fade(root, 0, 0, 620, h, tint, C.bg, 0, 0, 1)
-	Ui.fade(root, 0, h * 0.45, 470, h * 0.55, bright, bright, 90, 1, 0.72)
+	Ui.plate(root, 0, 0, 490, h, tint)
 	if team then
 		Ui.crest(root, 26, 24, 92, team)
 	end
 	local picture = Ui.avatar(root, 235 - h * 0.49, h * 0.04, h * 0.98, player.id)
 	local hero = Hero.over(picture, root, 0, h * 0.03, 470, h * 0.97, player.id, if team then team.Code else "")
-	Ui.box(root, 470, 34, 5, h - 68, bright)
 
 	-- Right: who they are.
 	local x, rw = 502, w - 502 - 34
-	Ui.text(root, { Text = kicker, X = x, Y = 18, W = rw, Size = 36, Color = bright, Fit = true })
-	Ui.text(root, { Text = line, X = x, Y = 50, W = rw, Size = 40, Color = C.text, Weight = "medium", Fit = true })
+	Ui.tag(root, x, 12, 400, 40, kicker, accent)
+	Ui.text(root, { Text = line, X = x, Y = 54, W = rw, Size = 36, Fit = true })
 	Ui.text(root, { Text = player.name, X = x, Y = 84, W = rw, Size = 132, Fit = true })
-	Ui.stars(root, x, 212, 34, player.stars, bright)
+	Ui.stars(root, x, 212, 34, player.stars, accent)
 	local plays = Util.position({ position = player.position, plays = profile.plays })
 	local seasons = career.seasons or 0
 	local from = {}
@@ -105,12 +102,13 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	local gap, tw = 10, (rw - 30) / 4
 	local numbers = {}
 	for i, s in tiles do
-		local t = Ui.box(root, x + (i - 1) * (tw + gap), 256, tw, 106, C.panel)
-		Ui.box(t, 0, 0, tw, 4, if i == 1 then bright else C.light)
-		local value = Ui.text(t, { Text = Util.commas(s.value), X = 14, Y = 6, W = tw - 28, Size = 68, Color = if i == 1 then bright else C.text })
-		Ui.text(t, { Text = s.label, X = 14, Y = 70, W = tw - 28, Size = 26, Color = C.muted, Weight = "medium" })
+		local t = Ui.box(root, x + (i - 1) * (tw + gap), 256, tw, 106, if i == 1 then accent else C.panel)
+		local ink = if i == 1 then Util.ink(accent) else C.text
+		Ui.box(t, 0, 0, tw, 5, if i == 1 then C.white else C.light)
+		local value = Ui.text(t, { Text = Util.commas(s.value), X = 14, Y = 6, W = tw - 28, Size = 68, Color = ink })
+		Ui.text(t, { Text = s.label, X = 14, Y = 70, W = tw - 28, Size = 26, Color = if i == 1 then ink else C.muted })
 		if s.rank and s.rank <= 100 then
-			Ui.text(t, { Text = `#{s.rank} EVER`, X = 14, Y = 12, W = tw - 28, Size = 24, Color = C.text, Align = "Right" })
+			Ui.text(t, { Text = `#{s.rank} EVER`, X = 14, Y = 12, W = tw - 28, Size = 24, Color = ink, Align = "Right" })
 		end
 		numbers[i] = { label = value, value = s.value }
 	end
@@ -130,7 +128,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 		if i == rowsFit and #honors > rowsFit then
 			text = `+{#honors - rowsFit + 1} MORE AWARDS`
 		end
-		Ui.box(root, x, y + (i - 1) * 28 + 9, 10, 10, if i == 1 then bright else C.muted)
+		Ui.box(root, x + 3, y + (i - 1) * 28 + 6, 5, 18, if i == 1 then accent else C.muted).Rotation = 12
 		Ui.text(root, { Text = text, X = x + 20, Y = y + (i - 1) * 28, W = half - 20, Size = 28, Fit = true, Weight = if i == 1 then "bold" else "medium" })
 	end
 	local keeper = PlayerCard.isKeeper(career)
