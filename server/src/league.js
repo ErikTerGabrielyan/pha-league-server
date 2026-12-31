@@ -484,7 +484,7 @@ export function createLeague(db, opts = {}) {
       if (best && n >= Math.ceil(players.length / 2)) hit = all.find((t) => t.code === best);
     }
     if (hit) {
-      // Fill in missing colours (e.g. from the team's Discord role) so the site's badges aren't grey.
+      // Fill in missing colors (e.g. from the team's Discord role) so the site's badges aren't grey.
       if (!hit.primary && colors.primary) {
         await db('teams').where({ code: hit.code }).update({ primary_color: colors.primary, secondary_color: hit.secondary ?? colors.secondary ?? '#FFFFFF' });
         return getTeam(hit.code);
@@ -735,7 +735,7 @@ export function createLeague(db, opts = {}) {
     if (curRow?.short) curEntry.short = curRow.short;
     if (curRow?.is_test) curEntry.test = true;
 
-    // Teams: database wins for names and colours, archive keeps extras like jersey images.
+    // Teams: database wins for names and colors, archive keeps extras like jersey images.
     for (const t of await listTeams()) {
       base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick, ...(t.logo ? { logo: t.logo } : {}) };
     }
@@ -858,7 +858,7 @@ export function createLeague(db, opts = {}) {
   const HEX = /^#?[0-9a-f]{6}$/i;
   const color = (c) => {
     if (c === null || c === undefined || c === '') return undefined;
-    if (!HEX.test(String(c))) throw new LeagueError('bad_request', `"${c}" isn't a colour. Use a hex code like #6A2BE0.`);
+    if (!HEX.test(String(c))) throw new LeagueError('bad_request', `"${c}" isn't a color. Use a hex code like #6A2BE0.`);
     return ('#' + String(c).replace('#', '')).toUpperCase();
   };
 
@@ -867,7 +867,7 @@ export function createLeague(db, opts = {}) {
     const c = String(code ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9]{2,5}$/.test(c)) throw new LeagueError('bad_request', 'The team code must be 2 to 5 letters or numbers, like DCP.');
     const old = await db('teams').where({ code: c }).first();
-    const n = String(name ?? '').trim() || (old?.name ?? ''); // a returning team keeps its name and colours unless new ones are given
+    const n = String(name ?? '').trim() || (old?.name ?? ''); // a returning team keeps its name and colors unless new ones are given
     if (n.length < 2 || n.length > 64) throw new LeagueError('bad_request', 'Give the team a name.');
     const clash = (await listTeams()).find((t) => t.code === c || t.name.toLowerCase() === n.toLowerCase());
     if (clash) throw new LeagueError('duplicate', `${clash.name} (${clash.code}) already exists.`);
@@ -878,7 +878,7 @@ export function createLeague(db, opts = {}) {
     return getTeam(c);
   }
 
-  /** Admin: rename a team or change its colours. The code stays the same, since rosters and games use it. */
+  /** Admin: rename a team or change its colors. The code stays the same, since rosters and games use it. */
   async function editTeam({ team, name, primary, secondary, logo }) {
     const t = await getTeam(team);
     const patch = await teamPatch({ team: t, name, primary, secondary, logo });
@@ -892,7 +892,7 @@ export function createLeague(db, opts = {}) {
     return { before: t, after: await getTeam(t.code) };
   }
 
-  /** Checks a name, colour or logo change and returns the columns it would write. */
+  /** Checks a name, color or logo change and returns the columns it would write. */
   async function teamPatch({ team: t, name, primary, secondary, logo }) {
     const patch = {};
     if (name !== null && name !== undefined && String(name).trim()) {
@@ -911,7 +911,7 @@ export function createLeague(db, opts = {}) {
       if (!id) throw new LeagueError('bad_request', 'Give the logo as a Roblox image ID, like 1234567890.');
       patch.logo_asset_id = id;
     }
-    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name, colour or logo.');
+    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name, color or logo.');
     return patch;
   }
 

@@ -70,7 +70,7 @@ export function offerSummary(o, teams = {}) {
     case 'game':
       return `${name(o.fromTeam)} ask ${name(o.toTeam)} for a game on ${ts(o.at)}${o.venue ? ` at ${o.venue}` : ''}.`;
     case 'brand':
-      return `${name(o.fromTeam)} want to change their ${[o.name && `name to **${o.name}**`, (o.primary || o.secondary) && `colours to ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `logo to [image ${o.logo}](https://create.roblox.com/store/asset/${o.logo})`].filter(Boolean).join(', ')}.`;
+      return `${name(o.fromTeam)} want to change their ${[o.name && `name to **${o.name}**`, (o.primary || o.secondary) && `colors to ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `logo to [image ${o.logo}](https://create.roblox.com/store/asset/${o.logo})`].filter(Boolean).join(', ')}.`;
     default:
       return `${name(o.fromTeam)} sent an offer.`;
   }
@@ -200,7 +200,7 @@ export function wireOfficeEvents(client, { office, league, linking, logger = con
     }
   });
 
-  // A renamed or recoloured team: its Discord role follows, and the league hears about it.
+  // A renamed or recolored team: its Discord role follows, and the league hears about it.
   office.events.on('brand', async ({ before, after }) => {
     try {
       if (config.discordGuildId) {
@@ -208,7 +208,7 @@ export function wireOfficeEvents(client, { office, league, linking, logger = con
         const role = guild.roles.cache.find((r) => r.name === before.name);
         if (role) await role.edit({ name: after.name, color: hex(after.primary), reason: `${config.leagueShort} team change` }).catch((e) => logger.warn(`[bot] could not update the ${before.name} role: ${e.message}`));
       }
-      const what = [before.name !== after.name && `Now called **${after.name}**`, (before.primary !== after.primary || before.secondary !== after.secondary) && 'New colours', before.logo !== after.logo && 'New logo'].filter(Boolean);
+      const what = [before.name !== after.name && `Now called **${after.name}**`, (before.primary !== after.primary || before.secondary !== after.secondary) && 'New colors', before.logo !== after.logo && 'New logo'].filter(Boolean);
       await send(client, config.transactionsChannelId, {
         embeds: [new EmbedBuilder().setColor(hex(after.primary)).setAuthor({ name: `${theme.brand}  ·  TEAM CHANGE` }).setTitle(before.name).setDescription(what.join('\n') || 'Updated').setFooter({ text: theme.footer }).setTimestamp()],
       });

@@ -170,10 +170,10 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('team')
-        .setDescription('Ask league staff to change your team name, colours or logo')
+        .setDescription('Ask league staff to change your team name, colors or logo')
         .addStringOption((o) => o.setName('name').setDescription('New full name').setMaxLength(40))
-        .addStringOption((o) => o.setName('color').setDescription('Main colour, like #C8102E').setMaxLength(7))
-        .addStringOption((o) => o.setName('color2').setDescription('Second colour, like #FFFFFF').setMaxLength(7))
+        .addStringOption((o) => o.setName('color').setDescription('Main color, like #C8102E').setMaxLength(7))
+        .addStringOption((o) => o.setName('color2').setDescription('Second color, like #FFFFFF').setMaxLength(7))
         .addStringOption((o) => o.setName('logo').setDescription('Roblox image ID or link').setMaxLength(200))
         .addStringOption(myTeamOption)
     ),
@@ -207,17 +207,17 @@ export const commandDefinitions = [
         .setDescription('Add a team (also makes its Discord role)')
         .addStringOption((o) => o.setName('code').setDescription('2-5 letter code, e.g. NYH').setRequired(true).setMinLength(2).setMaxLength(5))
         .addStringOption((o) => o.setName('name').setDescription('Full name, e.g. New York Hammers (leave empty to bring back an old team by its code)').setMaxLength(64))
-        .addStringOption((o) => o.setName('color').setDescription('Main colour, hex like #6A2BE0'))
-        .addStringOption((o) => o.setName('color2').setDescription('Second colour, hex'))
+        .addStringOption((o) => o.setName('color').setDescription('Main color, hex like #6A2BE0'))
+        .addStringOption((o) => o.setName('color2').setDescription('Second color, hex'))
     )
     .addSubcommand((s) =>
       s
         .setName('edit')
-        .setDescription('Rename a team or change its colours (renames its Discord role too)')
+        .setDescription('Rename a team or change its colors (renames its Discord role too)')
         .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName('name').setDescription('New full name').setMaxLength(64))
-        .addStringOption((o) => o.setName('color').setDescription('New main colour, hex'))
-        .addStringOption((o) => o.setName('color2').setDescription('New second colour, hex'))
+        .addStringOption((o) => o.setName('color').setDescription('New main color, hex'))
+        .addStringOption((o) => o.setName('color2').setDescription('New second color, hex'))
         .addStringOption((o) => o.setName('logo').setDescription('Roblox image ID or link').setMaxLength(200))
     )
     .addSubcommand((s) =>

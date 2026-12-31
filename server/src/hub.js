@@ -4,10 +4,7 @@
 // "user" is the Roblox ID the Roblox *server* sees (never a value a client sent). "staff" is set by the place
 // when the player holds a staff rank in the group. Full contract: docs/HUB-API.md.
 import { LeagueError, winnerOf } from './league.js';
-import { LEAGUE_TZ } from './office.js';
-
-const fmtTime = (ms) =>
-  new Intl.DateTimeFormat('en-US', { timeZone: LEAGUE_TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(ms));
+import { fmtTime } from './office.js';
 
 export function createHub({ db, league, office, linking }) {
   async function teamRecords(season) {
@@ -37,7 +34,7 @@ export function createHub({ db, league, office, linking }) {
     }
     if (o.kind === 'game') return `${from} ask ${teamName(o.toTeam)} for a game on ${fmtTime(o.at)}${o.venue ? ` at ${o.venue}` : ''}`;
     if (o.kind === 'brand') {
-      const what = [o.name && `the name ${o.name}`, (o.primary || o.secondary) && `the colours ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `the logo ${o.logo}`].filter(Boolean);
+      const what = [o.name && `the name ${o.name}`, (o.primary || o.secondary) && `the colors ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `the logo ${o.logo}`].filter(Boolean);
       return `${from} ask league staff for ${what.join(', ')}`;
     }
     if (o.kind === 'move') return `${from} ask ${teamName(o.toTeam)} to move their game to ${fmtTime(o.at)}`;

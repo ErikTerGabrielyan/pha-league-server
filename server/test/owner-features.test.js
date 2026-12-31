@@ -142,6 +142,9 @@ test('game: asked for in the hub, accepted from /gm offers, then moved', async (
   const b = button(phxOwner, list.components[0].components[0].data.custom_id);
   await handleOfferButton(b, { office, linking });
   const [game] = await office.upcoming({ team: 'PHX' });
+  const answer = b.updated.embeds[0].data.fields.at(-1).value;
+  assert.match(answer, /^Game on: Phoenix .+ at Toronto .+, \w{3}, \w{3} \d+, 7:30\sPM E[SD]T\.$/);
+  assert.ok(!answer.includes(game.id));
   assert.deepEqual([game.home, game.away, game.venue], ['TOR', 'PHX', 'Arena 2']);
   const typing = slash(ERIK, 'move', { focused: { name: 'game', value: '' } });
   await gmAutocomplete(typing, { office, league, linking });

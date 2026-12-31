@@ -9,6 +9,10 @@ const MAX_OPEN_REQUESTS = 10;
 const OFFER_TTL_MS = 3 * 24 * 3600 * 1000; // offers expire after 3 days
 const n = (v) => (v === null || v === undefined ? null : Number(v));
 
+/** "Wed, Jan 20, 7:30 PM EST" */
+export const fmtTime = (ms) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: LEAGUE_TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(ms));
+
 /** "2026-12-20 19:30" (or "2026-12-20T19:30") in league time -> epoch ms. Also accepts epoch ms/seconds and ISO with zone. */
 export function parseLeagueTime(input, tz = LEAGUE_TZ) {
   if (input === null || input === undefined || input === '') return null;
@@ -366,7 +370,7 @@ export function createOffice(db, league, linking, opts = {}) {
     return offer;
   }
 
-  /** An owner asks to rename the team or change its colours or logo. League staff answer, because it shows everywhere. */
+  /** An owner asks to rename the team or change its colors or logo. League staff answer, because it shows everywhere. */
   async function offerBrand({ team, name, primary, secondary, logo, actor = {} }) {
     const t = await league.getTeam(team);
     await assertCanManage(actor, t.code);
@@ -440,7 +444,8 @@ export function createOffice(db, league, linking, opts = {}) {
     } else if (o.kind === 'game') {
       if (p.at < now()) throw new LeagueError('bad_time', 'That time has already passed.');
       const game = await scheduleGame({ home: o.from_team, away: o.to_team, startsAt: p.at, venue: p.venue, actor: { staff: true } });
-      message = `Game on: ${game.id}.`;
+      const name = async (code) => (await league.getTeam(code)).name;
+      message = `Game on: ${await name(game.away)} at ${await name(game.home)}, ${fmtTime(game.startsAt)}.`;
     } else if (o.kind === 'brand') {
       const result = await league.editTeam({ team: o.from_team, name: p.name, primary: p.primary, secondary: p.secondary, logo: p.logo });
       emit('brand', { ...result, via: 'offer' });

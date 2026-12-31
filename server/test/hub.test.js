@@ -169,7 +169,7 @@ test('admins can add, edit and remove teams', async () => {
   const { after } = await league.editTeam({ team: 'BOS', name: 'Boston Blaze', secondary: '#ffffff' });
   assert.equal(after.name, 'Boston Blaze');
   assert.equal(after.nick, 'Blaze');
-  await assert.rejects(league.editTeam({ team: 'BOS', primary: 'red' }), /isn't a colour/);
+  await assert.rejects(league.editTeam({ team: 'BOS', primary: 'red' }), /isn't a color/);
   const h = await (await get('/v1/hub?user=100')).json();
   assert.ok(h.teams.some((x) => x.id === 'BOS' && x.name === 'Boston Blaze'));
   await league.sign({ player: 'Temp', team: 'BOS', stars: 1, by: 'test' });

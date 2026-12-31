@@ -15,7 +15,7 @@ export async function ingestMessage(message, league, logger = console, onFinal =
     const parsed = parseResultEmbed(embed);
     if (!parsed?.gameId) continue;
     parsed.postedAt = message.createdTimestamp;
-    // Use each team's Discord role colour (a role named exactly like the team), if there is one.
+    // Use each team's Discord role color (a role named exactly like the team), if there is one.
     const teamColors = {};
     for (const name of parsed.teams) {
       const role = message.guild?.roles?.cache?.find((r) => r.name.toLowerCase() === name.toLowerCase() && r.color);
