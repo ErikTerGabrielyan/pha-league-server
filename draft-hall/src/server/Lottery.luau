@@ -6,11 +6,9 @@
 -- ball never leaves this script until the banner goes up, so nobody can look it up, not even the person drawing.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("DraftHall")
 local Config = require(Shared:WaitForChild("Config")) :: any
-local Ui = require(Shared:WaitForChild("Ui"))
 local Hand = Shared:WaitForChild("Remotes"):WaitForChild("Hand") :: UnreliableRemoteEvent
 
 local Lottery = {}
@@ -59,7 +57,8 @@ local function place(player: Player)
 	root.Anchored = true
 	local up = if humanoid.RigType == Enum.HumanoidRigType.R6 then 3 else humanoid.HipHeight + root.Size.Y / 2
 	-- At the front edge, against the glass, facing the seats (+Z).
-	character:PivotTo(CFrame.new(spot.Position + Vector3.new(0, spot.Size.Y / 2 + up, spot.Size.Z / 2 - 0.4)) * CFrame.Angles(0, math.pi, 0))
+	-- By the root part, because an R6 body's own pivot can be its head, which sank the legs into the stand.
+	root.CFrame = CFrame.new(spot.Position + Vector3.new(0, spot.Size.Y / 2 + up, spot.Size.Z / 2 - 0.4)) * CFrame.Angles(0, math.pi, 0)
 end
 
 local function release()
@@ -118,25 +117,6 @@ local function chances()
 	end
 	table.sort(s.odds, function(a, b)
 		return if a.balls ~= b.balls then a.balls > b.balls else a.team < b.team
-	end)
-end
-
-local voice: any = nil
--- Reads the banner out loud. Everything else carries on if Roblox's text-to-speech is busy or off.
-local function say(text: string)
-	if not Config.Draft.Lottery.Voice or not hooks.sounds() then
-		return
-	end
-	task.spawn(function()
-		pcall(function()
-			if not voice then
-				voice = Ui.new("AudioTextToSpeech", { Name = "LotteryVoice", VoiceId = Config.Draft.Lottery.VoiceId, Volume = 1 }, SoundService)
-				local out = Ui.new("AudioDeviceOutput", { Name = "LotteryVoiceOutput" }, SoundService)
-				Ui.new("Wire", { SourceInstance = voice, TargetInstance = out }, voice)
-			end
-			voice.Text = text
-			voice:Play()
-		end)
 	end)
 end
 
@@ -211,8 +191,6 @@ function step(name: string)
 			end
 		end
 		chances()
-		local full = hooks.teamName(team)
-		say(if spot == 1 then `With the first pick in the draft: the {full}!` else `Pick number {spot}: the {full}!`)
 		hooks.moment({ team = team, place = spot })
 		later(times.SecondsToShow, function()
 			step("down")
@@ -386,7 +364,7 @@ local function watch(player: Player)
 	end)
 end
 
--- hooks: changed(), finished(order), moment(data), teamName(code), sounds()
+-- hooks: changed(), finished(order), moment(data)
 function Lottery.setup(given: any)
 	hooks = given
 	Players.PlayerAdded:Connect(watch)

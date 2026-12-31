@@ -243,8 +243,13 @@ return function(part, teamGlow, countSeat)
 		local lamp = Instance.new("PointLight")
 		lamp.Range, lamp.Brightness, lamp.Color = 16, 1.6, rgb(255, 236, 196)
 		lamp.Parent = light
-		local bowl = disc("Bowl", 4.8, 3.16, 3.02, rgb(214, 232, 245), M.Glass)
-		bowl.Transparency, bowl.Reflectance, bowl.CastShadow = 0.82, 0.05, false
+		-- Marks the middle of the glass, which is thin panes so the top is open.
+		local bowl = disc("Bowl", 4.8, 3.16, 3.02, rgb(214, 232, 245), M.SmoothPlastic)
+		bowl.Transparency, bowl.CastShadow = 1, false
+		for k = 0, 23 do
+			local pane = deco(parent, "Pane", V(0.63, 3.16, 0.05), cf * A(0, k * math.pi / 12, 0) * CFrame.new(0, 3.02, 2.37), rgb(214, 232, 245), M.Glass)
+			pane.Transparency, pane.CastShadow = 0.84, false
+		end
 		local seal = deco(parent, "LeagueSeal", V(1.5, 1.5, 0.12), cf * CFrame.new(0, 0.8, 2.86), BLACK, M.SmoothPlastic)
 		seal:SetAttribute("Slot", 0)
 

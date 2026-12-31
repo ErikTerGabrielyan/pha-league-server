@@ -356,6 +356,7 @@ Special.Sound = {
 	Play = function(self) D(self).playing = true; Mock.played = Mock.played or {}; table.insert(Mock.played, self.Name) end,
 	Stop = function(self) D(self).playing = false end,
 }
+Special.AudioTextToSpeech = { LoadAsync = function() task.wait(0.1) end, Play = function() Mock.spoke = true end }
 Special.Seat = { Sit = function(self, humanoid)
 	humanoid.Sit = true
 	D(humanoid).seat = self

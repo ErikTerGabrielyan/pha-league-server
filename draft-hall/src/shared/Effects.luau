@@ -77,7 +77,7 @@ function Effects.tint(color: Color3, seconds: number, level: number?)
 		TweenService:Create(p, info, { Color = color }):Play()
 	end
 	for _, l in lights do
-		TweenService:Create(l, info, { Color = color:Lerp(Color3.new(1, 1, 1), 0.35), Brightness = base[l] * (level or 1) }):Play()
+		TweenService:Create(l, info, { Color = color:Lerp(Color3.new(1, 1, 1), if l:HasTag("StageLight") then 0.85 else 0.35), Brightness = base[l] * (level or 1) }):Play()
 	end
 	for _, b in beams do
 		b.Color = ColorSequence.new(color)

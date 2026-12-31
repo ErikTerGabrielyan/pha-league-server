@@ -82,7 +82,7 @@ return function(sections: number)
 
 	-- ------------------------------------------------------------ stage
 	part(stage, "Deck", V(250, 5, 58), V(0, 2.5, -81), rgb(16, 18, 24), M.SmoothPlastic)
-	part(stage, "DeckTop", V(248, 0.3, 56), V(0, 5.1, -81), rgb(12, 13, 18), M.Glass).Reflectance = 0.08
+	part(stage, "DeckTop", V(248, 0.3, 56), V(0, 5.1, -81), rgb(40, 34, 34), M.WoodPlanks) -- matte: a shiny deck mirrors every stage light at once
 	glow(stage, V(250, 0.6, 0.5), V(0, 4.6, -51.8))
 	glow(stage, V(250, 0.3, 0.5), V(0, 0.8, -51.8))
 	for _, x in { -104, 0, 104 } do
@@ -263,7 +263,7 @@ return function(sections: number)
 		for i = -4, 4 do
 			local x = i * 34
 			-- Stage lights aim at the pad; the rest wash the floor.
-			local target = if z == -40 then V(i * 12, 5, -72) elseif z == 40 then V(x, 3, 6) else V(x, 20, 110)
+			local target = if z == -40 then V(i * 22, 5, -72) elseif z == 40 then V(x, 3, 6) else V(x, 20, 110)
 			local cf = CFrame.lookAt(V(x, 113, z), target)
 			local can = part(lights, "Fixture", V(2, 2, 3), cf, rgb(12, 13, 17), M.Metal)
 			can.CanCollide = false
@@ -271,10 +271,13 @@ return function(sections: number)
 			spot.Face = Enum.NormalId.Front
 			spot.Range = 60
 			spot.Angle = 70
-			spot.Brightness = if z == -40 then 7 else 4
+			spot.Brightness = if z == -40 then 5 else 4
 			spot.Color = rgb(255, 246, 214)
 			spot.Shadows = z == -40 and i % 2 == 0
 			spot:AddTag("DraftLight")
+			if z == -40 then
+				spot:AddTag("StageLight") -- stays nearly white, so faces, banners and wood keep their own colors
+			end
 			-- Roblox lights reach 60 studs at most and the rig is higher than that, so the light itself comes from an
 			-- invisible part further down the same line.
 			local source = part(lights, "Source", V(1, 1, 1), CFrame.lookAt(target + (V(x, 113, z) - target).Unit * 46, target), rgb(255, 255, 255))

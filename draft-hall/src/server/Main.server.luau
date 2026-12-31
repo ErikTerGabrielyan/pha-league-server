@@ -1165,12 +1165,6 @@ Lottery.setup({
 	moment = function(data: any)
 		moment("lottery", data)
 	end,
-	teamName = function(code: string): string
-		return teams[code].Name
-	end,
-	sounds = function(): boolean
-		return screen.sounds
-	end,
 })
 Mirror.start(saveName, {
 	snapshot = snapshot,

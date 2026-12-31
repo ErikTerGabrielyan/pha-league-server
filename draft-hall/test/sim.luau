@@ -355,8 +355,8 @@ do
 	w.frames(20)
 	local first = lot().shown[1]
 	check(first and first.place == 1 and lot().team == first.team and ec.workspace.LotteryShow:FindFirstChild("Banner"), "the banner goes up with the first pick")
-	local voice = w.server.game:GetService("SoundService"):FindFirstChild("LotteryVoice")
-	check(voice and voice.Text:find("With the first pick") and voice:FindFirstChild("Wire") and voice.Wire.TargetInstance, "it's read out loud")
+	local voice = ec.game:GetService("SoundService"):FindFirstChild("LotteryVoice")
+	check(voice and voice.Speech.Text:find("With the first pick") and voice:FindFirstChild("Wire") and voice.Wire.TargetInstance and Mock.spoke, "it's read out loud")
 	check(texts(main):find("THE FIRST PICK GOES TO") and texts(ec.gui:FindFirstChild("LotteryBanner")):find("PICK 1"), "the screen and the banner say so")
 	Mock.solve(seen.Character)
 	check((seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position.Y > seen.Character.Head.Position.Y, "both hands are up")

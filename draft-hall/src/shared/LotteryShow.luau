@@ -4,10 +4,13 @@
 -- thing at the same time. Only the person drawing gets the eyes-closed screen.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = script.Parent
+local Config = require(Shared.Config) :: any
+local Effects = require(Shared.Effects)
 local Ui = require(Shared.Ui)
 local Util = require(Shared.Util)
 local C = Ui.color
@@ -349,9 +352,9 @@ local function draw()
 	local head = model and model:FindFirstChild("Head") :: BasePart?
 	if head and (step == "reach" or (step == "lift" and p < 1)) then
 		if not blindfold then
-			blindfold = solid("Blindfold", Vector3.new(1.34, 0.36, 1.34), Color3.fromRGB(16, 16, 20), Enum.Material.Fabric, Enum.PartType.Block)
+			blindfold = solid("Blindfold", Vector3.new(1.3, 0.34, 1.3), Color3.fromRGB(16, 16, 20), Enum.Material.SmoothPlastic, Enum.PartType.Block)
 		end
-		(blindfold :: BasePart).CFrame = head.CFrame * CFrame.new(0, head.Size.Y * 0.12, 0)
+		(blindfold :: BasePart).CFrame = head.CFrame * CFrame.new(0, head.Size.Y * 0.2, 0)
 	elseif blindfold then
 		blindfold:Destroy()
 		blindfold = nil
@@ -401,12 +404,17 @@ end
 
 local function buildMine(): any
 	local root = Ui.new("Frame", { Name = "LotteryHands", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20 }, gui)
+	-- Bigger than the screen, because the HUD stops below Roblox's top bar and left a strip to peek through.
+	local shut = Ui.new("Frame", {
+		Name = "Eyelids", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, 600, 1, 400), ZIndex = 20,
+	}, root)
 	local lids = {}
 	for i = 0, 1 do
 		local lid = Ui.new("Frame", {
 			Name = "Lid", BackgroundColor3 = Color3.new(), BorderSizePixel = 0, AnchorPoint = Vector2.new(0, i), Position = UDim2.fromScale(0, i),
 			Size = UDim2.fromScale(1, 0), ZIndex = 20,
-		}, root)
+		}, shut)
 		table.insert(lids, lid)
 	end
 	local dark = Ui.new("TextButton", { Name = "Dark", Text = "", BackgroundTransparency = 1, AutoButtonColor = false, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 21 }, root)
@@ -563,7 +571,7 @@ local function drawMine(t: number)
 		end
 		local middle = (bowl :: BasePart).Position
 		if step == "ready" or step == "reach" then
-			view(middle + Vector3.new(0, 5.4, -5), middle)
+			view(middle + Vector3.new(0, 6, -1), middle) -- over the bowl, in front of their own head
 		elseif step == "show" or step == "down" then
 			view(middle + Vector3.new(3, 4, 17), middle + Vector3.new(0, 5, -3))
 		else
@@ -578,9 +586,41 @@ local function drawMine(t: number)
 		end
 		if watching then
 			local middle = (bowl :: BasePart).Position
-			view(middle + Vector3.new(6, 4.5, 15), middle + Vector3.new(0, 3, -3))
+			if step == "show" or step == "down" then
+				view(middle + Vector3.new(3, 5, 14), middle + Vector3.new(0, 4.6, -2.5))
+			else
+				view(middle + Vector3.new(3, 2.8, 7), middle + Vector3.new(0, 1.1, -1.4))
+			end
 		end
 	end
+end
+
+-- ---------------------------------------------------------------- the voice
+local voice: Instance? = nil
+
+-- Reads the banner out loud. Every player's own game says it, so it follows their sound setting; if Roblox's
+-- text-to-speech is busy or off, everything else carries on.
+function LotteryShow.announce(team: any, place: number)
+	if not Config.Draft.Lottery.Voice or not Effects.soundOn then
+		return
+	end
+	if voice then
+		voice:Destroy()
+	end
+	local holder = Ui.new("Folder", { Name = "LotteryVoice" }, SoundService)
+	voice = holder
+	task.spawn(function()
+		pcall(function()
+			local speech = Ui.new("AudioTextToSpeech", {
+				Name = "Speech", VoiceId = Config.Draft.Lottery.VoiceId, Volume = 2,
+				Text = if place == 1 then `With the first pick in the draft: the {team.Name}!` else `Pick number {place}: the {team.Name}!`,
+			}, holder)
+			local out = Ui.new("AudioDeviceOutput", {}, holder)
+			Ui.new("Wire", { SourceInstance = speech, TargetInstance = out }, holder)
+			speech:LoadAsync()
+			speech:Play()
+		end)
+	end)
 end
 
 -- ---------------------------------------------------------------- starting and stopping

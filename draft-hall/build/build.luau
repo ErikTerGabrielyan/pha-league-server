@@ -93,7 +93,7 @@ L.EnvironmentSpecularScale = 0.4
 L.GlobalShadows = true
 L.Technology = Enum.Technology.Future
 local bloom = Instance.new("BloomEffect")
-bloom.Intensity, bloom.Size, bloom.Threshold = 0.35, 24, 1.6
+bloom.Intensity, bloom.Size, bloom.Threshold = 0.25, 18, 1.8
 bloom.Parent = L
 fs.writeFile(`{out}/FBL Draft Hall.rbxl`, roblox.serializePlace(game))
 print(`built {#hall:GetDescendants()} hall pieces, {seats} seats, into {out}`)
