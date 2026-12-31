@@ -196,17 +196,25 @@ return function(sections: number)
 		for k = -1, 1 do
 			furniture.chair(s, "TeamSeat", desk * CFrame.new(k * 5.6, 0, 4.3)):SetAttribute("Desk", true)
 		end
-		-- Both jerseys on a plinth, turned to the team, and the business card above them.
-		local spot = part(s, "JerseySpot", V(15, 1.4, 6), CFrame.new(x + 13, h + 0.7, z - 14) * CFrame.Angles(0, math.pi, 0), DARK, M.Metal)
-		spot:SetAttribute("Slot", i)
-		teamTrim(s, i, V(15, 0.25, 0.2), V(x + 13, h + 1.1, z - 10.9))
-		part(s, "Backdrop", V(15, 7, 0.4), V(x + 13, h + 4.9, z - 17.4), rgb(52, 52, 54))
-		local card = part(s, "Card", V(10.5, 6, 0.4), V(x + 13, h + 11.5, z - 17.4), rgb(12, 12, 12))
+		-- The team's sign, with a jersey hanging on a rail at each side of it. Players walk into a jersey to put it on.
+		local cx, cz = x + 11.8, z - 17.4
+		local card = part(s, "Card", V(10.5, 6, 0.4), V(cx, h + 7.4, cz), rgb(12, 12, 12))
 		card:SetAttribute("Slot", i)
-		part(s, "CardFrame", V(11.1, 6.6, 0.3), V(x + 13, h + 11.5, z - 17.4), STEEL, M.Metal)
-		for _, e in { -4, 4 } do
-			part(s, "CardPost", V(0.4, 2, 0.4), V(x + 13 + e, h + 8, z - 17.4), STEEL, M.Metal)
+		part(s, "CardFrame", V(11.1, 6.6, 0.3), V(cx, h + 7.4, cz), STEEL, M.Metal)
+		for _, e in { -1, 1 } do
+			part(s, "CardPost", V(0.4, 4.2, 0.4), V(cx + e * 5, h + 2.1, cz), STEEL, M.Metal)
+			part(s, "RailPost", V(0.3, 8.4, 0.3), V(cx + e * 11.3, h + 4.2, cz), STEEL, M.Metal)
+			part(s, "JerseyRail", V(5.9, 0.25, 0.25), V(cx + e * 8.5, h + 8.3, cz), STEEL, M.Metal)
+			part(s, "RailFoot", V(0.9, 0.3, 2.4), V(cx + e * 11.3, h + 0.15, cz), STEEL, M.Metal)
+			local bar = part(s, "Hanger", V(2.6, 0.12, 0.12), V(cx + e * 8.5, h + 7.5, cz), rgb(150, 110, 70), M.Wood)
+			bar.CanCollide = false
+			part(s, "HangerHook", V(0.1, 0.8, 0.1), V(cx + e * 8.5, h + 7.9, cz), STEEL, M.Metal).CanCollide = false
+			local zone = part(s, if e == -1 then "JerseyHome" else "JerseyAway", V(5, 7.4, 1.6), CFrame.new(cx + e * 8.5, h + 3.8, cz) * CFrame.Angles(0, math.pi, 0), DARK)
+			zone.Transparency, zone.CanCollide, zone.CanQuery, zone.CanTouch, zone.CastShadow = 1, false, false, true, false
+			zone:SetAttribute("Top", 3.65) -- where the collar hangs, above the middle of the zone
 		end
+		local spot = part(s, "JerseySpot", V(1, 1, 1), V(cx, h + 3, cz), DARK)
+		spot.Transparency, spot.CanCollide, spot.CastShadow = 1, false, false
 		-- Seats for the team and everyone they draft.
 		for k = 0, 1 do
 			local sz, sy = z + 2 + k * 9, h + k * 1.2

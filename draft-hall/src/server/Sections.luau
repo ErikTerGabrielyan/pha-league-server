@@ -1,10 +1,11 @@
 --!strict
--- The team sections: which team sits where, the jerseys on show, handing jerseys out, and seating people with their team.
+-- The team sections: which team sits where, the jerseys hanging next to its sign and who puts them on, handing jerseys out, and seating people with their team.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("DraftHall")
 local Config = require(Shared:WaitForChild("Config")) :: any
+local Jersey = require(Shared:WaitForChild("Jersey"))
 local Ui = require(Shared:WaitForChild("Ui"))
 local Util = require(Shared:WaitForChild("Util"))
 local Stage = require(script.Parent.Stage)
@@ -17,7 +18,8 @@ local api: any = nil -- { team(code), teamOf(player), runs(player, code), isAdmi
 
 local models: { [number]: Model } = {}
 local dressed: { [number]: string } = {} -- section -> which kits are on show
-local wearing: { [Player]: string } = {} -- who was handed which team's jersey
+local wearing: { [Player]: { code: string, which: string } } = {} -- who has which jersey on
+local told: { [Player]: number } = {} -- when someone was last told a jersey isn't theirs
 
 -- Teams keep their section for as long as they're in the draft, whatever happens to the order.
 function Sections.assign(order: { string }): boolean
@@ -41,53 +43,80 @@ function Sections.assign(order: { string }): boolean
 end
 
 local dressing = false
--- Puts both kits on each section's plinth. Yields while Roblox builds the figures.
+-- Hangs both jerseys next to each section's sign. Yields until the blank figure they're made from has loaded.
 function Sections.dress()
 	if dressing then
 		return -- the running pass checks again before it stops
 	end
 	dressing = true
-	local again = true
-	while again do
-		again = false
-		for i, model in models do
-			local code = Sections.list[i]
-			local team = if code ~= "" then api.team(code) else nil
-			local key = if team then `{code}{team.Primary}{team.Secondary}` else ""
-			if dressed[i] ~= key then
-				dressed[i] = key
-				again = true
-				local spot = model:FindFirstChild("JerseySpot") :: BasePart
-				for _, c in spot:GetChildren() do
-					if c:IsA("Model") then
-						c:Destroy()
-					end
-				end
-				if team then
-					for n, which in { "Home", "Away" } do
-						local figure = Stage.mannequin(team, which)
-						if figure and dressed[i] == key then
-							pcall(function()
-								(figure :: any):ScaleTo(1.2)
-							end)
-							figure:PivotTo(spot.CFrame * CFrame.new(if n == 1 then 3.6 else -3.6, spot.Size.Y / 2 + 3.6, 0))
-							figure.Parent = spot
+	if Stage.shareFigure() then
+		local again = true
+		while again do
+			again = false
+			for i, model in models do
+				local code = Sections.list[i]
+				local team = if code ~= "" then api.team(code) else nil
+				local key = if team
+					then `{code}{team.Nick}{team.Primary}{team.Secondary}{team.Logo}{team.Home and team.Home.Shirt}/{team.Away and team.Away.Shirt}`
+					else ""
+				if dressed[i] ~= key then
+					dressed[i] = key
+					again = true
+					for _, which in { "Home", "Away" } do
+						local hanger = model:FindFirstChild(`Jersey{which}`) :: BasePart
+						local old = hanger:FindFirstChildOfClass("Model")
+						if old then
+							old:Destroy()
+						end
+						local jersey = if team then Jersey.make(team, which) else nil
+						if jersey then
+							jersey.Name = `{code} {which}`
+							Jersey.place(jersey, hanger.CFrame * CFrame.new(0, hanger:GetAttribute("Top"), 0), 1, 1.2)
+							for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+								Jersey.prints(jersey, team, which, face)
+							end
+							jersey.Parent = hanger
 						end
 					end
 				end
 			end
 		end
+	else
+		warn("[DraftHall] the jerseys couldn't load, so the team sections have none.")
 	end
 	dressing = false
 end
 
 -- ---------------------------------------------------------------- jerseys
-local function wear(player: Player, code: string)
-	local team = api.team(code)
+local function wear(player: Player)
+	local on = wearing[player]
+	local team = on and api.team(on.code)
 	local character = player.Character
-	if team and character then
-		Ui.dress(character, team, "Home")
+	if on and team and character then
+		Jersey.wear(character, team, on.which)
 	end
+end
+
+local function mine(player: Player, code: string): boolean
+	return api.teamOf(player) == code or api.runs(player, code)
+end
+
+-- Someone walked into a jersey. It's only for that team's players, owner and coaches.
+local function walkInto(player: Player, code: string, which: string)
+	if not mine(player, code) then
+		if os.clock() - (told[player] or -math.huge) > 15 then
+			told[player] = os.clock()
+			api.tell(player, `Only {api.team(code).Nick} players can wear this jersey.`)
+		end
+		return
+	end
+	local on = wearing[player]
+	if on and on.code == code and on.which == which then
+		return
+	end
+	wearing[player] = { code = code, which = which }
+	wear(player)
+	api.tell(player, `You're wearing the {api.team(code).Nick} {string.lower(which)} jersey.`)
 end
 
 local function give(from: Player, tool: Tool, code: string)
@@ -117,8 +146,8 @@ local function give(from: Player, tool: Tool, code: string)
 		return
 	end
 	tool:Destroy()
-	wearing[best] = code
-	wear(best, code)
+	wearing[best] = { code = code, which = "Home" }
+	wear(best)
 	api.announce("jersey", { from = from.Name, to = best.Name, team = code })
 end
 
@@ -233,13 +262,25 @@ function Sections.start(hall: Instance, hooks: any)
 					guard(s, i)
 				end
 			end
+			for _, which in { "Home", "Away" } do
+				local hanger = m:FindFirstChild(`Jersey{which}`) :: BasePart?
+				if hanger then
+					hanger.Touched:Connect(function(hit: BasePart)
+						local player = Players:GetPlayerFromCharacter(hit.Parent)
+						local code = Sections.list[i]
+						if player and code and code ~= "" then
+							walkInto(player, code, which)
+						end
+					end)
+				end
+			end
 			local spot = m:FindFirstChild("JerseySpot")
 			if spot then
 				local prompt = Ui.new("ProximityPrompt", {
-					ActionText = "Take a jersey",
-					ObjectText = "Jerseys",
+					ActionText = "Take a jersey to hand out",
+					ObjectText = "Team owner",
 					HoldDuration = 0.3,
-					MaxActivationDistance = 12,
+					MaxActivationDistance = 7,
 					RequiresLineOfSight = false,
 				}, spot)
 				prompt.Triggered:Connect(function(player: Player)
@@ -250,7 +291,7 @@ function Sections.start(hall: Instance, hooks: any)
 					if api.runs(player, code) or api.isAdmin(player) then
 						jerseyTool(player, code)
 					elseif api.teamOf(player) == code then
-						api.tell(player, "Your owner hands these out.")
+						walkInto(player, code, "Home")
 					else
 						api.tell(player, `Only the {api.team(code).Nick} owner can hand these out.`)
 					end
@@ -266,15 +307,17 @@ end
 -- Keeps a handed-out jersey on after respawning.
 function Sections.watch(player: Player)
 	player.CharacterAppearanceLoaded:Connect(function()
-		local code = wearing[player]
-		if code then
-			wear(player, code)
+		local on = wearing[player]
+		if on and not mine(player, on.code) then
+			wearing[player] = nil -- they've changed teams since
 		end
+		wear(player)
 	end)
 end
 
 function Sections.forget(player: Player)
 	wearing[player] = nil
+	told[player] = nil
 end
 
 return Sections

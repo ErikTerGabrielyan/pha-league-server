@@ -1,5 +1,5 @@
 --!strict
--- The people on show: the drafted player's avatar on stage, and the mannequins wearing every team's kits.
+-- The people on show: the drafted player's avatar on stage, and the blank figure that jerseys are made from.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
@@ -54,13 +54,22 @@ function Stage.mannequin(team: any, which: string): Model?
 	return model
 end
 
--- Leaves a blank figure where the screens can copy it for their jersey views.
-function Stage.shareFigure()
-	local figure = Stage.mannequin({ Code = "Blank", Primary = "#A3A2A5", Secondary = "#A3A2A5" }, "Home")
-	if figure then
-		figure.Name = "Figure"
-		figure.Parent = Shared
+-- Leaves a blank figure where the screens can copy it for their jersey views, and the sections for theirs. Yields.
+local sharing = false
+function Stage.shareFigure(): boolean
+	while sharing do
+		task.wait(0.1)
 	end
+	if not Shared:FindFirstChild("Figure") then
+		sharing = true
+		local figure = Stage.mannequin({ Code = "Blank", Primary = "#A3A2A5", Secondary = "#A3A2A5" }, "Home")
+		if figure then
+			figure.Name = "Figure"
+			figure.Parent = Shared
+		end
+		sharing = false
+	end
+	return Shared:FindFirstChild("Figure") ~= nil
 end
 
 -- 3D clothes would hide the jersey.

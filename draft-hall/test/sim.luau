@@ -719,7 +719,11 @@ w.frames(3)
 local hallModel = w.server.workspace.DraftHall
 check(w.draft.sections[1] == "NOR", "Northern has a section")
 local section = hallModel.Sections.Section1
-check(#section.JerseySpot:GetChildren() >= 3, "both jerseys and the prompt are on the plinth")
+for _, which in { "Home", "Away" } do
+	local hung = section["Jersey" .. which]:FindFirstChildOfClass("Model")
+	check(hung and hung.Torso:FindFirstChild("HeldJerseyFront") and hung.Head.Transparency == 1, `the {which} jersey hangs next to the sign`)
+	check(math.abs(hung.Torso.Position.X - section.Card.Position.X) < 9 and math.abs(hung.Torso.Position.Z - section.Card.Position.Z) < 0.1, "right beside it")
+end
 check(not w.act(fan, "section"), "a fan has no section")
 check(w.act(owner, "section"), "the owner is seated")
 local desk = Mock.data(owner.Character:FindFirstChildOfClass("Humanoid")).seat
@@ -761,6 +765,17 @@ local rookie, rc = w.join(tonumber(first.id), first.name)
 w.frames(5)
 check(w.act(rookie, "section"), "the drafted player sits with the team")
 check(Mock.data(rookie.Character:FindFirstChildOfClass("Humanoid")).seat.Parent == section, "in the right section")
+local function shirt(who) local s = who.Character:FindFirstChildOfClass("Shirt") return s and s.ShirtTemplate or "" end
+section.JerseyAway.Touched:fire(fan.Character.Torso)
+check(not shirt(fan):find("3250149742"), "someone who isn't on the team can't put it on")
+section.JerseyAway.Touched:fire(rookie.Character.Torso)
+check(shirt(rookie):find("3250149742"), "the drafted player walks into a jersey and wears it")
+section.JerseyHome.Touched:fire(rookie.Character.Torso)
+check(shirt(rookie):find("3226808741"), "or the other one")
+rookie.Character:FindFirstChildOfClass("Shirt"):Destroy()
+rookie.CharacterAppearanceLoaded:fire(rookie.Character)
+check(shirt(rookie):find("3226808741"), "and still has it on after respawning")
+rookie.Character:FindFirstChildOfClass("Shirt"):Destroy()
 local prompt = section.JerseySpot:FindFirstChildOfClass("ProximityPrompt")
 prompt.Triggered:fire(fan)
 check(not fan.Backpack:FindFirstChildOfClass("Tool"), "a fan can't take a jersey")

@@ -127,7 +127,7 @@ local db = roblox.getReflectionDatabase()
 local proxies = setmetatable({}, { __mode = "k" })
 local Methods = {}
 local Special = {} -- class name -> { method = function }
-local SIGNALS = { InputChanged = true, PreSimulation = true, Activated = true, FocusLost = true, DescendantAdded = true, ChildAdded = true, InputBegan = true, OnClientEvent = true, OnServerEvent = true, PlayerRemoving = true, PlayerAdded = true, RenderStepped = true, Heartbeat = true, PreRender = true, Completed = true, Triggered = true, CharacterAppearanceLoaded = true, CharacterAdded = true }
+local SIGNALS = { InputChanged = true, Touched = true, PreSimulation = true, Activated = true, FocusLost = true, DescendantAdded = true, ChildAdded = true, InputBegan = true, OnClientEvent = true, OnServerEvent = true, PlayerRemoving = true, PlayerAdded = true, RenderStepped = true, Heartbeat = true, PreRender = true, Completed = true, Triggered = true, CharacterAppearanceLoaded = true, CharacterAdded = true }
 
 local known = {}
 local function lookUp(class: string, prop: string): any

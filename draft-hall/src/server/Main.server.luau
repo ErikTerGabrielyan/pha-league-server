@@ -1159,7 +1159,7 @@ local function dressHall()
 	})
 	Sections.assign(draft.order)
 	send("draft")
-	Sections.dress()
+	task.spawn(Sections.dress)
 end
 
 -- ---------------------------------------------------------------- more than one server
@@ -1253,7 +1253,7 @@ if Mirror.hosting() then
 	resendWaiting()
 end
 send("draft", "rosters", "prospects", "screen")
-task.spawn(Stage.shareFigure)
+task.spawn(Stage.shareFigure :: any)
 task.spawn(dressHall)
 
 task.spawn(function()
