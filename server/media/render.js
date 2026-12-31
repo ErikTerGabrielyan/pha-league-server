@@ -37,7 +37,7 @@ async function browser() {
     handleSIGINT: false,
     handleSIGTERM: false,
     handleSIGHUP: false,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--allow-file-access-from-files", "--font-render-hinting=none", "--disable-gpu", "--no-zygote"],
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--allow-file-access-from-files", "--font-render-hinting=none", "--disable-gpu", "--no-zygote", "--renderer-process-limit=1", "--in-process-gpu", "--disable-extensions", "--disable-background-networking", "--disable-features=site-per-process,SpareRendererForSitePerProcess,IsolateOrigins,Translate,MediaRouter", "--js-flags=--max-old-space-size=96"],
   });
   const b = await browserP.catch((e) => {
     browserP = null;
@@ -55,7 +55,7 @@ function armIdle() {
   idleTimer.unref?.();
 }
 
-async function renderNow(template, data, outPath, { scale = 2, avatars = true } = {}) {
+async function renderNow(template, data, outPath, { scale = 1.5, avatars = true } = {}) {
   if (avatars && (template === "potg" || template === "potg-week")) {
     try {
       data = await withAvatars(structuredClone(data));
@@ -64,10 +64,12 @@ async function renderNow(template, data, outPath, { scale = 2, avatars = true } 
     }
   }
   const b = await browser();
-  const page = await b.newPage();
+  // One page for every render: each new page is another process, and Chromium is slow to let old ones go.
+  const page = (await b.pages())[0] ?? (await b.newPage());
+  let script;
   try {
     await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: scale });
-    await page.evaluateOnNewDocument((d) => {
+    script = await page.evaluateOnNewDocument((d) => {
       window.__DATA__ = d;
     }, data);
     await page.goto("file://" + path.join(__dirname, "templates", `${template}.html`), { waitUntil: "load" });
@@ -77,7 +79,8 @@ async function renderNow(template, data, outPath, { scale = 2, avatars = true } 
     if (outPath) fs.mkdirSync(path.dirname(outPath), { recursive: true });
     return await card.screenshot({ path: outPath, omitBackground: true });
   } finally {
-    await page.close().catch(() => {});
+    if (script) await page.removeScriptToEvaluateOnNewDocument(script.identifier).catch(() => {});
+    await page.goto("about:blank").catch(() => page.close().catch(() => {}));
   }
 }
 

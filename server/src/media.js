@@ -21,7 +21,7 @@ const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 // Chromium needs a few hundred MB. On a host with less than this in all, images are refused rather than risk the
 // host stopping the whole server for running out of memory.
-const MIN_MEMORY_MB = 1200;
+const MIN_MEMORY_MB = 700;
 export function memoryLimitMb() {
   const limit = process.constrainedMemory?.() ?? 0;
   return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
