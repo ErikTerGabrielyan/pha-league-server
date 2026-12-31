@@ -48,7 +48,7 @@ test('a game in an old jersey is filed under that team without bringing it back 
 
 test('/team add with just the code brings an old team back as it was', async () => {
   const t = await league.addTeam({ code: 'mtl' });
-  assert.deepEqual([t.name, t.primary], ['Montreal Devils', '#C8102E']);
+  assert.deepEqual([t.name, t.primary], ['Montreal Devils', '#AA0000']);
   await assert.rejects(league.addTeam({ code: 'ZZZ' }), /Give the team a name/);
   await league.removeTeam({ team: 'MTL' });
 });
