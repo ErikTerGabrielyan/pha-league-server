@@ -40,6 +40,14 @@ local function world(options)
 	Mock.data(state).extra.FireClient = function(_, player, channel, data)
 		deliver(w.clients[player], channel, Mock.remoteCopy(data, channel))
 	end
+	local hand = shared.Remotes.Hand
+	w.hands = 0
+	Mock.data(hand).extra.FireAllClients = function(_, x, y)
+		w.hands += 1
+		for _, c in w.clients do
+			c.game:GetService("ReplicatedStorage").DraftHall.Remotes.Hand.OnClientEvent:fire(x, y)
+		end
+	end
 	local serverScripts = server.game:GetService("ServerScriptService")
 	server.run(serverScripts.DraftHall.Main)
 	Mock.advance(1)
@@ -70,6 +78,9 @@ local function world(options)
 			Mock.task.wait(0.05)
 			return action.OnServerInvoke(player, n, Mock.remoteCopy(arg, n))
 		end
+		Mock.data(cs.Remotes.Hand).extra.FireServer = function(_, x, y)
+			hand.OnServerEvent:fire(player, x, y)
+		end
 		client.run(cs.Client)
 		Mock.advance(0.5)
 		return player, client
@@ -79,6 +90,7 @@ local function world(options)
 			Mock.advance(1 / 30)
 			for _, c in w.clients do
 				local rs = c.game:GetService("RunService")
+				rs.PreSimulation:fire(1 / 30)
 				rs.RenderStepped:fire(1 / 30)
 				rs.PreRender:fire(1 / 30)
 				rs.Heartbeat:fire(1 / 30)
@@ -208,19 +220,208 @@ check(w.act(erik, "set", { key = "title", value = "FBL DRAFT" }), "set the title
 check(not w.act(erik, "set", { key = "main", value = "nonsense" }), "unknown scenes are refused")
 check(not w.act(erik, "set", { key = "brightness2", value = 1 }), "unknown settings are refused")
 
-check(not w.act(owner, "lottery") and w.act(erik, "lottery"), "the lottery starts")
-check(not w.act(erik, "start") and not w.act(erik, "shuffle"), "nothing moves while it runs")
-Mock.advance(13)
-w.frames(3)
-check(#w.draft.lottery.shown == 3 and w.draft.lottery.shown[1].place == 6 and texts(main):find("3 STILL TO COME"), "places turn over from the last one")
-snap(ec, "lottery")
-Mock.advance(16)
-w.frames(3)
-check(#w.draft.lottery.shown == 6 and texts(main):find("THE ORDER IS SET"), "down to the first pick")
-for _, s in w.draft.lottery.shown do
-	check(w.draft.order[s.place] == s.team, "the draft uses what the screen showed")
+-- The lottery: six teams, six balls.
+do
+	local hall, theirs = w.server.workspace.DraftHall, fc.workspace.DraftHall
+	local function lot() return w.draft.lottery end
+	-- What Roblox would copy to each client.
+	local function bowls()
+		for _, c in w.clients do
+			local h = c.workspace.DraftHall
+			if hall:FindFirstChild("LotterySet") and not h:FindFirstChild("LotterySet") then
+				c.game:GetService("ReplicatedStorage").DraftHall.LotterySet:Clone().Parent = h
+			elseif not hall:FindFirstChild("LotterySet") and h:FindFirstChild("LotterySet") then
+				h.LotterySet:Destroy()
+			end
+		end
+	end
+	local function untilStep(name)
+		for _ = 1, 2000 do
+			if lot().step == name then return end
+			w.frames(1)
+		end
+		error(`the lottery never got to {name}`, 2)
+	end
+	local panel = ec.gui.DraftHud.Panel
+	-- What the crowd's client has on the stage, for the 3D preview.
+	local function stage(name, who)
+		if not previews then return end
+		local out = {}
+		for _, root in { ec.workspace.LotteryShow, ec.workspace.DraftHall.LotterySet, who } do
+			for _, d in root:GetDescendants() do
+				if d:IsA("BasePart") then
+					local c, z = d.Color, d.Size
+					table.insert(out, { n = d.Name, s = { z.X, z.Y, z.Z }, m = { d.CFrame:GetComponents() }, c = { c.R, c.G, c.B }, neon = d.Material.Name == "Neon",
+						t = d.Transparency, cyl = d.Shape.Name == "Cylinder", ball = d.Shape.Name == "Ball", mat = d.Material.Name, slot = d:GetAttribute("Slot"), live = true })
+				end
+			end
+		end
+		fs.writeFile(`{previews}/{name}-stage.json`, serde.encode("json", out))
+	end
+	press(panel, "Lottery")
+	w.frames(2)
+	check(texts(panel):find("16.7%%"), "six teams, equal odds")
+	panel.Visible = true
+	snap(ec, "lottery-odds")
+	check(not w.act(owner, "lotteryBalls", { team = "NOR", balls = 5 }), "an owner can't touch the odds")
+	check(w.act(erik, "lotteryBalls", { team = "NOR", balls = 3 }) and w.draft.lotteryBalls.NOR == 3, "more balls for a team")
+	w.frames(2)
+	check(texts(panel):find("37.5%%"), "the panel shows the new odds")
+	check(w.act(erik, "lotteryBalls", { team = "NOR", balls = 99 }) and w.draft.lotteryBalls.NOR == 10, "ten balls at most")
+	check(not w.act(erik, "lotteryBalls", { team = "NOPE", balls = 2 }) and not w.act(erik, "lotteryBalls", { team = "NOR", balls = "x" }), "only real teams and numbers")
+	check(w.act(erik, "lotteryBalls", { team = "NOR", balls = 3 }), "three balls for Northern")
+	check(not w.act(erik, "lotteryChoose", FAN), "nobody draws before the bowl is out")
+	check(not w.act(owner, "lotteryStart") and w.act(erik, "lotteryStart"), "the bowl comes out")
+	bowls()
+	w.frames(3)
+	local seals = 0
+	for _, g in fc.gui:GetChildren() do
+		if g.Name == "DraftSign" and g.Adornee.Name == "LeagueSeal" then seals += 1 end
+	end
+	check(hall:FindFirstChild("LotterySet") and lot().step == "wait" and #lot().balls == 8 and w.screen.main == "lottery", "eight balls and nobody chosen")
+	check(not w.act(erik, "start") and not w.act(erik, "shuffle") and not w.act(erik, "lotteryEven"), "nothing moves while it runs")
+	check(not w.act(owner, "lotteryChoose", FAN) and not w.act(erik, "lotteryChoose", 123), "admins choose, from who's here")
+	local show = fc.workspace.LotteryShow
+	check(#show:GetChildren() == 8, "the crowd sees eight balls")
+
+	-- The fan is picked out of the crowd.
+	fc.me.Character = nil
+	local seen = ec.seePlayer(FAN, "Fan")
+	ec.seePlayer(OWNER, "JT2416")
+	local before = fan.Character:GetPivot().Position
+	check(w.act(erik, "lotteryChoose", FAN), "the fan is chosen")
+	Mock.advance(0.5)
+	seen.Character:PivotTo(fan.Character:GetPivot())
+	w.frames(3)
+	local stand, root = hall.LotterySet.Stand, fan.Character.HumanoidRootPart
+	check(root.Anchored and math.abs(root.Position.Y - 3 - stand.Position.Y - stand.Size.Y / 2) < 0.01 and root.CFrame.LookVector.Z > 0.99, "they stand at the bowl, facing the crowd")
+	local mine = fc.gui.DraftHud:FindFirstChild("LotteryHands")
+	check(mine and not ec.gui.DraftHud:FindFirstChild("LotteryHands") and not oc.gui.DraftHud:FindFirstChild("LotteryHands"), "only the fan gets the minigame")
+	check(fc.workspace.CurrentCamera.CameraType.Name == "Scriptable" and ec.workspace.CurrentCamera.CameraType.Name ~= "Scriptable", "only the fan's camera moves")
+	snap(fc, "lottery-ready")
+	check(not w.act(owner, "lotteryEyes") and not w.act(erik, "lotteryGrab", 1) and not w.act(fan, "lotteryGrab", 1), "nobody else can draw, and not before their eyes close")
+	Mock.advance(0.3)
+	press(mine, "Close your eyes")
+	w.frames(40)
+	check(lot().step == "reach" and mine.Dark.Visible, "eyes closed")
+	check(texts(main):find("FAN IS REACHING IN"), "the big screen says who's reaching")
+
+	-- They feel around until they touch a ball; the crowd sees the hand.
+	local dark = mine.Dark
+	local Vector2 = require("@lune/roblox").Vector2
+	local function onTheBall() return texts(mine):find("got hold of one") end
+	local found = false
+	for k = 1, 400 do
+		local dish = dark:FindFirstChildOfClass("Frame"):FindFirstChildOfClass("Frame")
+		local a, r = k * 0.35, 40 + (k * 3) % 170
+		Mock.data(dish).extra.AbsoluteSize, Mock.data(dish).extra.AbsolutePosition = Vector2.new(440, 440), Vector2.new(740, 320)
+		dark.InputChanged:fire({ UserInputType = roblox.Enum.UserInputType.MouseMovement, Position = roblox.Vector3.new(960 + math.cos(a) * r, 540 + math.sin(a) * r, 0) })
+		w.frames(1)
+		if k > 12 and onTheBall() then
+			found = true
+			break
+		end
+	end
+	check(found and w.hands > 3, "the hand finds a ball, and the crowd sees it move")
+	Mock.solve(seen.Character)
+	w.frames(1)
+	Mock.solve(seen.Character)
+	local arm = seen.Character["Right Arm"].CFrame
+	local tip = (arm * roblox.CFrame.new(0, -1, 0)).Position
+	local bowl = theirs.LotterySet.Bowl
+	local flat = math.sqrt((tip.X - bowl.Position.X) ^ 2 + (tip.Z - bowl.Position.Z) ^ 2)
+	check(flat < 2.4 and tip.Y < bowl.Position.Y + 2, `their hand is inside the glass ({flat}, {tip.Y - bowl.Position.Y})`)
+	check(ec.workspace.LotteryShow:FindFirstChild("Blindfold"), "the crowd sees that they can't look")
+	snap(fc, "lottery-reach")
+	snap(ec, "crowd-reach")
+	stage("crowd-reach", seen.Character)
+	for _, c in w.clients do -- nobody can read a ball early
+		check(not texts(c.gui.DraftScreenMain):find("GOES TO"), "no team on the screen yet")
+	end
+	check(lot().team == nil and #lot().shown == 0, "the server hasn't told anyone")
+	dark.Activated:fire()
+	untilStep("lift")
+	check(lot().ball and #lot().balls == 7 and lot().team == nil, "a ball comes out, still closed")
+	w.frames(6)
+	untilStep("open")
+	w.frames(50)
+	check(ec.workspace.LotteryShow:FindFirstChild("Core") and lot().team == nil, "it opens")
+	Mock.solve(seen.Character)
+	w.frames(1)
+	Mock.solve(seen.Character)
+	snap(ec, "crowd-open")
+	stage("crowd-open", seen.Character)
+	untilStep("show")
+	w.frames(20)
+	local first = lot().shown[1]
+	check(first and first.place == 1 and lot().team == first.team and ec.workspace.LotteryShow:FindFirstChild("Banner"), "the banner goes up with the first pick")
+	local voice = w.server.game:GetService("SoundService"):FindFirstChild("LotteryVoice")
+	check(voice and voice.Text:find("With the first pick") and voice:FindFirstChild("Wire") and voice.Wire.TargetInstance, "it's read out loud")
+	check(texts(main):find("THE FIRST PICK GOES TO") and texts(ec.gui:FindFirstChild("LotteryBanner")):find("PICK 1"), "the screen and the banner say so")
+	Mock.solve(seen.Character)
+	check((seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position.Y > seen.Character.Head.Position.Y, "both hands are up")
+	stage("lottery", seen.Character)
+	check(#lot().balls == (if first.team == "NOR" then 5 else 7), "a drawn team's other balls come out")
+	snap(ec, "lottery")
+	clean("the first ball")
+
+	-- Someone else takes the second ball.
+	check(w.act(erik, "lotteryChoose", OWNER) and lot().nextPicker == "JT2416" and lot().picker.name == "Fan", "the next person waits for this ball")
+	untilStep("ready")
+	Mock.advance(0.3)
+	w.frames(2)
+	check(lot().picker.name == "JT2416" and not fan.Character.HumanoidRootPart.Anchored, "they swap")
+	check((fan.Character:GetPivot().Position - before).Magnitude < 2, "the fan is back where they were")
+	check(not fc.gui.DraftHud:FindFirstChild("LotteryHands") and oc.gui.DraftHud:FindFirstChild("LotteryHands"), "and so does the minigame")
+	check(fc.workspace.CurrentCamera.CameraType.Name == "Custom", "the fan has their camera back")
+	snap(ec, "lottery-between")
+	press(panel, "Lottery")
+	w.frames(35)
+	check(texts(panel):find("JT2416 is drawing") and texts(panel):find("Drawing"), "the panel says who's up")
+	snap(ec, "lottery-panel")
+	panel.Visible = false
+	check(w.act(owner, "lotteryPass") and lot().step == "wait" and lot().picker == nil, "they can pass")
+	check(w.act(erik, "lotteryChoose", OWNER), "and be asked again")
+	untilStep("lift") -- too slow: their eyes close and a ball is taken for them
+	check(#lot().shown == 1, "nobody can stall it")
+	untilStep("show")
+	check(lot().shown[2].place == 2, "the second pick")
+
+	-- They leave, and the rest is drawn by itself.
+	untilStep("reach")
+	w.server.game:GetService("Players").PlayerRemoving:fire(owner)
+	check(lot().step == "wait" and lot().picker == nil, "leaving hands the ball back")
+	check(w.act(erik, "lotteryAuto"), "draw the rest")
+	untilStep("done")
+	w.frames(3)
+	check(#lot().shown == 6 and #lot().balls == 0 and texts(main):find("THE ORDER IS SET"), "every team has a place")
+	local once = {}
+	for _, s in lot().shown do
+		check(w.draft.order[s.place] == s.team and not once[s.team], "the draft uses what the banners showed")
+		once[s.team] = true
+	end
+	snap(ec, "lottery-done")
+	stage("lottery-done", seen.Character)
+	clean("lottery")
+
+	-- Again, from the last pick up, then put away halfway.
+	check(w.act(erik, "lotteryEven") and w.act(erik, "lotteryFirst", true) and w.act(erik, "lotteryStart"), "a second go")
+	w.act(erik, "lotteryAuto")
+	untilStep("show")
+	check(lot().shown[1].place == 6, "the first ball can be the last pick")
+	check(w.act(erik, "lotteryStop") and lot() == nil and w.screen.main == "order", "put away")
+	bowls()
+	w.frames(3)
+	w.act(erik, "lotteryFirst", false)
+	local after = 0
+	for _, g in fc.gui:GetChildren() do
+		if g.Name == "DraftSign" and g.Adornee.Name == "LeagueSeal" then after += 1 end
+	end
+	check(after == seals - 1, "its sign goes with it")
+	check(not hall:FindFirstChild("LotterySet") and not ec.workspace:FindFirstChild("LotteryShow") and not ec.gui:FindFirstChild("LotteryBanner"), "nothing is left behind")
+	press(panel, "Draft")
+	clean("lottery put away")
 end
-clean("lottery")
 while w.draft.order[1] ~= "NOR" do w.act(erik, "moveTeam", { team = "NOR", by = -1 }) end
 while w.draft.order[2] ~= "EDM" do w.act(erik, "moveTeam", { team = "EDM", by = -1 }) end
 
@@ -560,7 +761,14 @@ local viewer = two.join(5, "Fan")
 local lost = two.join(42, "NewOwner")
 Mock.advance(2)
 check(#(two.server.teleports or {}) == 1 and two.server.teleports[1].player == lost and two.server.teleports[1].job == "one", "an owner in the wrong server is brought to the main room, a fan isn't")
+check(one.act(boss, "lotteryStart") and one.act(boss, "lotteryAuto"), "a lottery in the main room")
+Mock.advance(3)
+check(two.server.workspace.DraftHall:FindFirstChild("LotterySet") and two.draft.lottery and two.draft.lottery.total == 2, "the other room gets the bowl too")
+Mock.advance(40)
+check(one.draft.lottery.step == "done" and two.draft.lottery.step == "done" and two.draft.lottery.shown[2].team == one.draft.order[2], "and the same result")
 check(one.act(boss, "start"), "start")
+Mock.advance(3)
+check(not two.server.workspace.DraftHall:FindFirstChild("LotterySet") and two.draft.lottery == nil, "the bowl goes away when the draft starts")
 local target = one.prospects[1]
 check(one.act(boss, "pick", { id = target.id, override = true }), "pick")
 Mock.advance(3)

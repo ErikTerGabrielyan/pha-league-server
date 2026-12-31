@@ -127,7 +127,7 @@ local db = roblox.getReflectionDatabase()
 local proxies = setmetatable({}, { __mode = "k" })
 local Methods = {}
 local Special = {} -- class name -> { method = function }
-local SIGNALS = { Activated = true, FocusLost = true, DescendantAdded = true, ChildAdded = true, InputBegan = true, OnClientEvent = true, OnServerEvent = true, PlayerRemoving = true, PlayerAdded = true, RenderStepped = true, Heartbeat = true, PreRender = true, Completed = true, Triggered = true, CharacterAppearanceLoaded = true, CharacterAdded = true }
+local SIGNALS = { InputChanged = true, PreSimulation = true, Activated = true, FocusLost = true, DescendantAdded = true, ChildAdded = true, InputBegan = true, OnClientEvent = true, OnServerEvent = true, PlayerRemoving = true, PlayerAdded = true, RenderStepped = true, Heartbeat = true, PreRender = true, Completed = true, Triggered = true, CharacterAppearanceLoaded = true, CharacterAdded = true }
 
 local known = {}
 local function lookUp(class: string, prop: string): any
@@ -204,7 +204,10 @@ local function setParent(p, parent)
 		local up = parent
 		while up do
 			local s = D(up).signals.DescendantAdded
-			if s then s:fire(p) end
+			if s then
+				s:fire(p)
+				for _, x in p:GetDescendants() do s:fire(x) end
+			end
 			up = D(up).parent
 		end
 	end
@@ -212,7 +215,7 @@ end
 mt.__newindex = function(p, k, v)
 	local d = D(p)
 	if k == "Parent" then return setParent(p, v) end
-	if k == "OnServerInvoke" then d.extra[k] = v return end
+	if k == "OnServerInvoke" or k == "Transform" then d.extra[k] = v return end
 	local class = d.real.ClassName
 	local info = classHas(class, k)
 	if not info then error(`{k} is not a valid member of {class}`, 2) end
@@ -269,6 +272,15 @@ function Methods:GetDescendants()
 	walk(self)
 	return out
 end
+function Methods:UnequipTools() end
+function Methods:IsDescendantOf(other)
+	local up = D(self).parent
+	while up do
+		if up == other then return true end
+		up = D(up).parent
+	end
+	return false
+end
 function Methods:IsA(class) return D(self).real:IsA(class) end
 function Methods:Destroy()
 	self:ClearAllChildren()
@@ -319,6 +331,13 @@ function modelMethods:PivotTo(cf)
 		if d:IsA("BasePart") then d.CFrame = cf * (from * d.CFrame) end
 	end
 end
+-- Moves the limbs to where the joints put them, the way Roblox does every frame.
+function Mock.solve(m)
+	for _, name in { "RootJoint", "Right Shoulder", "Left Shoulder" } do
+		local j = m:FindFirstChild(name, true)
+		j.Part1.CFrame = j.Part0.CFrame * j.C0 * j.Transform * j.C1:Inverse()
+	end
+end
 function modelMethods:ScaleTo(s)
 	local at = pivot(self)
 	for _, d in self:GetDescendants() do
@@ -365,6 +384,15 @@ local function character(side)
 		new("Part", { Name = x[1], Size = x[2], CFrame = CF.new(x[3]), Transparency = if x[1] == "HumanoidRootPart" then 1 else 0 }, m)
 	end
 	new("Humanoid", {}, m)
+	-- The joints a real R6 character has, with Roblox's usual offsets.
+	for _, x in {
+		{ "RootJoint", "HumanoidRootPart", "HumanoidRootPart", "Torso", CF.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), CF.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0) },
+		{ "Right Shoulder", "Torso", "Torso", "Right Arm", CF.new(1, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), CF.new(-0.5, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0) },
+		{ "Left Shoulder", "Torso", "Torso", "Left Arm", CF.new(-1, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), CF.new(0.5, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0) },
+	} do
+		local j = new("Motor6D", { Name = x[1], C0 = x[5], C1 = x[6] }, m:FindFirstChild(x[2]))
+		j.Part0, j.Part1, j.Transform = m:FindFirstChild(x[3]), m:FindFirstChild(x[4]), CF.new()
+	end
 	return m
 end
 
@@ -402,6 +430,10 @@ function Mock.side(place: any, options: any)
 	end
 	service("RunService", { IsStudio = function() return options.studio == true end, IsClient = function() return options.client ~= nil end })
 	service("Players", {
+		GetPlayerByUserId = function(_, id)
+			for _, p in side.players do if p.UserId == id then return p end end
+			return nil
+		end,
 		GetPlayers = function() return table.clone(side.players) end,
 		GetPlayerFromCharacter = function(_, c)
 			for _, p in side.players do if p.Character == c then return p end end
@@ -528,7 +560,15 @@ function Mock.side(place: any, options: any)
 			TweenInfo = { new = function(t, style, dir) assert(type(t) == "number"); return { Time = t, Style = style, Dir = dir } end },
 			Random = { new = function()
 				local s = 7
-				return { NextInteger = function(_, a, b) s = (s * 1103515245 + 12345) % 2147483648; return a + s % (b - a + 1) end }
+				local r = {}
+				function r:NextInteger(a, b) s = (s * 1103515245 + 12345) % 2147483648; return a + s % (b - a + 1) end
+				function r:Shuffle(list)
+					for i = #list, 2, -1 do
+						local j = r:NextInteger(1, i)
+						list[i], list[j] = list[j], list[i]
+					end
+				end
+				return r
 			end },
 			os = { clock = function() return Mock.time end, time = function() return math.floor(Mock.time) end },
 			warn = function(...)
@@ -553,8 +593,19 @@ function Mock.side(place: any, options: any)
 		side.new("Backpack").Parent = p
 		p.Character = character(side)
 		p.Character.Parent = workspace
+		p.Parent = services.Players
 		table.insert(side.players, p)
 		services.Players.PlayerAdded:fire(p)
+		return p
+	end
+	-- Someone else's character, as this client sees it.
+	side.seePlayer = function(id, name)
+		local p = side.new("Player")
+		D(p).extra.UserId = id
+		p.Name = name
+		p.Character = character(side)
+		p.Character.Parent = workspace
+		table.insert(side.players, p)
 		return p
 	end
 	return side

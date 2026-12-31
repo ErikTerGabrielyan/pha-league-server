@@ -10,7 +10,7 @@ local C = Ui.color
 
 local Signs = {}
 
-type Sign = { frame: Frame, slot: number, draw: (Frame, any, boolean) -> (), key: string }
+type Sign = { part: BasePart, gui: SurfaceGui, frame: Frame, slot: number, draw: (Frame, any, boolean) -> (), key: string }
 local signs: { Sign } = {}
 local strips: { [BasePart]: number } = {}
 local state: any = nil
@@ -117,6 +117,12 @@ local function refresh()
 		local entry = if code and code ~= "" then state.rosters[code] else nil
 		return entry, entry ~= nil and slot ~= nil and slot.team == code and state.draft.phase == "live"
 	end
+	for i = #signs, 1, -1 do -- the lottery set comes and goes, and takes its signs with it
+		if not signs[i].part:IsDescendantOf(workspace) then
+			signs[i].gui:Destroy()
+			table.remove(signs, i)
+		end
+	end
 	for _, s in signs do
 		if s.slot == 0 then -- the league's own, drawn once
 			if s.key == "" then
@@ -182,7 +188,7 @@ function Signs.add(part: Instance)
 		if kind.clear then -- let the marble show around the logo
 			frame.BackgroundTransparency = 1
 		end
-		table.insert(signs, { frame = frame, slot = section, draw = kind.draw, key = "" })
+		table.insert(signs, { part = part, gui = gui, frame = frame, slot = section, draw = kind.draw, key = "" })
 	end
 end
 

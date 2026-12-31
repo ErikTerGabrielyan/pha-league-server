@@ -221,5 +221,45 @@ return function(part, teamGlow, countSeat)
 			microphone(parent, cf * CFrame.new(x, 4.5, 0.7) * A(0, math.pi, 0))
 		end
 	end
+	-- The lottery: a big glass bowl on a walnut drum, and a platform behind it for whoever draws. Faces the hall (+Z).
+	-- The balls are made on each player's screen by the Lottery module; it looks for the part called Bowl.
+	function F.lotterySet(parent, cf, glow)
+		local function disc(name, d, h, y, color, material)
+			local p = part(parent, name, V(h, d, d), cf * CFrame.new(0, y, 0) * UP, color, material)
+			p.Shape = Enum.PartType.Cylinder
+			return p
+		end
+		disc("Foot", 6.2, 0.3, 0.15, BRASS, M.Metal)
+		disc("Drum", 5.2, 1, 0.8, WALNUT_DARK, M.Wood)
+		for k = 0, 23 do
+			local a = cf * A(0, k * math.pi / 12, 0)
+			deco(parent, "Flute", V(0.9, 0.36, 0.36), a * CFrame.new(0, 0.8, 2.6) * UP, WALNUT, M.Wood, "Cylinder")
+			-- A ring can't be made in one part, so the rim is short straight pieces.
+			deco(parent, "Rim", V(0.66, 0.16, 0.16), a * CFrame.new(0, 4.6, 2.4), BRASS, M.Metal)
+		end
+		disc("Collar", 5.5, 0.18, 1.36, BRASS, M.Metal)
+		local light = disc("BowlFloor", 4.6, 0.06, 1.48, rgb(255, 244, 214), M.Neon)
+		light.Transparency = 0.35
+		local lamp = Instance.new("PointLight")
+		lamp.Range, lamp.Brightness, lamp.Color = 16, 1.6, rgb(255, 236, 196)
+		lamp.Parent = light
+		local bowl = disc("Bowl", 4.8, 3.16, 3.02, rgb(214, 232, 245), M.Glass)
+		bowl.Transparency, bowl.Reflectance, bowl.CastShadow = 0.82, 0.05, false
+		local seal = deco(parent, "LeagueSeal", V(1.5, 1.5, 0.12), cf * CFrame.new(0, 0.8, 2.86), BLACK, M.SmoothPlastic)
+		seal:SetAttribute("Slot", 0)
+
+		-- The platform, with steps on both sides. Low enough that an arm over the rim gets down among the balls.
+		local high = 1.7
+		part(parent, "Stand", V(5.4, high, 3.2), cf * CFrame.new(0, high / 2, -4.2), WALNUT_DARK, M.Wood)
+		deco(parent, "StandEdge", V(5.5, 0.12, 3.3), cf * CFrame.new(0, high - 0.1, -4.2), BRASS, M.Metal)
+		deco(parent, "StandCarpet", V(5, 0.04, 2.8), cf * CFrame.new(0, high + 0.01, -4.2), rgb(120, 16, 26), M.Fabric)
+		for _, s in { -1, 1 } do
+			for k = 1, 2 do
+				local h = high * (1 - k / 3)
+				part(parent, "StandStep", V(1.1, h, 3.2), cf * CFrame.new(s * (2.7 + k * 1.1 - 0.55), h / 2, -4.2), WALNUT, M.Wood)
+			end
+		end
+		glow(parent, V(5.4, 0.12, 0.12), cf * CFrame.new(0, 0.2, -2.56))
+	end
 	return F
 end

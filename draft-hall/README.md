@@ -37,9 +37,23 @@ Change `SaveName` in Config for each new draft.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 
-- **Lottery** (panel, Order tab) draws the first-round order live on the big screen, from the last place up to the first pick. Worse teams have better odds; `Draft.LotteryPicks` sets how many places are drawn. **Worst first** sets the order straight from the standings instead.
+- **Worst first** (panel, Order tab) sets the order straight from the standings.
 - When the last pick is in, the screen shows a recap with every team's picks, the highest rated player and the steal of the draft.
 - If Roblox opens a second server, it shows the same draft a second or two behind. Admins, hosts, teams and players on the board are moved to the main one, and the second takes over if the main one closes.
+
+## The lottery
+
+An admin runs it from the panel's Lottery tab, before the draft starts.
+
+1. Set the odds: **−** and **+** change how many balls a team has in the bowl (1 to 10, one each to start with), and the chance is next to it. A team's other balls come out once it's drawn.
+2. Press **Bring out the bowl**. The glass bowl appears on the stage and the big screen follows along.
+3. Press **Choose** next to anyone in the server. They're taken to the bowl and get a private screen: they close their eyes, feel around in the dark for a ball and click to take it. Everyone else sees them blindfolded with their arm in the bowl, moving as they move.
+4. The rest is automatic: the ball opens, they hold up the team's banner, the team and pick are read out loud, and the banner is set down in its place at the back of the stage. The same person goes again until you choose someone else.
+5. After the last ball, the draft order is set. The snake setting turns it around every other round, as usual.
+
+Anyone in the crowd can press **Watch the bowl** for a close-up. Someone who waits too long gets a ball taken for them, someone who leaves or passes hands the turn back to you, and **Draw the rest by itself** finishes it with nobody at the bowl. Which team is in which ball stays on the server until its banner goes up.
+
+`Draft.Lottery` in Config has the timings, the voice, and whether the first ball is pick 1 or the last pick (also a button on the tab).
 
 Changing the order, rounds or snake setting before the draft starts clears any traded picks.
 

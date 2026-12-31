@@ -19,6 +19,7 @@ local Access = require(script.Parent.Access)
 local Archive = require(script.Parent.Archive)
 local Backend = require(script.Parent.Backend)
 local Engine = require(script.Parent.Engine)
+local Lottery = require(script.Parent.Lottery)
 local Mirror = require(script.Parent.Mirror)
 local Sections = require(script.Parent.Sections)
 local Stage = require(script.Parent.Stage)
@@ -69,8 +70,8 @@ end
 local screen: any = defaultScreen()
 local spotlight: any = nil -- the player on the "player" scene, with their profile
 local positions: { [string]: string } = {} -- what players said they prefer to play, by user ID
-local lottery: any = nil -- { total, odds, shown } on the big screen; places not turned over yet are never in here
-local drawing = false
+local lotteryBalls: { [string]: number } = {} -- how many balls each team gets; one if it isn't in here
+local lotteryLast: boolean = Config.Draft.Lottery.FirstBallIsLastPick
 local lastPick: any = nil -- the last revealed pick, with the player's profile
 
 local function fillFromLeagueData()
@@ -121,7 +122,7 @@ local function saveNow()
 	end
 	dirty = false
 	local ok, err = pcall(function()
-		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions })
+		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast })
 	end)
 	if not ok then
 		dirty = true
@@ -145,6 +146,10 @@ local function loadSaved()
 		draft:load(data.draft)
 		lastPick = data.lastPick
 		positions = data.positions or {}
+		lotteryBalls = data.lotteryBalls or {}
+		if data.lotteryLast ~= nil then
+			lotteryLast = data.lotteryLast
+		end
 		for k, v in data.screen or {} do
 			screen[k] = v
 		end
@@ -197,7 +202,9 @@ local function draftPayload(): any
 		current = draft.current,
 		deadline = draft.deadline,
 		remaining = draft.remaining,
-		lottery = lottery,
+		lottery = Lottery.state,
+		lotteryBalls = lotteryBalls,
+		lotteryLast = lotteryLast,
 		pickIn = draft.pending ~= nil, -- never who: clients could read it before the reveal
 		cap = draft.cap,
 		enforceCap = draft.enforceCap,
@@ -399,11 +406,12 @@ end
 local onLeagueData: (any) -> ()
 
 admin("start", function()
-	if drawing then
-		return false, "Wait for the lottery to finish."
+	if Lottery.running() then
+		return false, "Finish the lottery first, or put the bowl away."
 	end
 	local ok, message = draft:start(now())
 	if ok then
+		Lottery.stop()
 		send("draft")
 		moment("start")
 		if not draft.pending then
@@ -526,7 +534,8 @@ admin("reset", function(_, confirm)
 	if latest then
 		onLeagueData(latest)
 	end
-	lastPick, spotlight, lottery, drawing = nil, nil, nil, false
+	lastPick, spotlight = nil, nil
+	Lottery.stop()
 	screen.main = Config.Screen.Main
 	screen.player = nil
 	send("draft", "rosters", "prospects", "screen")
@@ -573,77 +582,71 @@ admin("worstFirst", function()
 	send("draft")
 	return ok, message or "Last place picks first."
 end)
-admin("lottery", function()
-	if drawing then
-		return false, "The lottery is already running."
-	end
+admin("lotteryStart", function()
 	if draft.phase ~= "setup" then
 		return false, "The lottery is for before the draft starts."
 	end
-	local n = #draft.order
-	if n < 2 then
+	if Lottery.running() then
+		return false, "The lottery is already on."
+	end
+	if #draft.order < 2 then
 		return false, "Add at least two teams to the order first."
 	end
-	-- Worst to best: the league's standings, then teams it has none for.
-	local left = {}
-	local best = latest and latest.standings or {}
-	for i = #best, 1, -1 do
-		if table.find(draft.order, best[i]) then
-			table.insert(left, best[i])
-		end
+	local ok, message = Lottery.start(draft.order, lotteryBalls, lotteryLast)
+	if ok then
+		screen.main = "lottery"
+		send("screen", "draft")
 	end
-	for _, code in draft.order do
-		if not table.find(left, code) then
-			table.insert(left, code)
-		end
+	return ok, message or "The bowl is out. Choose who draws."
+end)
+admin("lotteryStop", function()
+	if not Lottery.state then
+		return false, "The lottery isn't on."
 	end
-	local chances, all = {}, n * (n + 1) / 2
-	local odds = {}
-	for i, code in left do
-		chances[code] = n - i + 1
-		table.insert(odds, { team = code, percent = math.round((n - i + 1) / all * 100) })
+	Lottery.stop()
+	if screen.main == "lottery" then
+		screen.main = if draft.phase == "setup" then "order" else "clock"
 	end
-	local random = Random.new()
-	local result = {}
-	for _ = 1, math.min(Config.Draft.LotteryPicks, n) do
-		local total = 0
-		for _, code in left do
-			total += chances[code]
-		end
-		local ticket = random:NextInteger(1, total)
-		for i, code in left do
-			ticket -= chances[code]
-			if ticket <= 0 then
-				table.insert(result, code)
-				table.remove(left, i)
-				break
-			end
-		end
-	end
-	for _, code in left do
-		table.insert(result, code)
-	end
-	drawing = true
-	lottery = { total = n, odds = odds, shown = {} }
-	local mine = lottery
-	screen.main = "lottery"
 	send("screen", "draft")
-	task.spawn(function()
-		for place = n, 1, -1 do
-			task.wait(if place == 1 then Config.Draft.LotterySeconds * 1.5 else Config.Draft.LotterySeconds)
-			if lottery ~= mine then
-				return -- reset in the meantime
-			end
-			table.insert(mine.shown, { place = place, team = result[place] })
-			if place == 1 then
-				drawing = false
-				draft:setOrder(result, now())
-			end
-			send("draft")
-			moment("lottery", { team = result[place], place = place })
-		end
-	end)
-	return true, "The lottery is on the big screen."
+	return true, "The bowl is put away."
+end)
+admin("lotteryChoose", function(_, id)
+	local player = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+	if not player then
+		return false, "They aren't in this room."
+	end
+	return Lottery.choose(player)
+end)
+admin("lotteryAuto", function()
+	return Lottery.byItself()
+end)
+admin("lotteryBalls", function(_, arg)
+	if Lottery.running() then
+		return false, "The balls are already in the bowl. Put it away to change the odds."
+	end
+	local n = if type(arg) == "table" then whole(arg.balls) else nil
+	if not n or type(arg.team) ~= "string" or not teams[arg.team] then
+		return false, "Pick a team."
+	end
+	lotteryBalls[arg.team] = math.clamp(n, 1, 10)
+	send("draft")
+	return true
+end)
+admin("lotteryEven", function()
+	if Lottery.running() then
+		return false, "The balls are already in the bowl. Put it away to change the odds."
+	end
+	lotteryBalls = {}
+	send("draft")
+	return true, "One ball each."
+end)
+admin("lotteryFirst", function(_, last)
+	if Lottery.running() then
+		return false, "Put the bowl away to change that."
+	end
+	lotteryLast = last == true
+	send("draft")
+	return true
 end)
 admin("setRounds", function(_, n)
 	local ok, message = draft:setRounds(whole(n) or draft.rounds, now())
@@ -861,6 +864,15 @@ local personal: { [string]: (Player, any) -> (boolean, any) } = {
 		unsaved[player] = true
 		return true
 	end,
+	lotteryEyes = function(player)
+		return Lottery.closeEyes(player)
+	end,
+	lotteryGrab = function(player, ball)
+		return Lottery.grab(player, ball)
+	end,
+	lotteryPass = function(player)
+		return Lottery.pass(player)
+	end,
 	position = function(player, position)
 		if not table.find(Config.Draft.Positions, position) then
 			return false, "Choose one of the positions."
@@ -927,7 +939,7 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 	if not action then
 		return false, "Unknown action."
 	end
-	if drawing and (name == "moveTeam" or name == "toggleTeam" or name == "shuffle" or name == "worstFirst") then
+	if Lottery.running() and (name == "moveTeam" or name == "toggleTeam" or name == "shuffle" or name == "worstFirst") then
 		return false, "Wait for the lottery to finish."
 	end
 	if role ~= "admin" and not (role == "host" and action.role == "host") then
@@ -958,6 +970,7 @@ for _, player in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(player)
 	Sections.forget(player)
+	Lottery.forget(player)
 	storeList(player)
 	lists[player], unsaved[player] = nil, nil
 	Access.forget(player)
@@ -970,7 +983,7 @@ function onLeagueData(data: any)
 		return -- the main room passes it on
 	end
 	latest = data
-	if draft.pending or drawing then
+	if draft.pending or Lottery.running() then
 		return -- don't move rosters under a pick that's about to be revealed
 	end
 	local drafted = {} -- user ID -> pick number
@@ -1116,7 +1129,7 @@ local function snapshot(): any
 	return {
 		draft = draft:save(now()), phase = draft.phase, deadline = draft.deadline, cap = draft.cap,
 		teams = shown, active = activeTeams, season = season, positions = positions,
-		lottery = lottery, screen = screen, lastPick = lastPick, spotlight = spotlight,
+		lottery = Lottery.state, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast, screen = screen, lastPick = lastPick, spotlight = spotlight,
 	}
 end
 
@@ -1127,7 +1140,8 @@ local function showSnapshot(data: any)
 		teams[code] = team
 	end
 	activeTeams, season, positions = data.active, data.season, data.positions
-	lottery = data.lottery
+	Lottery.mirror(data.lottery)
+	lotteryBalls, lotteryLast = data.lotteryBalls or {}, data.lotteryLast == true
 	screen, lastPick, spotlight = data.screen, data.lastPick, data.spotlight
 	send("screen", "rosters", "prospects", "draft")
 end
@@ -1141,6 +1155,23 @@ local function resendWaiting()
 end
 
 -- ---------------------------------------------------------------- go
+Lottery.setup({
+	changed = function()
+		send("draft")
+	end,
+	finished = function(order: { string })
+		draft:setOrder(order, now())
+	end,
+	moment = function(data: any)
+		moment("lottery", data)
+	end,
+	teamName = function(code: string): string
+		return teams[code].Name
+	end,
+	sounds = function(): boolean
+		return screen.sounds
+	end,
+})
 Mirror.start(saveName, {
 	snapshot = snapshot,
 	apply = showSnapshot,
@@ -1155,6 +1186,9 @@ Mirror.start(saveName, {
 	lead = function()
 		-- The main room closed. Carry on from what it last showed.
 		canSave = store ~= nil
+		if Lottery.running() then
+			Lottery.stop() -- what was in the balls went with the main room, so it starts over
+		end
 		resendWaiting()
 		if draft.pending and draft.phase == "live" then
 			pickIsIn()

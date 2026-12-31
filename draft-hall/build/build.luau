@@ -46,7 +46,7 @@ local function pieces()
 	local remotes = Instance.new("Folder")
 	remotes.Name = "Remotes"
 	remotes.Parent = shared
-	for class, name in { RemoteEvent = "State", RemoteFunction = "Action" } do
+	for class, name in { RemoteEvent = "State", RemoteFunction = "Action", UnreliableRemoteEvent = "Hand" } do
 		local r = Instance.new(class)
 		r.Name = name
 		r.Parent = remotes
@@ -66,7 +66,8 @@ local function pieces()
 end
 
 local shared, server = pieces()
-local hall, seats = buildHall(12)
+local hall, seats, lotterySet = buildHall(12)
+lotterySet.Parent = shared
 fs.writeFile(`{out}/FBL Draft Hall.rbxm`, roblox.serializeModel((function()
 	-- Told apart by name, since all three are called DraftHall.
 	hall.Name, shared.Name, server.Name = "DraftHall (Workspace)", "DraftHall (ReplicatedStorage)", "DraftHall (ServerScriptService)"

@@ -476,7 +476,7 @@ local function orderTab(page: Frame)
 	end)
 
 	local note = caption(page, "", 76)
-	local list = scroller(page, 0, 104, IW, H - 116 - 104 - 80 - 38)
+	local list = scroller(page, 0, 104, IW, H - 116 - 104 - 80)
 	local shown = ""
 	table.insert(refreshers, function()
 		local d = state.draft
@@ -543,10 +543,6 @@ local function orderTab(page: Frame)
 	end)
 
 	local base = H - 116 - 72
-	sureButton(page, "Lottery", IW - 94, base - 38, 94, 32, "main", function()
-		act("lottery")
-	end)
-	caption(page, "Draw the order live on the big screen", base - 34, 0, IW - 104)
 	local jump = field(page, "Go to pick number", 0, base, IW - 100, function(text)
 		act("goTo", tonumber(text))
 	end)
@@ -557,6 +553,110 @@ local function orderTab(page: Frame)
 	button(page, "Reset", IW - 94, base + 40, 94, 34, "danger", function()
 		act("reset", reset.Text)
 		reset.Text = ""
+	end)
+end
+
+-- The live lottery: the odds, then who draws.
+local function lotteryTab(page: Frame)
+	local start = button(page, "Bring out the bowl", 0, 0, 250, 38, "main", function()
+		act(if state.draft.lottery and state.draft.lottery.step ~= "done" then "lotteryAuto" else "lotteryStart")
+	end)
+	sureButton(page, "Put it away", 256, 0, IW - 256, 38, "danger", function()
+		act("lotteryStop")
+	end)
+	local line = caption(page, "", 44)
+	line.TextColor3 = C.text
+	local first = button(page, "", 0, 74, 250, 30, "plain", function()
+		act("lotteryFirst", not state.draft.lotteryLast)
+	end)
+	button(page, "Even odds", 256, 74, IW - 256, 30, "plain", function()
+		act("lotteryEven")
+	end)
+	local note = caption(page, "", 108)
+	local list = scroller(page, 0, 136, IW, H - 116 - 136)
+	local shown = ""
+	local function refresh()
+		local d = state.draft
+		local l = d.lottery
+		local running = l and l.step ~= "done"
+		start.Text = if running then "Draw the rest by itself" else "Bring out the bowl"
+		paint(start, if running then "plain" elseif d.phase == "setup" then "main" else "plain")
+		first.Text = if d.lotteryLast then "First ball: the last pick" else "First ball: pick 1"
+		line.Text = if not l then "Set the odds, then bring out the bowl."
+			elseif not running then "The order is set. Start the draft when you're ready."
+			elseif l.step == "wait" then "Choose who draws."
+			else `{if l.picker then l.picker.name else "Nobody"} is drawing{if l.nextPicker then `. Next: {l.nextPicker}` else ""}`
+		local key: string
+		local players = {}
+		if running then
+			note.Text = "Who draws next? You can change this between balls."
+			for _, p in Players:GetPlayers() do
+				table.insert(players, p)
+			end
+			table.sort(players, function(a, b)
+				return string.lower(a.Name) < string.lower(b.Name)
+			end)
+			key = `run{l.picker and l.picker.id}{l.nextPicker}`
+			for _, p in players do
+				key ..= `,{p.UserId}`
+			end
+		else
+			note.Text = "Balls in the bowl, and the chance of coming out first"
+			key = "odds"
+			for _, code in d.order do
+				key ..= `{code}{d.lotteryBalls[code] or 1}`
+			end
+		end
+		if key == shown then
+			return
+		end
+		shown = key
+		clearList(list)
+		local w = IW - 10
+		if running then
+			for i, p in players do
+				local r = Ui.box(list, 0, (i - 1) * 46, w, 42, C.panel)
+				Ui.round(r, 5)
+				Ui.head(r, 5, 4, 34, tostring(p.UserId))
+				Ui.text(r, { Text = p.Name, X = 48, Y = 0, W = w - 160, H = 42, Size = 25, Fit = true })
+				local here = l.picker and l.picker.id == tostring(p.UserId)
+				button(r, if here then "Drawing" elseif l.nextPicker == p.Name then "Next" else "Choose", w - 104, 5, 98, 32, if here then "on" else "plain", function()
+					act("lotteryChoose", p.UserId)
+				end)
+			end
+			list.CanvasSize = UDim2.fromOffset(0, #players * 46)
+			return
+		end
+		local total = 0
+		for _, code in d.order do
+			total += d.lotteryBalls[code] or 1
+		end
+		for i, code in d.order do
+			local team = state.rosters[code].team
+			local n = d.lotteryBalls[code] or 1
+			local r = Ui.box(list, 0, (i - 1) * 46, w, 42, C.panel)
+			Ui.round(r, 5)
+			Ui.crest(r, 6, 5, 32, team)
+			Ui.text(r, { Text = team.Name, X = 48, Y = 0, W = w - 236, H = 42, Size = 25, Fit = true })
+			Ui.text(r, { Text = `{math.round(n / total * 1000) / 10}%`, X = w - 184, Y = 0, W = 70, H = 42, Size = 22, Align = "Right", Color = C.muted, Weight = "medium" })
+			button(r, "-", w - 106, 5, 30, 32, "plain", function()
+				act("lotteryBalls", { team = code, balls = n - 1 })
+			end)
+			Ui.text(r, { Text = tostring(n), X = w - 74, Y = 0, W = 34, H = 42, Size = 26, Align = "Center", Color = C.accent })
+			button(r, "+", w - 38, 5, 30, 32, "plain", function()
+				act("lotteryBalls", { team = code, balls = n + 1 })
+			end)
+		end
+		list.CanvasSize = UDim2.fromOffset(0, #d.order * 46)
+	end
+	table.insert(refreshers, refresh)
+	-- People come and go without the draft changing.
+	local last = 0
+	table.insert(frameSteps, function(t)
+		if state and page.Visible and t - last > 1 then
+			last = t
+			refresh()
+		end
 	end)
 end
 
@@ -616,8 +716,8 @@ local function build(gui: ScreenGui)
 
 	Ui.text(frame, { Text = "DRAFT CONTROLS", X = PAD, Y = 8, W = 280, Size = 32, Color = C.accent })
 	button(frame, "Close", W - PAD - 70, 10, 70, 28, "plain", toggle)
-	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order" } else { "Draft", "Screen" }
-	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab }
+	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order", "Lottery" } else { "Draft", "Screen" }
+	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab, Lottery = lotteryTab }
 	local tw = (IW - (#names - 1) * 6) / #names
 	for i, name in names do
 		local page = Ui.box(frame, PAD, 84, IW, H - 116)

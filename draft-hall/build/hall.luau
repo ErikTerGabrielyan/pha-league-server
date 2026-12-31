@@ -345,5 +345,9 @@ return function(sections: number)
 		s.Neutral = true
 		s.Duration = 0
 	end
-	return hall, seatCount
+	-- Comes out when an admin starts the lottery. Kept in ReplicatedStorage, so it can be changed in Studio like the rest.
+	local lotterySet = Instance.new("Model")
+	lotterySet.Name = "LotterySet"
+	furniture.lotterySet(lotterySet, CFrame.new(0, 5.25, -57.5), glow)
+	return hall, seatCount, lotterySet
 end
