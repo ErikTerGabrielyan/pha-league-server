@@ -38,6 +38,11 @@ function Backend.writes(): boolean
 	return Backend.enabled() and not Backend.practice()
 end
 
+-- Roblox's own words for what went wrong, without the script name and line in front.
+local function robloxSays(err: any): string
+	return (string.gsub(tostring(err), "^[%w_%.]+:%d+: ", ""))
+end
+
 -- { ok, retry, data, message }. retry = the server never decided, so asking again is right.
 function Backend.request(method: string, path: string, body: any?): any
 	if method ~= "GET" and not Backend.writes() then
@@ -48,7 +53,14 @@ function Backend.request(method: string, path: string, body: any?): any
 			return HttpService:GetSecret(config.SecretName)
 		end)
 		if not ok or not secret then
-			return { ok = false, retry = true, message = `Secret "{config.SecretName}" is missing` }
+			local why = if ok then "it's empty" else robloxSays(secret)
+			return {
+				ok = false,
+				retry = true,
+				message = if RunService:IsStudio()
+					then `No secret "{config.SecretName}" in Studio. Add it in File > Experience Settings > Security > Local Secrets. ({why})`
+					else `No secret "{config.SecretName}" in this experience. Add it under Secrets on the Creator Dashboard. ({why})`,
+			}
 		end
 		key = secret
 	end
@@ -61,7 +73,7 @@ function Backend.request(method: string, path: string, body: any?): any
 		})
 	end)
 	if not ok then
-		return { ok = false, retry = true, message = "League server can't be reached" }
+		return { ok = false, retry = true, message = `Can't reach the league server: {robloxSays(res)}` }
 	end
 	local parsed, data = pcall(function()
 		return HttpService:JSONDecode(res.Body)
@@ -72,9 +84,13 @@ function Backend.request(method: string, path: string, body: any?): any
 	if res.Success and data then
 		return { ok = true, data = data }
 	end
+	if res.StatusCode == 401 then
+		key = nil -- read it again next time, in case it was just corrected
+		return { ok = false, retry = true, message = `Wrong key: the secret "{config.SecretName}" isn't the league server's GAME_API_KEY.` }
+	end
 	return {
 		ok = false,
-		retry = res.StatusCode >= 500 or res.StatusCode == 429 or res.StatusCode == 401,
+		retry = res.StatusCode >= 500 or res.StatusCode == 429,
 		message = if data and data.message then data.message else `League server error {res.StatusCode}`,
 	}
 end
@@ -167,7 +183,7 @@ function Backend.start(settings: any, onData: (any) -> ())
 		if res.ok then
 			setStatus(true, "Connected")
 			if #queue == 0 then
-				onData(res.data)
+				task.spawn(onData, res.data) -- on its own, so one bad answer can't stop the asking
 			end
 		else
 			setStatus(false, res.message)

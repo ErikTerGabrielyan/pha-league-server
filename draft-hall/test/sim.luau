@@ -858,6 +858,39 @@ clean("league server picks")
 end
 
 if not only or only == "server" then
+-- When the hall can't connect, the admin panel says why, in practice too.
+for name, how in {
+	secret = { noSecret = "Can't find secret with given key", want = "under Secrets on the Creator Dashboard. (Can't find secret with given key)" },
+	studio = { studio = true, noSecret = "Can't find secret with given key", want = "File > Experience Settings > Security > Local Secrets" },
+	http = { fails = "Http requests are not enabled. Enable via game settings", want = "Can't reach the league server: Http requests are not enabled" },
+	key = { status = 401, want = "Wrong key" },
+	down = { status = 502, want = "League server error 502" },
+} do
+	local fixed = false
+	local w = world({ store = { data = {} }, studio = how.studio, noSecret = how.noSecret, http = function()
+		if fixed then
+			return { Success = true, StatusCode = 200, Body = serde.encode("json", { season = { number = 31, name = "Season 31", cap = 25 }, prospects = {}, teams = {} }) }
+		elseif how.fails then
+			error(how.fails, 0)
+		end
+		return { Success = false, StatusCode = how.status, Body = "no" }
+	end })
+	Mock.advance(2)
+	local admin = w.join(ERIK, "GoatedErik")
+	w.frames(3)
+	local panel = texts(w.clients[admin].gui)
+	check(panel:find("PRACTICE  ·  not connected", 1, true) and panel:find(how.want, 1, true), `{name}: the panel says why: {w.draft.league.message}`)
+	if name == "key" then
+		fixed = true
+		Mock.advance(25)
+		w.frames(3)
+		panel = texts(w.clients[admin].gui)
+		check(panel:find("PRACTICE  ·  Season 31", 1, true) and not panel:find("Wrong key", 1, true), "and it connects by itself once that's fixed")
+	end
+	if name == "studio" then snap(w.clients[admin], "offline") end
+	clean("offline: " .. name)
+end
+
 -- Roblox opens a second server. It shows the same draft, and takes over when the first one closes.
 local store5, memory, sends = { data = {} }, {}, 0
 local function room(job)

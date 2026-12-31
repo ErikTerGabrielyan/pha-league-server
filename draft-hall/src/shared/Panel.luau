@@ -160,7 +160,7 @@ local function clearList(list: ScrollingFrame)
 end
 
 -- ---------------------------------------------------------------- shared list of available players
-local function playerList(parent: Instance, y: number, h: number, row: (Frame, any) -> ()): () -> ()
+local function playerList(parent: Instance, y: number, h: number, row: (Frame, any) -> ()): (() -> (), (number) -> ())
 	local search = field(parent, "Search players", 0, y, IW)
 	local list = scroller(parent, 0, y + 42, IW, h - 42)
 	local shownFor: any, shownText: string? = nil, nil
@@ -190,7 +190,13 @@ local function playerList(parent: Instance, y: number, h: number, row: (Frame, a
 		list.CanvasSize = UDim2.fromOffset(0, n * 50)
 	end
 	search:GetPropertyChangedSignal("Text"):Connect(fill)
-	return fill
+	-- Moves the list down to make room above it. It still ends in the same place.
+	local function shift(by: number)
+		search.Position = UDim2.fromOffset(0, y + by)
+		list.Position = UDim2.fromOffset(0, y + 42 + by)
+		list.Size = UDim2.fromOffset(IW, h - 42 - by)
+	end
+	return fill, shift
 end
 
 -- ---------------------------------------------------------------- tabs
@@ -209,6 +215,7 @@ local function draftTab(page: Frame)
 	local start, reveal, takeBack, skip, override: TextButton
 	local overrideOn = false
 	local sync: TextLabel
+	local trouble: TextLabel
 	if role == "admin" then
 		local q = (IW - 18) / 4
 		start = button(page, "Start", 0, y, q, 38, "main", function()
@@ -247,6 +254,7 @@ local function draftTab(page: Frame)
 			act("retrySync")
 		end)
 		y += 36
+		trouble = Ui.text(page, { Text = "", X = 0, Y = y, W = IW, H = 58, Size = 19, Color = C.bad, Weight = "medium", Wrap = true })
 	elseif role == "host" then
 		reveal = button(page, "Reveal the pick", 0, y, IW, 40, "main", function()
 			act("reveal")
@@ -255,7 +263,7 @@ local function draftTab(page: Frame)
 	end
 
 	local canPick = role ~= "host"
-	local fill = playerList(page, y, H - 116 - y, function(r, p)
+	local fill, shift = playerList(page, y, H - 116 - y, function(r, p)
 		if canPick then
 			sureButton(r, "Pick", IW - 10 - 78, 6, 72, 34, "main", function()
 				act("pick", { id = p.id, override = overrideOn }, `{p.name} is in.`)
@@ -296,8 +304,11 @@ local function draftTab(page: Frame)
 			sync.Text = if not l.enabled then "League server: off"
 				elseif l.practice then `PRACTICE  ·  {if l.online then l.season or "connected" else "not connected"}`
 				elseif failed > 0 then why
-				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting. {l.message}`
-				else `LIVE  ·  {if l.online then l.season or "connected" else l.message}`
+				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting{if l.online then "" else "  ·  not connected"}`
+				else `LIVE  ·  {if l.online then l.season or "connected" else "not connected"}`
+			-- Why it isn't connected needs more room than the line above has.
+			trouble.Text = if l.enabled and not l.online then l.message else ""
+			shift(if trouble.Text ~= "" then 62 else 0)
 			sync.TextColor3 = if failed > 0 then C.bad elseif l.practice then C.accent elseif l.online then C.good else C.muted
 		end
 		if reveal then

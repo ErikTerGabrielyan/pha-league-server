@@ -63,7 +63,13 @@ Changing the order, rounds or snake setting before the draft starts clears any t
 The hall reads owners, rosters, free agents and all-time stats from FBL's league database. To switch that on:
 
 1. On the Creator Dashboard, open the experience that holds the hall and add a secret named `fbl_game_key` with the league server's `GAME_API_KEY`. Never paste it in a script.
+   Set the secret's domain to `pha-league-server-production-19293b7d.up.railway.app`.
 2. Turn on **Allow HTTP Requests** in the experience's security settings.
+3. Publish, then join the published game.
+
+Studio doesn't see the dashboard's secrets when you press Play. To connect there too, add the same name, key and domain in Studio under **File > Experience Settings > Security > Local Secrets**.
+
+If it isn't connected, the panel's Draft tab says why in red, and the hall tries again every 20 seconds.
 
 `Backend.Mode` in Config decides what happens to picks:
 

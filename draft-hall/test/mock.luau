@@ -467,7 +467,7 @@ function Mock.side(place: any, options: any)
 	service("HttpService", {
 		JSONDecode = function(_, s) return serde.decode("json", s) end,
 		JSONEncode = function(_, v) return serde.encode("json", v) end,
-		GetSecret = function() return "secret" end,
+		GetSecret = function() if options.noSecret then error(options.noSecret, 0) end return "secret" end,
 		UrlEncode = function(_, s) return (string.gsub(s, "[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end)) end,
 		RequestAsync = function(_, r)
 			task.wait(0.05)
