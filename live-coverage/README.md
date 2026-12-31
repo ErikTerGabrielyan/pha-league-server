@@ -1,0 +1,29 @@
+# Live coverage
+
+`roblox/LiveCoverage.server.luau` sends FBL league games to the league server while they're played. It feeds the website's Live page,
+game replays and the highlight clipper (`clipper.html` on the website).
+
+## Putting it in the League Server place
+
+1. Add a **Script** named `LiveCoverage` to **ServerScriptService** and paste the file in. No other script changes.
+2. It reads the experience secret `fbl_game_key`, the same one `LeagueServerLink` uses.
+3. It does nothing until `SERVER_URL` at the top is filled in.
+
+It only listens: to BallManager's and Officiating's signals, and to the two calls GameDirector already makes to BallLog (`stat` and
+`state`), which it passes straight on. If the league server is down, the game carries on.
+
+It sends one web request a second. Scrimmages, `/testauto` matches on live servers and custom teams are not sent.
+
+**Studio:** a `LeagueServerTest` StringValue in ServerStorage (Value = key, attribute `Url`) points it at a test server, like `LeagueServerLink`.
+
+## Testing without Roblox
+
+Needs [Lune](https://github.com/lune-org/lune) 0.11. Start a local league server (see the main README, and leave `DISCORD_TOKEN` empty), then:
+
+```
+cd live-coverage/test
+lune run arena.luau http://127.0.0.1:3000 <GAME_API_KEY> 1 0.5
+```
+
+It runs the real script in a stand-in arena that plays a simple game. The last two numbers are speed and minutes per half.
+At speed 20 a full game takes about a minute. Never point it at the real server.

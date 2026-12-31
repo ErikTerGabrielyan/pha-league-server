@@ -30,7 +30,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -86,6 +86,7 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
         if (report.skip) return res.json({ ok: true, saved: false, reason: report.skip });
         const season = resultsSeason ?? (await league.currentSeason()).number;
         const game = await league.ingestResult(report, { season, seasonName: report.seasonLabel ?? undefined, source: 'game' });
+        await live?.linkResult(game.id, game).catch((err) => logger.error('[live] could not link the replay', err));
         res.json({ ok: true, saved: true, game });
         app.emit('game-final', game);
       } catch (err) {
@@ -111,6 +112,17 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
         const game = await league.finishGame(req.params.id, req.body ?? {});
         res.json({ game });
         app.emit('game-final', game);
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
+  // ---- Live coverage (contract in docs/LIVE-API.md) ----
+  if (live) {
+    v1.post('/live/:id', async (req, res, next) => {
+      try {
+        res.json(await live.ingest(req.params.id, req.body));
       } catch (err) {
         next(err);
       }
@@ -176,11 +188,16 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
     });
     pub.get('/live', async (_req, res, next) => {
       try {
-        res.json(await league.publicLive());
+        const feed = await league.publicLive();
+        res.json(live ? await live.decorate(feed) : feed);
       } catch (err) {
         next(err);
       }
     });
+    if (live) {
+      pub.get('/games/:id/stream', live.stream);
+      pub.get('/games/:id/replay', (req, res, next) => live.replay(req, res).catch(next));
+    }
     app.use('/public', pub);
   }
 

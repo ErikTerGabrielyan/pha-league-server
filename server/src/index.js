@@ -37,10 +37,12 @@ const { createDraft } = await import('./draft.js');
 const office = createOffice(db, league, linking);
 const hub = createHub({ db, league, office, linking });
 const draft = createDraft({ db, league, office });
+const { createLiveFeed } = await import('./live-feed.js');
+const live = createLiveFeed(db);
 
 const { healthStatus } = await import('./bot/check-setup.js');
 let bot = null;
-const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot) });
+const app = createApi({ linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot) });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
@@ -57,3 +59,9 @@ if (config.discordToken) {
 } else {
   console.log('[bot] DISCORD_TOKEN not set, running the API only');
 }
+
+// Railway stops the old server on every deploy: keep any game being played.
+process.once('SIGTERM', async () => {
+  await live.saveAll();
+  process.exit(0);
+});
