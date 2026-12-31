@@ -7,6 +7,7 @@ import { theme, robloxHeadshot, profileUrl } from './theme.js';
 import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
 import { watchResults, handleImportResults } from './results-watch.js';
 import { handleNewSeason, handleExportHistory } from './season-commands.js';
+import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
 import { handleCheckSetup } from './check-setup.js';
@@ -216,7 +217,7 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
@@ -314,8 +315,9 @@ export async function startBot({ linking, league, db, office, backups = null, lo
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, logger });
+  if (media) wireMedia(client, { office, league, db, logger, media });
   return client;
 }

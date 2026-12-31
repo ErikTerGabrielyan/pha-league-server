@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; }
+  .title { display: flex; align-items: flex-end; justify-content: space-between; padding: 34px 40px 8px; }
+  .title h1 { font: 900 96px/.85 "Shoulders"; text-transform: uppercase; letter-spacing: 1px; }
+  .title h1 em { font-style: normal; color: var(--volt); }
+  .title .sub { font: 700 20px/1 "Barlow"; letter-spacing: 5px; color: var(--muted); text-transform: uppercase; padding-bottom: 8px; }
+  .grp { margin: 26px 40px 0; }
+  .grp h3 { display: flex; align-items: center; gap: 14px; font: 800 20px/1 "Barlow"; letter-spacing: 6px; text-transform: uppercase; color: #fff; margin-bottom: 6px; }
+  .grp h3::before { content: ""; width: 28px; height: 6px; background: var(--volt); transform: skewX(-20deg); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0 6px; table-layout: fixed; }
+  th { font: 700 14px/1 "Barlow"; letter-spacing: 3px; color: var(--dim); text-transform: uppercase; text-align: center; padding: 10px 0 4px; }
+  th.l { text-align: left; }
+  td { height: 74px; background: var(--panel); font: 800 30px/1 "Shoulders"; font-variant-numeric: tabular-nums; text-align: center; color: #dfe5ef; }
+  td.rk { width: 70px; font: 900 34px/1 "Shoulders"; color: var(--dim); background: transparent; }
+  tr.lead td.rk { color: var(--volt); }
+  td.tm { position: relative; text-align: left; padding-left: 0; width: 520px; overflow: hidden; }
+  td.tm .in { display: flex; align-items: center; gap: 18px; height: 74px; padding-left: 16px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, transparent), transparent 75%); box-shadow: inset 5px 0 0 var(--a); }
+  td.tm .n { font: 800 32px/1 "Shoulders"; text-transform: uppercase; letter-spacing: .5px; color: #fff; }
+  td.w { color: #fff; font-weight: 900; font-size: 34px; }
+  td.pct { color: #fff; }
+  td.df { width: 240px; }
+  .dfw { display: flex; align-items: center; gap: 14px; padding: 0 22px; }
+  .dfw b { width: 64px; text-align: right; font: 800 28px/1 "Shoulders"; }
+  .dfw .track { flex: 1; height: 10px; position: relative; background: rgba(255,255,255,.06); transform: skewX(-20deg); }
+  .dfw .track::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: rgba(255,255,255,.2); }
+  .dfw .track i { position: absolute; top: 0; bottom: 0; }
+  .pos { color: var(--win); } .neg { color: var(--loss); }
+  tr.cut td { box-shadow: 0 3px 0 -1px rgba(251,227,12,.0); }
+  .cutline td { height: 0; padding: 0; background: transparent; }
+  .cutline td div { height: 2px; background: repeating-linear-gradient(90deg, var(--volt) 0 14px, transparent 14px 24px); opacity: .7; }
+  .key { margin: 18px 40px 0; display: flex; gap: 30px; font: 600 14px/1 "Barlow"; letter-spacing: 3px; color: var(--dim); text-transform: uppercase; }
+  .key span::before { content: ""; display: inline-block; width: 22px; height: 2px; margin-right: 10px; vertical-align: 4px; background: repeating-linear-gradient(90deg, var(--volt) 0 6px, transparent 6px 10px); }
+  .footer { margin-top: 22px; }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc;
+const maxDiff = Math.max(1, ...d.groups.flatMap(g => g.rows.map(r => Math.abs(r.pf - r.pa))));
+const grp = (g) => {
+  const rows = g.rows.map((r, i) => {
+    const t = FBL.team(d, r.team), gp = r.w + r.l, diff = r.pf - r.pa;
+    const pct = gp ? (r.w / gp).toFixed(3).replace(/^0/, "") : ".000";
+    const bw = Math.abs(diff) / maxDiff * 50;
+    const row = `<tr class="${i === 0 ? "lead" : ""}">
+      <td class="rk">${i + 1}</td>
+      <td class="tm" style="--c:${FBL.wash(t)};--a:${FBL.accent(t)}"><div class="in">${FBL.badge(t, 52)}<span class="n">${E(t.name)}</span></div></td>
+      <td class="w">${r.w}</td><td>${r.l}</td><td class="pct">${pct}</td><td>${E(r.conf ?? "")}</td><td>${E(r.gb ?? "")}</td>
+      <td>${r.pf}</td><td>${r.pa}</td>
+      <td class="df"><div class="dfw"><b class="${diff >= 0 ? "pos" : "neg"}">${diff > 0 ? "+" : ""}${diff}</b>
+        <div class="track"><i style="${diff >= 0 ? `left:50%;width:${bw}%;background:var(--win)` : `right:50%;width:${bw}%;background:var(--loss)`}"></i></div></div></td>
+      ${r.strk !== undefined ? `<td>${E(r.strk)}</td>` : ""}
+    </tr>`;
+    const cut = d.playoffLine && i + 1 === d.playoffLine && i + 1 < g.rows.length
+      ? `<tr class="cutline"><td colspan="11"><div></div></td></tr>` : "";
+    return row + cut;
+  }).join("");
+  const hasStrk = g.rows.some(r => r.strk !== undefined);
+  return `<div class="grp"><h3>${E(g.name)}</h3><table>
+    <colgroup><col style="width:70px"><col style="width:520px"><col span="7"><col style="width:250px">${hasStrk ? '<col style="width:100px">' : ""}</colgroup>
+    <tr><th></th><th class="l" style="padding-left:16px">Team</th><th>W</th><th>L</th><th>PCT</th><th>CONF</th><th>GB</th><th>PF</th><th>PA</th><th>DIFF</th>${hasStrk ? "<th>STRK</th>" : ""}</tr>
+    ${rows}</table></div>`;
+};
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Standings</span></div>
+    <div class="ctx">${E(d.subtitle || "")}</div>
+    <div class="right"><span class="pill volt">Official</span></div>
+  </div>
+  <div class="title"><h1>League <em>Standings</em></h1><div class="sub">${E(d.subtitle || "")}</div></div>
+  ${d.groups.map(grp).join("")}
+  ${d.playoffLine ? `<div class="key"><span>Playoff line</span></div>` : ""}
+  <div class="footer"><span><b>${E(d.league)}</b> · Updated automatically after every final</span><span>Flickball League</span></div>`;
+FBL.ready();
+</script></body></html>

@@ -47,7 +47,9 @@ const draft = createDraft({ db, league, office });
 
 const { healthStatus } = await import('./bot/check-setup.js');
 let bot = null;
-const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot, { backups }), onFinal: (g) => office.announceFinal(g) });
+const { createMedia } = await import('./media.js');
+const media = createMedia({ db, league });
+const app = createApi({ linking, league, hub, draft, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot, { backups }), onFinal: (g) => office.announceFinal(g), media });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
@@ -59,7 +61,7 @@ backups.startDaily();
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office, backups }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups, media }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });

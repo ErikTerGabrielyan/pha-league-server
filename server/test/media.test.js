@@ -1,0 +1,146 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { freshDb } from './helpers.js';
+import { createLeague } from '../src/league.js';
+import { parseResultEmbed } from '../src/results-parser.js';
+import { createMedia, wireMedia, gameMessage, pruneCache, mediaRoutes } from '../src/media.js';
+import { config } from '../src/config.js';
+import { game1, game3 } from './fixtures/results.js';
+import express from 'express';
+
+process.env.FBL_RECAP_WRITER = 'template'; // never call Claude from tests
+
+let db, league, dir;
+const rendered = [];
+// Stands in for Chromium: writes a tiny file where the PNG would go.
+const renderer = { render: async (template, data, out) => (rendered.push({ template, data }), fs.writeFileSync(out, `png:${template}`)) };
+const quiet = { log() {}, warn() {}, error() {} };
+
+before(async () => {
+  db = await freshDb();
+  league = createLeague(db, { resolveNames: async () => new Map() });
+  await db('seasons').insert({ number: 31, name: 'Test Season', is_current: true, team_star_cap: 25 });
+  for (const [code, name] of [['PHI', 'Philadelphia Phantoms'], ['NOR', 'Northern Nightmares']])
+    await db('teams').insert({ code, slug: code.toLowerCase(), name, abbreviation: code, active: true, primary_color: '#111111', secondary_color: '#FF8C00' });
+  await league.ingestResult(parseResultEmbed(game1), { season: 31 });
+  await league.ingestResult(parseResultEmbed(game3), { season: 31 });
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-media-'));
+});
+after(async () => {
+  await db.destroy();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a saved game is rebuilt from the database with its awards, overtime and goalkeeper minutes', async () => {
+  const media = createMedia({ db, league, dir, renderer, logger: quiet });
+  const r = await media.gameResult('20261212-015316-0d5832');
+  assert.deepEqual(r.teams, ['Northern Nightmares', 'Philadelphia Phantoms']);
+  assert.deepEqual(r.score, { 'Northern Nightmares': 18, 'Philadelphia Phantoms': 20 });
+  assert.equal(r.overtime, true);
+  assert.equal(r.winner, 'Philadelphia Phantoms');
+  assert.equal(r.awards.mvp.player, 'p2kuru');
+  assert.equal(r.awards.goalkeeper.player, 'xWideRecieverx');
+  assert.equal(r.awards.defensive.player, 's0nguapo');
+  const phi = r.box['Philadelphia Phantoms'].players;
+  assert.equal(phi.reduce((a, p) => a + p.pts, 0), 20);
+  assert.equal(phi.reduce((a, p) => a + p.sv, 0), 12); // field players who kept goal keep their saves
+  assert.equal(await media.gameResult('nope'), null);
+});
+
+test('renders the three images and a recap once, then serves them from the cache', async () => {
+  const media = createMedia({ db, league, dir, renderer, logger: quiet });
+  rendered.length = 0;
+  const out = await media.renderGame('20261212-015316-0d5832');
+  assert.deepEqual(rendered.map((x) => x.template), ['final', 'boxscore', 'potg']);
+  const data = rendered[0].data;
+  assert.deepEqual([data.away, data.home, data.ot, data.potg.name, data.potg.team], ['NOR', 'PHI', true, 'p2kuru', 'NOR']);
+  assert.equal(data.teams.PHI.jersey, 'philadelphia_home_alt1'); // arena jersey on top of DB colours
+  assert.match(out.recap.headline, /Philadelphia Phantoms .* Northern Nightmares 20-18 in OT/);
+  assert.ok(fs.existsSync(path.join(out.dir, 'recap.json')));
+  const again = await media.renderGame('20261212-015316-0d5832');
+  assert.equal(again.cached, true);
+  assert.equal(rendered.length, 3);
+  const msg = gameMessage(again);
+  assert.match(msg.content, /FINAL \(OT\).*Northern Nightmares 18 - 20 Philadelphia Phantoms/);
+  assert.equal(msg.files.length, 3);
+  assert.equal(msg.embeds[0].image.url, 'attachment://final.png');
+});
+
+test('posts only for a new final, only when a channel is set, never for backfills', async () => {
+  const sent = [];
+  const client = { channels: { fetch: async (id) => ({ send: async (m) => sent.push({ id, m }) }) } };
+  const office = { events: new EventEmitter() };
+  const media = createMedia({ db, league, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-media-')), renderer, logger: quiet });
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const old = config.mediaChannelId;
+  try {
+    config.mediaChannelId = '';
+    wireMedia(client, { office, league, db, media, logger: quiet });
+    office.events.emit('final', { gameId: '20261212-010220-0d5832', created: true });
+    await settle();
+    assert.equal(sent.length, 0);
+
+    config.mediaChannelId = '123';
+    const office2 = { events: new EventEmitter() };
+    wireMedia(client, { office: office2, league, db, media, logger: quiet });
+    office2.events.emit('final', { gameId: '20261212-010220-0d5832', created: true, backfill: true });
+    office2.events.emit('final', { gameId: '20261212-010220-0d5832', created: false });
+    await settle();
+    assert.equal(sent.length, 0);
+    office2.events.emit('final', { gameId: '20261212-010220-0d5832', created: true });
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].id, '123');
+    // A broken channel is logged, not thrown.
+    const office3 = { events: new EventEmitter() };
+    wireMedia({ channels: { fetch: async () => { throw new Error('Missing Access'); } } }, { office: office3, league, db, media, logger: quiet });
+    office3.events.emit('final', { gameId: '20261212-010220-0d5832', created: true });
+    await settle();
+  } finally {
+    config.mediaChannelId = old;
+  }
+});
+
+test('players of the week and standings come from this season\'s games', async () => {
+  const media = createMedia({ db, league, dir, renderer, logger: quiet });
+  const week = await media.weekData({ until: Date.now() + 1000 });
+  assert.ok(week.cards.length >= 1 && week.cards.length <= 4);
+  assert.equal(new Set(week.cards.map((c) => c.name.toLowerCase())).size, week.cards.length);
+  assert.ok(week.teams[week.cards[0].team]?.name);
+  const st = await media.standingsData();
+  const phi = st.groups[0].rows.find((r) => r.team === 'PHI');
+  assert.deepEqual([phi.w, phi.l], [2, 0]);
+});
+
+test('preview routes answer 404 for unknown games and 503 when rendering fails', async () => {
+  const app = express();
+  const broken = createMedia({ db, league, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-media-')), renderer: { render: async () => { throw new Error('no Chromium'); } }, logger: quiet });
+  mediaRoutes(app, broken, quiet);
+  const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/media/games/nope/final.png`)).status, 404);
+    assert.equal((await fetch(`${base}/media/games/20261212-010220-0d5832/secret.txt`)).status, 404);
+    assert.equal((await fetch(`${base}/media/games/20261212-010220-0d5832/final.png`)).status, 503);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('the cache drops its oldest entries past the size cap', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-cache-'));
+  for (const [i, name] of ['a', 'b', 'c'].entries()) {
+    fs.mkdirSync(path.join(d, name));
+    fs.writeFileSync(path.join(d, name, 'x.png'), Buffer.alloc(1000));
+    const t = new Date(Date.now() - (3 - i) * 60000);
+    fs.utimesSync(path.join(d, name), t, t);
+  }
+  assert.equal(pruneCache(d, 2500), 1);
+  assert.deepEqual(fs.readdirSync(d).sort(), ['b', 'c']);
+  fs.rmSync(d, { recursive: true, force: true });
+});

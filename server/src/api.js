@@ -1,5 +1,6 @@
 // HTTP API that Roblox game servers call. Every /v1 route needs the X-FBL-Game-Key header.
 import crypto from 'node:crypto';
+import { mediaRoutes } from './media.js';
 import express from 'express';
 import { LinkError } from './linking.js';
 import { LeagueError } from './league.js';
@@ -31,7 +32,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, media = null, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -184,6 +185,9 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
     });
     app.use('/public', pub);
   }
+
+  // Post-game graphics previews (src/media.js).
+  if (media) mediaRoutes(app, media, logger);
 
   app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
 

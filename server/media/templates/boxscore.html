@@ -1,0 +1,151 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; }
+  .head { display: grid; grid-template-columns: 1fr 520px; gap: 28px; padding: 30px 40px 10px; }
+
+  /* score bug */
+  .bug { display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
+  .bt { position: relative; display: grid; grid-template-columns: 96px 1fr 150px; align-items: center; height: 104px; background: var(--panel); overflow: hidden; }
+  .bt .chip { height: 100%; display: grid; place-items: center; background: var(--c); }
+  .bt .chip .badge { filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
+  .bt .nm { padding: 0 26px; }
+  .bt .nm .n { font: 900 46px/1 "Shoulders"; text-transform: uppercase; letter-spacing: .5px; }
+  .bt .nm .m { margin-top: 6px; font: 700 15px/1 "Barlow"; letter-spacing: 4px; color: var(--muted); text-transform: uppercase; display: flex; gap: 12px; align-items: center; }
+  .bt .nm .m .w { color: #07090d; background: var(--volt); padding: 4px 8px; letter-spacing: 3px; }
+  .bt .sc { height: 100%; display: grid; place-items: center; font: 900 84px/1 "Shoulders"; font-variant-numeric: tabular-nums; background: rgba(255,255,255,.03); clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%); }
+  .bt.lose .sc, .bt.lose .n { color: rgba(255,255,255,.4); }
+  .bt.win::after { content: ""; position: absolute; left: 96px; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, var(--a), transparent 70%); }
+  .bt.win .sc { color: #fff; background: linear-gradient(90deg, rgba(251,227,12,.12), rgba(251,227,12,.02)); }
+
+  /* leaders */
+  .leaders { background: var(--panel); padding: 18px 22px; display: flex; flex-direction: column; }
+  .leaders h4 { font: 800 15px/1 "Barlow"; letter-spacing: 5px; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+  .ld { flex: 1; display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+  .ld .k { font: 800 15px/1 "Barlow"; letter-spacing: 3px; color: var(--volt); }
+  .ld .p { font: 700 24px/1 "Barlow"; }
+  .ld .p small { margin-left: 8px; font: 700 13px/1 "Barlow"; letter-spacing: 2px; color: var(--muted); }
+  .ld .v { font: 800 34px/1 "Shoulders"; }
+
+  /* team tables */
+  .team { margin: 22px 40px 0; }
+  .band { position: relative; display: flex; align-items: center; gap: 18px; height: 64px; padding: 0 0 0 18px; background: linear-gradient(90deg, var(--c) 0%, color-mix(in srgb, var(--c) 35%, #0f131b) 55%, #0f131b 100%); overflow: hidden; }
+  .band::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, rgba(255,255,255,.06) 0 2px, transparent 2px 10px); mask: linear-gradient(90deg, #000, transparent 50%); }
+  .band .t { font: 900 34px/1 "Shoulders"; text-transform: uppercase; letter-spacing: 1px; color: var(--ink); }
+  .band .tag { font: 800 13px/1 "Barlow"; letter-spacing: 3px; padding: 6px 9px; border: 1px solid currentColor; color: var(--ink); opacity: .85; }
+  .band .tag.win { background: var(--volt); color: #07090d; border-color: var(--volt); opacity: 1; }
+  .band .tot { margin-left: auto; height: 100%; width: 140px; display: grid; place-items: center; font: 900 50px/1 "Shoulders"; background: #fff; color: #07090d; clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { font: 700 14px/1 "Barlow"; letter-spacing: 3px; color: var(--dim); text-transform: uppercase; text-align: center; padding: 14px 0 10px; border-bottom: 1px solid var(--line); }
+  th.l, td.l { text-align: left; padding-left: 18px; }
+  th.hl { color: var(--volt); box-shadow: inset 0 -2px 0 var(--volt); }
+  td { font: 700 26px/1 "Shoulders"; font-variant-numeric: tabular-nums; text-align: center; height: 52px; border-bottom: 1px solid var(--line); color: #dfe5ef; }
+  tr:nth-child(even) td { background: rgba(255,255,255,.018); }
+  td.nm { font: 700 24px/1 "Barlow"; color: #fff; }
+  td.nm .pos { display: inline-block; width: 34px; margin-right: 12px; font: 800 13px/1 "Barlow"; letter-spacing: 1px; color: var(--muted); text-align: center; padding: 5px 0; background: rgba(255,255,255,.06); }
+  td.nm .potg { margin-left: 12px; font: 800 12px/1 "Barlow"; letter-spacing: 3px; color: #07090d; background: var(--volt); padding: 5px 7px; vertical-align: 3px; }
+  tr.star { background: linear-gradient(90deg, rgba(251,227,12,.13), rgba(251,227,12,0) 70%); }
+  tr.star td { background: transparent !important; }
+  tr.star td:first-child { box-shadow: inset 4px 0 0 var(--volt); }
+  td.pts { color: #fff; font-weight: 900; font-size: 30px; }
+  td.z { color: var(--dim); }
+  td.g { font: 800 24px/1 "Barlow"; }
+  tr.gk td { background: rgba(255,255,255,.035) !important; }
+  tr.gk .gkline { font: 700 22px/1 "Barlow"; color: #cfd6e2; letter-spacing: .5px; text-align: left; padding-left: 8px; }
+  tr.gk .gkline b { font: 800 26px/1 "Shoulders"; color: #fff; margin-right: 6px; }
+  tr.gk .gkline span { margin-right: 34px; }
+  tr.gk .gkline small { font: 700 14px/1 "Barlow"; letter-spacing: 3px; color: var(--muted); }
+  tr.total td { font-weight: 800; color: var(--muted); border-bottom: none; background: transparent !important; }
+  tr.total td.l { font: 800 16px/1 "Barlow"; letter-spacing: 4px; }
+
+  .legend { margin: 18px 40px 0; font: 600 14px/1.4 "Barlow"; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; }
+  .footer { margin-top: 18px; }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc;
+const A = FBL.team(d, d.away), H = FBL.team(d, d.home);
+const sa = d.score[d.away], sh = d.score[d.home];
+const winAbbr = sh > sa ? d.home : d.away;
+const isPotg = (abbr, p) => d.potg && d.potg.team === abbr && d.potg.name === p.name;
+
+const bugRow = (t, s, side) => `<div class="bt ${t.abbr === winAbbr ? "win" : "lose"}" style="--c:${FBL.wash(t)};--a:${FBL.accent(t)}">
+  <div class="chip">${FBL.badge(t, 70)}</div>
+  <div class="nm"><div class="n">${E(t.name)}</div>
+    <div class="m">${side}${t.record ? " · " + E(t.record) : ""}${t.abbr === winAbbr ? '<span class="w">WIN</span>' : ""}</div></div>
+  <div class="sc">${s}</div></div>`;
+
+// game leaders across both teams
+const all = [];
+for (const abbr of [d.away, d.home]) for (const p of d.players[abbr] || []) all.push({ ...p, team: abbr });
+const lead = (k, label, pool = all.filter(p => p.pos !== "GK"), fmt) => {
+  const p = [...pool].sort((a, b) => (b[k] || 0) - (a[k] || 0))[0];
+  return p ? `<div class="ld"><span class="k">${label}</span><span class="p">${E(p.name)}<small>${p.team}</small></span><span class="v">${fmt ? fmt(p) : p[k]}</span></div>` : "";
+};
+const gks = all.filter(FBL.keeps);
+
+const cols = [["min", "MIN"], ["pts", "PTS"], ["ast", "AST"], ["shots", "SHOTS"], ["shp", "SH%"], ["tka", "TKA"], ["int", "INT"], ["to", "TO"], ["grd", "RTG"]];
+function table(abbr) {
+  const t = FBL.team(d, abbr), ps = d.players[abbr] || [];
+  const fs = ps.filter(p => p.pos !== "GK").sort((a, b) => b.pts - a.pts || b.ast - a.ast);
+  const gk = ps.filter(FBL.keeps);
+  const T = { min: 0, pts: 0, ast: 0, sm: 0, sa: 0, tka: 0, int: 0, to: 0 };
+  fs.forEach(p => { for (const k in T) T[k] += p[k] || 0; });
+  gk.filter(p => p.pos === "GK").forEach(p => { T.ast += p.ast || 0; T.int += p.int || 0; T.tka += p.tka || 0; T.to += p.to || 0; });
+  const cell = (k, v) => `<td class="${k === "pts" ? "pts" : ""} ${v === 0 ? "z" : ""}">${v}</td>`;
+  const rows = fs.map(p => {
+    const g = FBL.grade(p);
+    return `<tr class="${isPotg(abbr, p) ? "star" : ""}">
+      <td class="l nm"><span class="pos">F</span>${E(p.name)}${isPotg(abbr, p) ? '<span class="potg">POTG</span>' : ""}</td>
+      ${cell("min", E(p.minText || (+p.min).toFixed(1)))}${cell("pts", p.pts)}${cell("ast", p.ast)}
+      <td>${p.sm}-${p.sa}</td><td>${p.sa ? FBL.pct(p.sm, p.sa) + "%" : "—"}</td>
+      ${cell("tka", p.tka)}${cell("int", p.int)}${cell("to", p.to)}
+      <td class="g" style="color:${FBL.gradeColor(g)}">${g}</td></tr>`;
+  }).join("");
+  const gkRows = gk.map(p => {
+    const dual = p.pos !== "GK", g = dual ? "" : FBL.grade(p);
+    return `<tr class="gk ${isPotg(abbr, p) ? "star" : ""}">
+      <td class="l nm"><span class="pos">GK</span>${E(p.name)}${isPotg(abbr, p) ? '<span class="potg">POTG</span>' : ""}</td>
+      <td>${dual ? "—" : E(p.minText || (+p.min).toFixed(1))}</td>
+      <td colspan="7" class="gkline">
+        <span><b>${p.sv}</b><small>SAVES</small></span>
+        <span><b>${p.ga}</b><small>GOALS ALLOWED</small></span>
+        <span><b>${(FBL.sv(p.sv, p.ga) * 100).toFixed(1)}%</b><small>SAVE %</small></span>
+        ${dual ? '<span><small>ALSO PLAYED FIELD</small></span>' : `<span><b>${p.ast || 0}</b><small>AST</small></span>`}</td>
+      <td class="g" style="color:${FBL.gradeColor(g)}">${g}</td></tr>`;
+  }).join("");
+  const ink = FBL.lum(FBL.wash(t)) > 170 ? "#07090d" : "#fff";
+  return `<div class="team">
+    <div class="band" style="--c:${FBL.wash(t)};--ink:${ink}">${FBL.badge(t, 48)}<span class="t">${E(t.name)}</span>
+      ${d.neutral ? "" : `<span class="tag">${abbr === d.home ? "HOME" : "AWAY"}</span>`}${abbr === winAbbr ? '<span class="tag win">WIN</span>' : ""}
+      <span class="tot">${d.score[abbr]}</span></div>
+    <table>
+      <colgroup><col style="width:420px"><col span="9"></colgroup>
+      <tr><th class="l">Player</th>${cols.map(([k, l]) => `<th class="${k === "pts" ? "hl" : ""}">${l}</th>`).join("")}</tr>
+      ${rows}${gkRows}
+      <tr class="total"><td class="l">TEAM</td><td></td><td>${T.pts}</td><td>${T.ast}</td><td>${T.sm}-${T.sa}</td><td>${FBL.pct(T.sm, T.sa)}%</td><td>${T.tka}</td><td>${T.int}</td><td>${T.to}</td><td></td></tr>
+    </table></div>`;
+}
+
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Box Score</span></div>
+    <div class="ctx">${E(d.stage)}${d.week ? " · Week " + d.week : ""} · ${E(d.venue || "")}</div>
+    <div class="right"><span class="pill live">${d.ot ? "Final · OT" : "Final"}</span><span class="pill volt">Official</span></div>
+  </div>
+  <div class="head">
+    <div class="bug">${bugRow(A, sa, d.neutral ? "" : "Away")}${bugRow(H, sh, d.neutral ? "" : "Home")}</div>
+    <div class="leaders"><h4>Game Leaders</h4>
+      ${lead("pts", "PTS")}${lead("ast", "AST")}${lead("tka", "TKA")}${lead("int", "INT")}
+      ${lead("sv", "SAVES", gks, p => `${p.sv}<small style="font:700 14px Barlow;color:var(--muted);margin-left:6px">${(FBL.sv(p.sv, p.ga) * 100).toFixed(0)}%</small>`)}
+    </div>
+  </div>
+  ${table(d.away)}
+  ${table(d.home)}
+  <div class="legend">PTS points · AST assists · SHOTS made-attempted · TKA takeaways · INT interceptions · TO turnovers · RTG FBL game rating</div>
+  <div class="footer"><span><b>${A.abbr} ${sa}</b> &nbsp;${d.neutral ? "vs" : "@"}&nbsp; <b>${H.abbr} ${sh}</b> · ${E(d.date || "")}</span><span>Stats auto-tracked · Flickball League</span></div>`;
+FBL.ready();
+</script></body></html>

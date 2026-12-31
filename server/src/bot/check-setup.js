@@ -1,4 +1,5 @@
 // /check-setup: tells staff what is still missing in this Discord server, so nobody has to read the server's logs.
+import { memoryLimitMb } from '../media.js';
 import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
@@ -24,6 +25,7 @@ export function healthStatus(client, { cfg = config, env = process.env, backups 
     league: cfg.leagueShort,
     storage: storageKind(cfg, env),
     ...(backups?.enabled ? { backups: backups.list().length, lastBackupAt: backups.list()[0]?.at ?? null } : {}),
+    memoryMb: memoryLimitMb(),
     bot: !cfg.discordToken ? 'off' : online ? 'online' : 'offline',
     ...(online ? { inLeagueDiscord: client.guilds.cache.has(cfg.discordGuildId), readsResultPosts: client.options.intents.has(GatewayIntentBits.MessageContent) } : {}),
   };
