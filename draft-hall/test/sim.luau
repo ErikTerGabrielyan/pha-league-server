@@ -293,6 +293,29 @@ check(not w.act(fan, "section"), "a fan has no section")
 check(w.act(owner, "section"), "the owner is seated")
 local desk = Mock.data(owner.Character:FindFirstChildOfClass("Humanoid")).seat
 check(desk and desk:GetAttribute("Desk") and desk.Parent == section, "at their own desk")
+local deskSeats = 0
+for _, c in section:GetChildren() do
+	if c.Name == "TeamSeat" and c:GetAttribute("Desk") then deskSeats += 1 end
+end
+check(deskSeats == 3, "three chairs at the owner's table")
+do -- what the furniture shows
+	local shown = {}
+	for _, g in oc.gui:GetChildren() do
+		if g.Name == "DraftSign" and g.Adornee then
+			local slot = g.Adornee:GetAttribute("Slot")
+			if slot == 1 or slot == 0 then
+				local words = {}
+				for _, d in g:GetDescendants() do
+					if d:IsA("TextLabel") then table.insert(words, d.Text) end
+				end
+				shown[g.Adornee.Name] = table.concat(words, " ")
+			end
+		end
+	end
+	check(shown.LeagueSeal == "FBL", "the league's mark is on the podium")
+	check(shown.TableLogo ~= nil and #shown.TableLogo > 0, "the team's logo is in the table")
+	check(shown.Tablet ~= nil and (shown.Tablet:find("#%d") or shown.Tablet:find("DONE")) ~= nil, "the tablet shows the next pick")
+end
 local function sit(who, seat)
 	Mock.task.spawn(function() seat:Sit(who.Character:FindFirstChildOfClass("Humanoid")) end)
 	Mock.advance(0.5)

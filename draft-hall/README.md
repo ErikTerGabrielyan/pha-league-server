@@ -32,7 +32,8 @@ Change `SaveName` in Config for each new draft.
 - **Scouting** is on everyone's button bar. It searches the players still on the board and updates as picks are made. Starred players go on a private list that is saved between visits. Anyone who gets taken stays on the list, marked with who took them.
 - When a team is on the clock, the same window opens by itself for its owner and coaches, starting on their list. Picking takes two presses.
 - Owners come from the league server once it's connected. Until then they come from `Owners` in Teams and the last league rosters.
-- Each team gets a section with its business card, both jerseys, a desk and 20 seats. Only the team can sit there (`Sections.TeamSeatsOnly`).
+- Each team gets a section with its business card, both jerseys, a walnut and marble owner's table for three and 20 seats. Only the team can sit there (`Sections.TeamSeatsOnly`).
+- The furniture (tables, chairs, hosts' desk, podium) is plain Roblox parts, so it can be recolored in Studio. To change every table at once, edit `build/furniture.luau` and rebuild. The logo in the table, the lamps, the glow and the tablets follow whichever team has the section.
 - Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
 - A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 

@@ -2,6 +2,7 @@
 -- Everything in the hall that wears a team's name or colors: desk signs, business cards, wall banners and light strips.
 local Players = game:GetService("Players")
 
+local Config = require(script.Parent.Config) :: any
 local Ui = require(script.Parent.Ui)
 local Util = require(script.Parent.Util)
 local Who = require(script.Parent.Who)
@@ -13,6 +14,21 @@ type Sign = { frame: Frame, slot: number, draw: (Frame, any, boolean) -> (), key
 local signs: { Sign } = {}
 local strips: { [BasePart]: number } = {}
 local state: any = nil
+
+-- The team's next pick that hasn't been made, counting the one they're on.
+local function nextPick(code: string): any?
+	local d = state.draft
+	local made = {}
+	for _, p in d.picks do
+		made[p.overall] = true
+	end
+	for i = d.current, #d.slots do
+		if d.slots[i].team == code and not made[i] and not d.slots[i].skipped then
+			return d.slots[i]
+		end
+	end
+	return nil
+end
 
 -- Part of the desk in front of the owner.
 local function desk(f: Frame, entry: any, live: boolean)
@@ -59,6 +75,34 @@ local function banner(f: Frame, entry: any, _live: boolean)
 	Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 576, W = 420, Size = 120, Align = "Center", Fit = true })
 end
 
+-- The logo set into the marble of the owner's table.
+local function inlay(f: Frame, entry: any, _live: boolean)
+	Ui.crest(f, 15, 15, 270, entry.team)
+end
+
+-- The tablets on the owner's table: when their next pick is.
+local function tablet(f: Frame, entry: any, live: boolean)
+	local team = entry.team
+	local bright = Util.bright(team)
+	Ui.fade(f, 0, 0, 360, 240, Util.color(team.Primary), C.black, 90)
+	Ui.box(f, 0, 0, 360, 6, bright)
+	Ui.crest(f, 18, 24, 84, team)
+	Ui.text(f, { Text = if live then "YOU'RE UP" else "NEXT PICK", X = 118, Y = 28, W = 226, Size = 44, Weight = "medium", Fit = true })
+	local pick = nextPick(team.Code)
+	Ui.text(f, { Text = if pick then `#{pick.overall}` else "DONE", X = 118, Y = 68, W = 226, Size = 100, Color = bright, Fit = true })
+	Ui.text(f, { Text = if pick then `ROUND {pick.round}` else "NO PICKS LEFT", X = 18, Y = 182, W = 324, Size = 38, Color = C.muted, Weight = "medium", Fit = true })
+end
+
+-- The league's logo on the podium.
+local function seal(f: Frame)
+	local logo = Util.image(Config.Event.Logo)
+	if logo ~= "" then
+		Ui.image(f, 20, 20, 260, 260, logo)
+	else
+		Ui.text(f, { Text = Config.Event.League, X = 10, Y = 0, W = 280, H = 300, Size = 150, Align = "Center", Color = C.accent, Fit = true })
+	end
+end
+
 local function empty(f: Frame, w: number, h: number)
 	Ui.text(f, { Text = "FBL", X = 0, Y = 0, W = w, H = h, Size = math.min(h, w) * 0.6, Align = "Center", Color = C.light })
 end
@@ -74,9 +118,16 @@ local function refresh()
 		return entry, entry ~= nil and slot ~= nil and slot.team == code and state.draft.phase == "live"
 	end
 	for _, s in signs do
+		if s.slot == 0 then -- the league's own, drawn once
+			if s.key == "" then
+				s.key = "league"
+				s.draw(s.frame, nil, false)
+			end
+			continue
+		end
 		local entry, live = at(s.slot)
 		local owner = if entry then Who.owner(entry) else nil
-		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{live}{owner and owner.name}` else "none"
+		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{live}{owner and owner.name}{if s.draw == tablet then (nextPick(entry.team.Code) or { overall = 0 }).overall else ""}` else "none"
 		if s.key ~= key then
 			s.key = key
 			s.frame:ClearAllChildren()
@@ -96,6 +147,9 @@ end
 local KINDS: { [string]: any } = {
 	Sign = { w = 400, h = 100, draw = desk, faces = { Enum.NormalId.Back, Enum.NormalId.Front } },
 	Card = { w = 700, h = 400, draw = card, faces = { Enum.NormalId.Back, Enum.NormalId.Front } },
+	TableLogo = { w = 300, h = 300, draw = inlay, faces = { Enum.NormalId.Back }, near = 90, clear = true },
+	Tablet = { w = 360, h = 240, draw = tablet, faces = { Enum.NormalId.Back }, near = 90 },
+	LeagueSeal = { w = 300, h = 300, draw = seal, faces = { Enum.NormalId.Back } },
 	Banner = { w = 480, h = 800, draw = banner, faces = { Enum.NormalId.Front } },
 }
 
@@ -122,9 +176,13 @@ function Signs.add(part: Instance)
 			CanvasSize = Vector2.new(kind.w, kind.h),
 			LightInfluence = 0,
 			ResetOnSpawn = false,
-			MaxDistance = 400,
+			MaxDistance = kind.near or 400,
 		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-		table.insert(signs, { frame = Ui.box(gui, 0, 0, kind.w, kind.h, C.black), slot = section, draw = kind.draw, key = "" })
+		local frame = Ui.box(gui, 0, 0, kind.w, kind.h, C.black)
+		if kind.clear then -- let the marble show around the logo
+			frame.BackgroundTransparency = 1
+		end
+		table.insert(signs, { frame = frame, slot = section, draw = kind.draw, key = "" })
 	end
 end
 

@@ -3,6 +3,7 @@ local roblox = require("@lune/roblox")
 local Instance, Vector3, CFrame, Color3, Enum = roblox.Instance, roblox.Vector3, roblox.CFrame, roblox.Color3, roblox.Enum
 local NumberSequence, NumberSequenceKeypoint, NumberRange, ColorSequence = roblox.NumberSequence, roblox.NumberSequenceKeypoint, roblox.NumberRange, roblox.ColorSequence
 local Vector2 = roblox.Vector2
+local buildFurniture = require("./furniture")
 
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -46,6 +47,23 @@ return function(sections: number)
 		return p
 	end
 
+	local seatCount = 0
+	local function seat(parent, name, cf)
+		seatCount += 1
+		return part(parent, name, V(3, 0.5, 2.4), cf, SEAT, M.Fabric, "Seat")
+	end
+	-- These strips always wear the color of the section's own team.
+	local function teamGlow(parent, slot, size, cf)
+		local p = part(parent, "TeamGlow", size, cf, STEEL, M.Neon)
+		p.CanCollide = false
+		p.CastShadow = false
+		p:SetAttribute("Slot", slot)
+		return p
+	end
+	local furniture = buildFurniture(part, teamGlow, function()
+		seatCount += 1
+	end)
+
 	-- ------------------------------------------------------------ room
 	local depth, midZ = Z1 - Z0, (Z0 + Z1) / 2
 	part(room, "Floor", V(X * 2, 2, depth), V(0, -1, midZ), FLOOR, M.Slate)
@@ -77,22 +95,8 @@ return function(sections: number)
 	pad.Shape = Enum.PartType.Cylinder
 	local ring = glow(stage, V(0.6, 15.4, 15.4), CFrame.new(0, 5.5, -70) * CFrame.Angles(0, 0, math.pi / 2))
 	ring.Shape = Enum.PartType.Cylinder
-	-- Podium.
-	local pz = -60
-	part(stage, "Podium", V(6, 4.4, 3), V(-44, 7.4, pz), DARK, M.Metal)
-	part(stage, "PodiumTop", V(7, 0.4, 4), CFrame.new(-44, 9.8, pz) * CFrame.Angles(math.rad(-12), 0, 0), STEEL, M.Metal)
-	glow(stage, V(5.2, 0.3, 0.2), V(-44, 8.8, pz + 1.55))
-	part(stage, "Mic", V(0.2, 1.6, 0.2), CFrame.new(-44, 10.8, pz - 0.6) * CFrame.Angles(math.rad(20), 0, 0), rgb(10, 10, 12), M.Metal)
-	-- A hosts' desk on the other side.
-	part(stage, "HostDesk", V(18, 3, 4), V(48, 6.7, pz), DARK, M.Metal)
-	part(stage, "HostDeskTop", V(19, 0.4, 5), V(48, 8.4, pz), STEEL, M.Metal)
-	glow(stage, V(18, 0.3, 0.2), V(48, 7.6, pz + 2.1))
-	for i = -1, 1 do
-		local seat = part(stage, "HostSeat", V(2.6, 0.6, 2.6), CFrame.new(48 + i * 6, 7, pz - 4) * CFrame.Angles(0, math.pi, 0), SEAT, M.Fabric, "Seat")
-		part(stage, "SeatBack", V(2.6, 3, 0.5), V(48 + i * 6, 8.6, pz - 5.4), SEAT, M.Fabric)
-		part(stage, "SeatPost", V(0.6, 1.6, 0.6), V(48 + i * 6, 6, pz - 4), STEEL, M.Metal)
-		seat.CanTouch = true
-	end
+	furniture.podium(stage, CFrame.new(-44, 5.25, -62), glow)
+	furniture.hostDesk(stage, CFrame.new(50, 5.25, -58), glow)
 	-- Smoke jets along the front edge.
 	for i = -4, 4 do
 		if i ~= 0 then
@@ -140,19 +144,6 @@ return function(sections: number)
 	screen("Right", 45.5, 78, CFrame.new(116, 66, -95.5) * CFrame.Angles(0, math.rad(-24), 0))
 
 	-- ------------------------------------------------------------ team sections
-	local seatCount = 0
-	local function seat(parent, name, cf)
-		seatCount += 1
-		return part(parent, name, V(3, 0.5, 2.4), cf, SEAT, M.Fabric, "Seat")
-	end
-	-- These strips always wear the color of the section's own team.
-	local function teamGlow(parent, slot, size, cf)
-		local p = part(parent, "TeamGlow", size, cf, STEEL, M.Neon)
-		p.CanCollide = false
-		p.CastShadow = false
-		p:SetAttribute("Slot", slot)
-		return p
-	end
 	for i = 1, sections do
 		local row, col = (i - 1) // 6, (i - 1) % 6
 		local x, z = (col - 2.5) * 49 + (if col >= 3 then 9 else -9), -18 + row * 48
@@ -174,16 +165,11 @@ return function(sections: number)
 				end
 			end
 		end
-		-- The owner's desk, with the team's name on it.
-		local dx, dz = x - 11, z - 14
-		part(s, "Desk", V(20, 0.5, 5), V(dx, h + 3, dz), rgb(22, 25, 33), M.Metal)
-		part(s, "DeskFront", V(20, 2.8, 0.5), V(dx, h + 1.4, dz - 2.2), DARK, M.Metal)
-		local sign = part(s, "Sign", V(10, 2.5, 0.3), V(dx, h + 4.5, dz - 1.9), rgb(6, 8, 12))
-		sign:SetAttribute("Slot", i)
+		-- The owner's table, and leather chairs for the owner and two others.
+		local desk = CFrame.new(x - 11, h + 0.1, z - 13.6)
+		furniture.ownerTable(s, i, desk)
 		for k = -1, 1 do
-			seat(s, "TeamSeat", V(dx + k * 6, h + 1.8, dz + 4.6)):SetAttribute("Desk", true)
-			part(s, "SeatBack", V(3, 2.6, 0.5), V(dx + k * 6, h + 3.2, dz + 6), SEAT, M.Fabric)
-			part(s, "SeatPost", V(0.6, 1.6, 0.6), V(dx + k * 6, h + 0.8, dz + 4.6), STEEL, M.Metal)
+			furniture.chair(s, "TeamSeat", desk * CFrame.new(k * 5.6, 0, 4.3)):SetAttribute("Desk", true)
 		end
 		-- Both jerseys on a plinth, turned to the team, and the business card above them.
 		local spot = part(s, "JerseySpot", V(15, 1.4, 6), CFrame.new(x + 13, h + 0.7, z - 14) * CFrame.Angles(0, math.pi, 0), DARK, M.Metal)
