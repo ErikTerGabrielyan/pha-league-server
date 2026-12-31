@@ -152,3 +152,12 @@ test('standings leave out folded teams that never played', async () => {
   assert.ok(!st.groups[0].rows.some((r) => r.team === 'WPG'));
   assert.ok(st.groups[0].rows.some((r) => r.team === 'NOR'));
 });
+
+test('cached images made with an older look are rendered again', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-media-'));
+  const media = createMedia({ db, league, dir: d, renderer, logger: quiet });
+  const first = await media.renderGame('20261212-010220-0d5832');
+  assert.equal((await media.renderGame('20261212-010220-0d5832')).cached, true);
+  fs.writeFileSync(path.join(first.dir, 'version'), 'old-look');
+  assert.equal((await media.renderGame('20261212-010220-0d5832')).cached, false);
+});

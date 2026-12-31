@@ -10,6 +10,7 @@
 //   GET /media/week.png        Players of the Week (best single-game lines of the last 7 days)
 //   GET /media/standings.png   current-season standings
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { config } from './config.js';
@@ -26,6 +27,26 @@ export function memoryLimitMb() {
   const limit = process.constrainedMemory?.() ?? 0;
   return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
 }
+
+// A fingerprint of the templates and the pipeline code. Cached images made with an older look are re-rendered.
+let looksCache = null;
+export function looksVersion() {
+  if (looksCache) return looksCache;
+  const h = crypto.createHash('sha1');
+  for (const sub of ['templates', 'pipeline', 'config']) {
+    const d = path.join(MEDIA_ROOT, sub);
+    if (!fs.existsSync(d)) continue;
+    for (const f of fs.readdirSync(d).sort()) h.update(f).update(fs.readFileSync(path.join(d, f)));
+  }
+  return (looksCache = h.digest('hex').slice(0, 12));
+}
+const stampOk = (file) => {
+  try {
+    return fs.readFileSync(file, 'utf8').trim() === looksVersion();
+  } catch {
+    return false;
+  }
+};
 
 const load = (m) => require(path.join(MEDIA_ROOT, m));
 
@@ -128,7 +149,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     if (inflight.has(key)) return inflight.get(key);
     const job = (async () => {
       const out = path.join(dir, 'games', key.replace(/[^A-Za-z0-9-]/g, ''));
-      const have = GAME_FILES.every((f) => fs.existsSync(path.join(out, f)));
+      const have = GAME_FILES.every((f) => fs.existsSync(path.join(out, f))) && stampOk(path.join(out, 'version'));
       if (have && !force) {
         return { dir: out, data: safeJson(fs.readFileSync(path.join(out, 'data.json'), 'utf8'), null), recap: safeJson(fs.readFileSync(path.join(out, 'recap.json'), 'utf8'), null), files: GAME_FILES.slice(0, 3).map((f) => path.join(out, f)), cached: true };
       }
@@ -147,6 +168,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       const recap = await writer().writeRecap(data, { logger });
       fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
       fs.writeFileSync(path.join(out, 'recap.json'), JSON.stringify(recap, null, 2));
+      fs.writeFileSync(path.join(out, 'version'), looksVersion());
       pruneCache(path.join(dir, 'games'));
       return { dir: out, data, recap, files, cached: false };
     })().finally(() => inflight.delete(key));
@@ -227,10 +249,11 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     if (inflight.has(key)) return inflight.get(key);
     const job = (async () => {
       const file = path.join(dir, `${kind}.png`);
-      if (!force && fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < maxAgeMs) return { file, cached: true };
+      if (!force && fs.existsSync(file) && stampOk(`${file}.version`) && Date.now() - fs.statSync(file).mtimeMs < maxAgeMs) return { file, cached: true };
       const data = kind === 'week' ? await weekData() : await standingsData();
       if (!data) return null;
       await r().render(kind === 'week' ? 'potg-week' : 'standings', data, file, { avatars: config.robloxLookup !== false });
+      fs.writeFileSync(`${file}.version`, looksVersion());
       return { file, data, cached: false };
     })().finally(() => inflight.delete(key));
     inflight.set(key, job);
