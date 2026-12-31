@@ -134,6 +134,8 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       }
       const result = await gameResult(key);
       if (!result) return null;
+      // A forfeit has no box score, so there is nothing to draw.
+      if (!Object.values(result.box).some((t) => t.players.length)) return null;
       const data = adapter().toTemplateData(result, { league: config.leagueShort || 'FBL', stage: result.seasonLabel, teams: await teamRegistry(), date: isoDate(result.startsAt) });
       fs.mkdirSync(out, { recursive: true });
       const files = [];
@@ -291,7 +293,7 @@ export function mediaRoutes(app, media, logger = console) {
     if (!GAME_FILES.includes(file) || !/^[A-Za-z0-9-]{1,32}$/.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
     try {
       const out = await media.renderGame(req.params.id);
-      if (!out) return res.status(404).json({ error: 'not_found', message: 'No final game with that ID.' });
+      if (!out) return res.status(404).json({ error: 'not_found', message: 'No final game with a box score under that ID.' });
       send(res, path.join(out.dir, file));
     } catch (err) {
       logger.warn(`[media] preview ${req.params.id}: ${err.message}`);

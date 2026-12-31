@@ -33,6 +33,10 @@ async function browser() {
   browserP = puppeteer.launch({
     executablePath: exe,
     headless: true,
+    // Leave stop signals to Node, or a redeploy would close the browser but keep the server running.
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
     args: ["--no-sandbox", "--disable-dev-shm-usage", "--allow-file-access-from-files", "--font-render-hinting=none", "--disable-gpu", "--no-zygote"],
   });
   const b = await browserP.catch((e) => {
