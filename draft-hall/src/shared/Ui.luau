@@ -288,6 +288,10 @@ function Ui.dress(model: Model, team: any, which: string)
 		if kit.Pants and kit.Pants ~= 0 then
 			Ui.new("Pants", { PantsTemplate = Util.image(kit.Pants) }, model)
 		end
+		if ownPants and not model:FindFirstChildOfClass("Pants") then -- the blank figure: bare gray legs would look unfinished
+			local colors = model:FindFirstChildOfClass("BodyColors") or Ui.new("BodyColors", {}, model)
+			colors.LeftLegColor3, colors.RightLegColor3 = Util.color(team.Secondary), Util.color(team.Secondary)
+		end
 		return
 	end
 	local home = which == "Home"

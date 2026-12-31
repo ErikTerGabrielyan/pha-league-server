@@ -52,8 +52,10 @@ function Jersey.make(team: any, which: string): Model?
 	-- Under the cloth, so nothing gray shows where the picture is see-through.
 	local t = colorsOf(team, which)
 	local colors = m:FindFirstChildOfClass("BodyColors") or Ui.new("BodyColors", {}, m)
-	local sleeves = Util.color(if team[which] then t.Primary else t.Secondary)
-	colors.TorsoColor3 = Util.color(t.Primary)
+	local kit = team[which]
+	local cloth = Util.color(if kit and kit.Cloth then kit.Cloth else t.Primary)
+	local sleeves = if kit then cloth else Util.color(t.Secondary)
+	colors.TorsoColor3 = cloth
 	colors.LeftArmColor3, colors.RightArmColor3 = sleeves, sleeves
 	return m
 end
