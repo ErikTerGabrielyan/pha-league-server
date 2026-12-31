@@ -6,6 +6,8 @@
 -- They are led there with a normal walk. Anyone who gets stuck, or is pressing keys, is put on the spot instead.
 local Players = game:GetService("Players")
 
+local Stage = require(script.Parent.Stage)
+
 local Podium = {}
 
 local FRONT = -52 -- the edge of the stage; it runs away from the seats, toward -Z
@@ -105,6 +107,7 @@ local function bring(player: Player, at: Vector3): Visit?
 	end
 	put(h, r, at)
 	r.CFrame *= CFrame.Angles(0, math.pi, 0) -- facing the stage
+	task.wait(0.3) -- a walk that starts right after a jump goes nowhere
 	return v
 end
 
@@ -182,7 +185,7 @@ function Podium.up(player: Player): boolean
 			walk(v, { beside, spot })
 		else
 			v = bring(player, STEPS)
-			if v then
+			if v and v.leg == 0 then -- unless they were called to center stage already
 				walk(v, { Vector3.new(0, DECK, FRONT - 3), beside, spot })
 			end
 		end
@@ -198,7 +201,8 @@ function Podium.celebrate(team: string, drafted: Player?, seconds: number, stand
 	if v and not here(v) then
 		v = nil
 	end
-	if owner == drafted then
+	local own = owner ~= nil and owner == drafted
+	if own then
 		drafted = nil -- an owner who drafts themselves holds it alone
 	elseif drafted then
 		local _, humanoid, root = parts(drafted)
@@ -260,6 +264,9 @@ function Podium.celebrate(team: string, drafted: Player?, seconds: number, stand
 		return
 	end
 	local a, b = still[1], still[2]
+	if b or avatar or own or a.player == drafted then
+		Stage.lower() -- they're in the photo, so the big avatar goes
+	end
 	jersey(team, a.player.UserId, if b then b.player.UserId elseif avatar and a == first then 0 else nil)
 	task.wait(seconds)
 	if turn == mine then

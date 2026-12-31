@@ -96,6 +96,18 @@ function Stage.clear()
 	end
 end
 
+-- Sinks the big avatar back into its pad, so the player isn't in the jersey photo twice.
+function Stage.lower()
+	turn += 1 -- one that's still loading stays away too
+	local old = current
+	current = nil
+	local root = old and old:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if old and root then
+		TweenService:Create(root, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = root.CFrame - Vector3.new(0, 12, 0) }):Play()
+		task.delay(0.5, old.Destroy, old)
+	end
+end
+
 -- Raises the player's real avatar on the pad in the team's jersey. Yields while Roblox loads the avatar.
 function Stage.show(pad: BasePart, userId: string, team: any, settings: any)
 	Stage.clear()

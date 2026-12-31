@@ -485,7 +485,9 @@ check(w.server.workspace.DraftHall:GetAttribute("JerseyBy") == OWNER and w.serve
 local double = w.server.workspace.DraftHall:FindFirstChild("StandIn")
 check(double and w.server.workspace.DraftHall:GetAttribute("JerseyWith") == 0 and math.abs(double.HumanoidRootPart.Position.X + home.Position.X) < 1 and home.Anchored, "the player's avatar holds the other side, and nobody moves")
 snap(ec, "pick")
-for _ = 1, 14 do w.frames(30) end
+w.frames(30)
+check(not w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "and the big avatar made way")
+for _ = 1, 13 do w.frames(30) end
 check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
 check((home.Position - before).Magnitude < 1 and owner.Character.Humanoid.SeatPart == desk, "the owner is back in their seat")
 check(not room.Visible, "the draft room closes after the pick")
@@ -551,7 +553,9 @@ do -- the jersey, as the crowd sees it: a team with a shirt picture, and one wit
 		Mock.solve(seen.Character)
 		if code == "NOR" then Mock.solve(double) end
 		local held = ec.workspace:FindFirstChild("HeldJersey")
-		check(held and (code == "TOR") == (ec.gui:FindFirstChild("HeldJerseyFront") ~= nil), `{code} has a jersey to hold up`)
+		local front = ec.gui:FindFirstChild("HeldJerseyFront")
+		check(held and front and (code == "NOR") == (front:FindFirstChildOfClass("ImageLabel") ~= nil), `{code} has a jersey to hold up`)
+		check(held.PhotoLight.CFrame.LookVector.Z < -0.9, "lit from the front")
 		local grip = (seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position
 		check(held.Torso.Position.Z > seen.Character.Torso.Position.Z + 1 and grip.Z > seen.Character.Torso.Position.Z + 1, "held out in front, toward the crowd")
 		if code == "NOR" then

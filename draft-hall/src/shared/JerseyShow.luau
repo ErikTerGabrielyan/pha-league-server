@@ -59,9 +59,26 @@ local function make(team: any)
 	local sleeves = Util.color(if team.Home then team.Primary else team.Secondary)
 	colors.TorsoColor3 = Util.color(team.Primary)
 	colors.LeftArmColor3, colors.RightArmColor3 = sleeves, sleeves
+	-- A soft light from the crowd's side, so faces and the jersey aren't lit only from above.
+	local lamp = Ui.new("Part", {
+		Name = "PhotoLight", Size = Vector3.one, Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+		CFrame = CFrame.lookAt(Vector3.new(0, 14, -34), Vector3.new(0, 7.5, -57.5)),
+	}, m)
+	Ui.new("SpotLight", { Face = Enum.NormalId.Front, Angle = 45, Range = 45, Brightness = 1.8, Color = Color3.fromRGB(255, 246, 235), Shadows = false }, lamp)
 	m.Parent = workspace
 	model = m
-	if not team.Home then
+	if team.Home then
+		-- Roblox blurs shirts this close up, so the front of the same picture goes on top at full size.
+		local g = Ui.new("SurfaceGui", {
+			Name = "HeldJerseyFront", Adornee = m:FindFirstChild("Torso"), Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+			CanvasSize = Vector2.new(540, 600), LightInfluence = 1, ResetOnSpawn = false,
+		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
+		Ui.new("ImageLabel", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = Util.image(team.Home.Shirt),
+			ImageRectOffset = Vector2.new(231, 74), ImageRectSize = Vector2.new(128, 128),
+		}, g)
+		gui = g
+	else
 		local on = Util.onTeam(team)
 		local g = Ui.new("SurfaceGui", {
 			Name = "HeldJerseyFront", Adornee = m:FindFirstChild("Torso"), Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
