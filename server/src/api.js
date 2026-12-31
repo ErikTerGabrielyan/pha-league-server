@@ -92,6 +92,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         res.json({ ok: true, saved: true, game });
         onFinal(game);
       } catch (err) {
+        if (err.code === 'not_league_game') return res.json({ ok: true, saved: false, reason: err.message });
         next(err);
       }
     });

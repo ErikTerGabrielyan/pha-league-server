@@ -47,6 +47,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 - The bot never creates roles on start (`CREATE_TEAM_ROLES=false`), and posts no welcome message.
 - League Administrators, Board of Directors and server admins can sign, release and trade. They can also use `/import-results`, `/new-season`, `/team` and `/team-owner`, which PHA keeps for server admins (`STAFF_RUN_LEAGUE=true`).
 - It refuses commands from any Discord server other than FBL's.
+- A game only counts when both teams are in the league now. Casual matches between past or made-up teams aren't saved. If a team comes back, run `/team add` first; games it already played can then be loaded with `/import-results`.
 
 ## Admin cheat sheet
 | To... | Use |

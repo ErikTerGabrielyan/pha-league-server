@@ -78,6 +78,9 @@ export const config = {
   ),
   // League brand, used in bot messages and logs. The PHA install sets these in .env.
   leagueName: process.env.LEAGUE_NAME || 'Flickball League',
+  // true = a result only counts when both teams are in the league now, so casual matches played as past or made-up
+  // teams stay out of the standings. Off elsewhere: PHA files those games and adds teams it doesn't know.
+  leagueTeamsOnly: process.env.LEAGUE_TEAMS_ONLY ? /^true$/i.test(process.env.LEAGUE_TEAMS_ONLY) : process.env.LEAGUE_SHORT === 'FBL',
   leagueShort: process.env.LEAGUE_SHORT || 'FBL',
   // Which seed files load on first start. PHA uses seed/pha-league.json and no live seed.
   seedFile: process.env.SEED_FILE || './seed/league.json',

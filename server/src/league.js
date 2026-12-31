@@ -514,6 +514,15 @@ export function createLeague(db, opts = {}) {
     return getTeam(code);
   }
 
+  /** The team in the league now that goes by this name (or did before a rename), or null. */
+  async function currentTeam(name) {
+    const key = String(name).trim().toLowerCase();
+    const all = await listTeams();
+    const was = await db('team_names').where({ name_key: keyOf(name) }).first();
+    const alias = (opts.teamAliases ?? config.teamAliases ?? {})[key];
+    return all.find((t) => t.code === alias) ?? all.find((t) => t.name.toLowerCase() === key) ?? all.find((t) => t.code === was?.code) ?? null;
+  }
+
   /**
    * Save a game read from a results post. The first team in "Final: A x - y B" is stored as away.
    * Re-reading the same post (same Game ID) replaces it, so edits and catch-up runs are safe.
@@ -524,6 +533,11 @@ export function createLeague(db, opts = {}) {
     if (!r?.gameId) throw new LeagueError('bad_result', 'Result has no Game ID.');
     const cur = await currentSeason();
     const season = Number(r.season ?? seasonOverride ?? cur.number);
+    if ((opts.leagueTeamsOnly ?? config.leagueTeamsOnly) && season === cur.number) {
+      for (const name of r.teams) {
+        if (!(await currentTeam(name))) throw new LeagueError('not_league_game', `${name} isn't in the league now, so this game doesn't count.`);
+      }
+    }
     if (!(await db('seasons').where({ number: season }).first())) {
       await db('seasons').insert({ number: season, name: seasonName ?? `Season ${season}`, is_current: false, team_star_cap: cur.cap });
     }

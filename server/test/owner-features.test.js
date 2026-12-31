@@ -235,3 +235,26 @@ test('/backup is for staff only', async () => {
   await handleBackup(i, { backups: null });
   assert.match(i.said.content, /^Only /);
 });
+
+test('FBL: a casual match between past or made-up teams never counts, and a league game still does', async () => {
+  const strict = createLeague(db, { resolveNames: null, leagueTeamsOnly: true, teamAliases: { 'miami flamingos': 'KYO' } });
+  const app = createApi({ linking, league: strict, gameApiKey: KEY, logger: { error() {} } });
+  const srv = await new Promise((r) => { const x = app.listen(0, () => r(x)); });
+  try {
+    const four = teams.TOR.roster.slice(0, 4).map((p) => ({ name: p.name, id: p.robloxUserId, side: 'Home', secs: 600, pts: 1, shm: 1, sha: 2 }));
+    const send = async (gameId, home, away) => (await fetch(`http://127.0.0.1:${srv.address().port}/v1/results`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-FBL-Game-Key': KEY }, body: JSON.stringify({ gameId, home: { name: home, score: 3 }, away: { name: away, score: 1 }, awards: {}, players: four }) })).json();
+    const count = async () => [(await db('games')).length, (await db('teams')).length, (await db('stat_lines')).length];
+    const was = await count();
+    for (const [i, pair] of [['Lakeside Labradors', 'Atlantic Astros'], [teams.PHI.name, 'Atlantic Astros'], ['Team Blue', teams.PHI.name]].entries()) {
+      const r = await send(`casual-${i}-abcdef`, ...pair);
+      assert.equal(r.saved, false);
+      assert.match(r.reason, /isn't in the league now/);
+    }
+    assert.deepEqual(await count(), was, 'nothing saved, no team made up');
+    const real = await send('league-1-abcdef', 'Miami Flamingos', teams.TOR.name); // a nickname, and a name from before a rename
+    assert.deepEqual([real.saved, real.game.home, real.game.away], [true, 'KYO', 'TOR']);
+  } finally {
+    srv.closeAllConnections();
+    srv.close();
+  }
+});
