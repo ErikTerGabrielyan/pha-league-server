@@ -170,6 +170,20 @@ export async function migrate(knex) {
     });
   }
 
+  // Where a final came from: 'game' (sent by the arena itself) or 'post' (read from a Discord results post).
+  if (!(await knex.schema.hasColumn('games', 'source'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('source', 8);
+    });
+  }
+
+  // Set when the score doesn't decide the game (a forfeit, or a team short of players): the winner's team code, or 'TIE'.
+  if (!(await knex.schema.hasColumn('games', 'decided'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('decided', 6);
+    });
+  }
+
   if (!(await s.hasTable('stat_lines'))) {
     await s.createTable('stat_lines', (t) => {
       t.increments('id');

@@ -64,7 +64,7 @@ export const config = {
   readMessages: /^(1|true|yes)$/i.test(process.env.READ_MESSAGES || ''),
   // Other names a results post may use for a team, e.g. an old arena team name or a typo: "Miami Flamingos=KYO,Edmonton Eiders=EDM".
   teamAliases: Object.fromEntries(
-    (process.env.TEAM_ALIASES ?? 'Miami Flamingos=KYO,Edmonton Eiders=EDM')
+    (process.env.TEAM_ALIASES ?? 'Miami Flamingos=KYO,Edmonton Eiders=EDM,DC Owls=DCO')
       .split(',')
       .map((pair) => pair.split('=').map((x) => x.trim()))
       .filter(([name, code]) => name && code)
