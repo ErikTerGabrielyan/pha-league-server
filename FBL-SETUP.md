@@ -5,9 +5,11 @@ FBL runs the same code as PHA, as its own Railway service with its own database,
 ## Steps for Erik
 
 ### 1. Discord Developer Portal
-[FBL League Office > Bot](https://discord.com/developers/applications/1581093184958627977/bot)
-1. Turn on **Public Bot** (so FBL's owner can add it) and **Message Content Intent** (so it can read #league-games). Save.
-2. **Reset Token**, copy it, and paste it after `DISCORD_TOKEN=` in `Documents\Flickball\FBL League Server\railway-variables.txt`. Never paste it in chat. Resetting stops any old copy of this bot that still uses the previous token.
+The bot made in December was deleted, so FBL needs a new one.
+1. In the [Developer Portal](https://discord.com/developers/applications), press **New Application** and name it `FBL League Office`.
+2. On its **Bot** page, make sure **Public Bot** is on (so FBL's owner can add it), and turn on **Message Content Intent** (so it can read #league-games). Save.
+3. **Reset Token**, copy it, and paste it after `DISCORD_TOKEN=` in `Documents\Flickball\FBL League Server\railway-variables.txt`. Never paste it in chat.
+4. Copy the **Application ID** from **General Information**. It isn't secret, and the invite link needs it.
 
 ### 2. Railway
 1. In a project, **Create > GitHub Repo > `pha-league-server`**. This adds a second service. Leave the PHA one alone.
@@ -17,9 +19,9 @@ FBL runs the same code as PHA, as its own Railway service with its own database,
 5. **Settings > Networking > Generate Domain**, then **Deploy**. The address isn't secret.
 
 ### 3. Adding the bot to the FBL Discord
-Only someone with Manage Server can do this. Send them this link:
+Only someone with Manage Server can do this. Put the Application ID in this link and send it to them:
 
-<https://discord.com/oauth2/authorize?client_id=1581093184958627977&scope=bot+applications.commands&permissions=268520448>
+<https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=268520448>
 
 It asks for Manage Roles, View Channels, Send Messages, Embed Links and Read Message History. It does not ask for Administrator.
 
@@ -39,7 +41,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 - Team owners come from the owner spot on each roster. Change one with `/team-owner`.
 
 ## How it differs from PHA
-- No Registered, Free Agent or Signed Player role: the FBL Discord doesn't have them. Set `FREE_AGENT_ROLE_NAME` and so on to turn them on.
+- Bloxlink gives verified players the **Flickballers** role on `/verify`, so the bot doesn't hand it out. There is no Free Agent or Signed Player role; set `FREE_AGENT_ROLE_NAME` or `SIGNED_ROLE_NAME` if FBL adds them.
 - `/link` gives a player who is on a roster their team role. Bloxlink keeps setting nicknames.
 - The bot never creates roles on start (`CREATE_TEAM_ROLES=false`), and posts no welcome message.
 - League Administrators, Board of Directors and server admins can sign, release and trade. They can also use `/import-results`, `/new-season`, `/team` and `/team-owner`, which PHA keeps for server admins (`STAFF_RUN_LEAGUE=true`).
