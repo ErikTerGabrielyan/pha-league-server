@@ -358,6 +358,20 @@ Special.Sound = {
 	Stop = function(self) D(self).playing = false end,
 }
 Special.AudioTextToSpeech = { LoadAsync = function() task.wait(0.1) end, Play = function() Mock.spoke = true end }
+-- Walks in a straight line, 16 studs a second. Mock.stuck holds everyone in place.
+Special.Humanoid = { MoveTo = function(self, goal)
+	local d = D(self)
+	d.goal = goal
+	task.spawn(function()
+		local root = d.parent:FindFirstChild("HumanoidRootPart")
+		while d.goal == goal do
+			task.wait(1 / 30)
+			local to = (goal - root.Position) * V3.new(1, 0, 1)
+			if d.goal ~= goal or Mock.stuck or to.Magnitude < 0.3 then return end
+			root.CFrame = root.CFrame + to.Unit * math.min(16 / 30, to.Magnitude)
+		end
+	end)
+end }
 Special.Seat = { Sit = function(self, humanoid)
 	humanoid.Sit = true
 	D(humanoid).seat = self

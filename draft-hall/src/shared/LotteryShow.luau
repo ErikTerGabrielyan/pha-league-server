@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = script.Parent
 local Config = require(Shared.Config) :: any
 local Effects = require(Shared.Effects)
+local Pose = require(Shared.Pose)
 local Ui = require(Shared.Ui)
 local Util = require(Shared.Util)
 local C = Ui.color
@@ -90,37 +91,7 @@ local function moveBall(m: Model, cf: CFrame)
 	band.CFrame = cf
 end
 
--- ---------------------------------------------------------------- the arm
-type Joint = { joint: any, from: BasePart, c0: CFrame, c1: CFrame }
-
--- Works for R6 and R15, and for both kinds of joint Roblox characters can have.
-local function joint(character: Model, partName: string, jointName: string): Joint?
-	local limb = character:FindFirstChild(partName)
-	local j: any = limb and limb:FindFirstChild(jointName)
-	if not j then
-		return nil
-	end
-	if j:IsA("Motor6D") then
-		return if j.Part0 then { joint = j, from = j.Part0, c0 = j.C0, c1 = j.C1 } else nil
-	elseif j:IsA("AnimationConstraint") and j.Attachment0 and j.Attachment1 then
-		return { joint = j, from = j.Attachment0.Parent, c0 = j.Attachment0.CFrame, c1 = j.Attachment1.CFrame }
-	end
-	return nil
-end
-
--- Turns a limb to face a way in the world, by weight: 0 leaves the animation alone.
-local function turn(j: Joint?, want: CFrame, weight: number)
-	if j then
-		local goal = (j.from.CFrame * j.c0).Rotation:Inverse() * want * j.c1.Rotation
-		j.joint.Transform = j.joint.Transform:Lerp(goal, weight)
-	end
-end
-
-local function pointing(way: Vector3, right: Vector3): CFrame
-	local down = way.Unit
-	return CFrame.fromMatrix(Vector3.zero, (right - down * right:Dot(down)).Unit, -down)
-end
-
+-- ---------------------------------------------------------------- the body
 local function character(): (Model?, BasePart?)
 	local who = lottery and lottery.picker
 	local player = if who then Players:GetPlayerByUserId(tonumber(who.id) :: number) else nil
@@ -138,25 +109,12 @@ local function handOf(model: Model?): Vector3?
 	return if r6 then (r6.CFrame * CFrame.new(0, -r6.Size.Y / 2 - 0.2, 0)).Position else nil
 end
 
-local JOINTS = {
-	{ "Torso", "Right Shoulder" }, { "Torso", "Left Shoulder" }, { "HumanoidRootPart", "RootJoint" }, { "UpperTorso", "Waist" },
-	{ "RightUpperArm", "RightShoulder" }, { "RightLowerArm", "RightElbow" }, { "RightHand", "RightWrist" },
-	{ "LeftUpperArm", "LeftShoulder" }, { "LeftLowerArm", "LeftElbow" }, { "LeftHand", "LeftWrist" },
-}
 local posed: Model? = nil
 
 -- Hands the body back to the character's own animations.
 local function relax()
-	local model = posed
+	Pose.relax(posed)
 	posed = nil
-	if model and model.Parent then
-		for _, x in JOINTS do
-			local j = joint(model, x[1], x[2])
-			if j then
-				j.joint.Transform = CFrame.identity
-			end
-		end
-	end
 end
 
 -- Just before physics, after the character's own animation has had its say.
@@ -174,7 +132,7 @@ local function pose()
 	local w = 1
 	local into: Vector3
 	do
-		local arm = joint(model, "Torso", "Right Shoulder") or joint(model, "RightUpperArm", "RightShoulder")
+		local arm = Pose.joint(model, "Torso", "Right Shoulder") or Pose.joint(model, "RightUpperArm", "RightShoulder")
 		local shoulder = if arm then (arm.from.CFrame * arm.c0).Position else root.Position + right + up * 0.5
 		into = bowl.Position + right * hand.X * REACH * 0.8 + forward * math.max(hand.Y * REACH * 0.8 - 0.3, -0.8) + up * 0.1 - shoulder
 	end
@@ -204,19 +162,11 @@ local function pose()
 	local r6 = model:FindFirstChild("Torso") ~= nil
 	local body = root.CFrame.Rotation * CFrame.Angles(math.rad(if r6 then -lean * 0.65 else -lean), 0, 0)
 	if r6 then
-		turn(joint(model, "HumanoidRootPart", "RootJoint"), body, w)
+		Pose.turn(Pose.joint(model, "HumanoidRootPart", "RootJoint"), body, w)
 	else
-		turn(joint(model, "UpperTorso", "Waist"), body, w)
+		Pose.turn(Pose.joint(model, "UpperTorso", "Waist"), body, w)
 	end
-	for _, side in { { rightWay, "Right" }, { leftWay, "Left" } } do
-		local way, name = side[1] :: any, side[2] :: string
-		if way then
-			local aim = pointing(way, right)
-			turn(joint(model, "Torso", name .. " Shoulder") or joint(model, name .. "UpperArm", name .. "Shoulder"), aim, w)
-			turn(joint(model, name .. "LowerArm", name .. "Elbow"), aim, w)
-			turn(joint(model, name .. "Hand", name .. "Wrist"), aim, w)
-		end
-	end
+	Pose.arms(model, right, rightWay, leftWay, w)
 end
 
 -- ---------------------------------------------------------------- the banners

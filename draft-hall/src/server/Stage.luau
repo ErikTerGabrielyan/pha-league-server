@@ -12,6 +12,7 @@ local Util = require(Shared:WaitForChild("Util"))
 local Stage = {}
 
 local current: Model? = nil
+local double: Model? = nil
 local turn = 0
 
 local function build(description: HumanoidDescription): Model?
@@ -61,8 +62,33 @@ function Stage.shareFigure()
 	end
 end
 
+-- The drafted player at life size, for the jersey photo when they aren't in the server. False if another pick came first.
+function Stage.standIn(parent: Instance, userId: string, team: any, at: CFrame): boolean
+	local mine = turn
+	local ok, description = Util.load(Players, "GetHumanoidDescriptionFromUserId", tonumber(userId))
+	local model = if ok and description then build(description) else nil
+	if not model then
+		return false
+	end
+	if turn ~= mine then
+		model:Destroy()
+		return false
+	end
+	model.Name = "StandIn"
+	Ui.dress(model, team, "Home")
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	root.CFrame = at
+	model.Parent = parent
+	double = model
+	return true
+end
+
 function Stage.clear()
 	turn += 1
+	if double then
+		double:Destroy()
+		double = nil
+	end
 	local old = current
 	current = nil
 	if old then

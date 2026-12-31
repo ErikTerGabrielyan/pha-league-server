@@ -7,6 +7,7 @@ local Shared = script.Parent
 local Config = require(Shared:WaitForChild("Config")) :: any
 local DraftRoom = require(Shared:WaitForChild("DraftRoom"))
 local Effects = require(Shared:WaitForChild("Effects"))
+local JerseyShow = require(Shared:WaitForChild("JerseyShow"))
 local LotteryShow = require(Shared:WaitForChild("LotteryShow"))
 local Me = require(Shared:WaitForChild("Me"))
 local Panel = require(Shared:WaitForChild("Panel"))
@@ -104,6 +105,7 @@ local function onState(channel: string, data: any)
 	Me.set(state)
 	Signs.set(state)
 	LotteryShow.set(state)
+	JerseyShow.set(state)
 	-- While teams are on the clock, the hall wears their color. Otherwise it's the league's.
 	local team = teamOnClock()
 	local key = if team and state.draft.phase ~= "setup" then team.Code else `league{state.screen.accent}`
@@ -160,6 +162,7 @@ DraftRoom.start(hud, addButton)
 Me.start(hud, addButton, function(text, color)
 	Effects.toast(hud, text, color)
 end)
+JerseyShow.start()
 LotteryShow.start(hud, addButton, function(text, color)
 	Effects.toast(hud, text, color)
 end)
@@ -169,6 +172,7 @@ if state.draft and state.rosters and state.prospects and state.screen then
 	DraftRoom.set(state)
 	Me.set(state)
 	LotteryShow.set(state)
+	JerseyShow.set(state)
 end
 
 -- ---------------------------------------------------------------- every frame

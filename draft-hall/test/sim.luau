@@ -212,6 +212,17 @@ snap(ec, "title")
 
 check(not w.act(fan, "start"), "a fan can't start the draft")
 check(not w.act(owner, "start"), "an owner can't start the draft")
+do -- quick clicks all count, a flood doesn't
+	local invoke = w.server.game:GetService("ReplicatedStorage").DraftHall.Remotes.Action.OnServerInvoke
+	local good, slow = 0, 0
+	for i = 1, 30 do
+		local ok, why = invoke(erik, "set", { key = "effects", value = i % 2 == 0 })
+		if ok then good += 1 elseif why == "Too fast. Try again." then slow += 1 end
+	end
+	check(good >= 6 and slow >= 15, `quick clicks ({good}, {slow})`)
+	Mock.advance(1.5)
+	check(w.act(erik, "set", { key = "effects", value = true }), "and it passes")
+end
 check(not w.act(fan, "set", { key = "title", value = "HACKED" }), "a fan can't change the screen")
 check(w.act(erik, "addProspect", "NewGuy"), "add a player by name")
 check(not w.act(erik, "addProspect", "NoSuchPerson"), "unknown names are refused")
@@ -457,16 +468,22 @@ for k, v in w.draft do
 	check(v ~= first.name and v ~= first.id, `nothing leaks the name ({k})`)
 end
 check(texts(main):find("THE PICK IS IN"), "suspense screen")
-check((home.Position - base.Position).Magnitude < 6 and home.Position.Z < base.Position.Z and home.CFrame.LookVector.Z > 0.99 and not owner.Character.Humanoid.Sit, "the owner is behind the podium, facing the hall")
+check(home.Position.Z < -36 and home.Position.X > -30 and not owner.Character.Humanoid.Sit, "the owner is on their way up the steps")
 check(not room.Visible, "and their draft room is out of the way")
 snap(ec, "pickin")
-for _ = 1, 6 do w.frames(30) end
+w.frames(126)
+check(w.draft.pickIn and (home.Position - base.Position).Magnitude < 7 and home.Position.Z < base.Position.Z and home.CFrame.LookVector.Z > 0.99, "the owner is behind the podium before the name is out")
+for _ = 1, 3 do w.frames(30) end
 clean("reveal")
 check(#w.draft.picks == 1 and w.draft.picks[1].team == "NOR", "Northern has the player")
 check(w.screen.main == "pick" and texts(main):find(string.upper(first.name), 1, true) or texts(main):find(first.name, 1, true), "the pick card shows the name")
 check((Mock.emitted or 0) > 0, "confetti went off")
 check(w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "the avatar is on stage")
-w.frames(60) -- the numbers finish counting up
+w.frames(75) -- the numbers finish counting up
+check(math.abs(home.Position.X) < 5 and home.Position.Z < -52 and home.CFrame.LookVector.Z > 0.99, "the owner is at center stage")
+check(w.server.workspace.DraftHall:GetAttribute("JerseyBy") == OWNER and w.server.workspace.DraftHall:GetAttribute("JerseyTeam") == "NOR", "with their team's jersey")
+local double = w.server.workspace.DraftHall:FindFirstChild("StandIn")
+check(double and w.server.workspace.DraftHall:GetAttribute("JerseyWith") == 0 and math.abs(double.HumanoidRootPart.Position.X + home.Position.X) < 1 and home.Anchored, "the player's avatar holds the other side, and nobody moves")
 snap(ec, "pick")
 for _ = 1, 14 do w.frames(30) end
 check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
@@ -483,10 +500,11 @@ do -- who goes up, without spending a pick
 	check(podium.choose(fan, runs(false, { owner, fan })) == fan and podium.choose(erik, runs(false, { owner })) == owner, "then the coach who picked, then any coach")
 	check(podium.choose(erik, runs(false, {})) == nil, "or nobody")
 	local function near() return (home.Position - base.Position).Magnitude < 6 end
+	check(w.server.workspace.DraftHall:GetAttribute("JerseyBy") == nil, "the jersey is put away")
 	w.act(erik, "goTo", 1)
 	check(w.act(erik, "undo", 1) and w.act(erik, "goTo", 1), "undo the pick")
 	check(w.act(erik, "pick", { id = first.id, override = true }), "an admin picks for them")
-	Mock.advance(0.5)
+	Mock.advance(4.5)
 	check(near(), "the owner still goes up")
 	check(w.act(erik, "takeBack"), "take it back")
 	Mock.advance(0.5)
@@ -498,6 +516,11 @@ do -- who goes up, without spending a pick
 	check(w.act(erik, "takeBack") and w.act(erik, "set", { key = "ownerOnStage", value = true }), "switch it back on")
 	check(w.act(erik, "pick", { id = first.id, override = true }), "and again")
 	Mock.advance(0.5)
+	Mock.stuck = true
+	Mock.advance(3.5)
+	check(near(), "someone who can't walk is put at the podium")
+	Mock.stuck = false
+	Mock.advance(8)
 	home.CFrame = home.CFrame + (before + roblox.Vector3.new(40, 0, 30) - home.Position) -- they walk off on their own
 	local strolled = home.Position
 	for _ = 1, 21 do w.frames(30) end
@@ -505,6 +528,56 @@ do -- who goes up, without spending a pick
 	check(w.act(owner, "section") and w.screen.main == "clock" and w.draft.current == 2, "back to pick 2")
 	w.frames(5)
 	clean("owner on stage")
+end
+
+do -- the jersey, as the crowd sees it: a team with a shirt picture, and one without
+	local h, seen = ec.workspace.DraftHall, nil
+	for _, p in ec.game:GetService("Players"):GetPlayers() do if p.UserId == OWNER then seen = p end end
+	for _, code in { "NOR", "TOR" } do
+		seen.Character:PivotTo(roblox.CFrame.new(-3, 8.25, -57.5) * roblox.CFrame.Angles(0, math.pi, 0))
+		local double = ec.workspace.DraftHall:FindFirstChild("StandIn") or seen.Character:Clone()
+		if code == "NOR" then -- two people hold this one
+			seen.Character:PivotTo(roblox.CFrame.new(-2.9, 8.25, -57.5) * roblox.CFrame.Angles(0, math.pi, 0))
+			double.Name = "StandIn"
+			double.Parent = h
+			for _, j in double:GetDescendants() do
+				if j:IsA("Motor6D") then j.Part0, j.Part1, j.Transform = double[j.Part0.Name], double[j.Part1.Name], roblox.CFrame.new() end
+			end
+			double:PivotTo(roblox.CFrame.new(2.9, 8.25, -57.5) * roblox.CFrame.Angles(0, math.pi, 0))
+		end
+		h:SetAttribute("JerseyWith", if code == "NOR" then 0 else nil)
+		h:SetAttribute("JerseyTeam", code) h:SetAttribute("JerseyAt", Mock.time) h:SetAttribute("JerseyBy", OWNER)
+		w.frames(30)
+		Mock.solve(seen.Character)
+		if code == "NOR" then Mock.solve(double) end
+		local held = ec.workspace:FindFirstChild("HeldJersey")
+		check(held and (code == "TOR") == (ec.gui:FindFirstChild("HeldJerseyFront") ~= nil), `{code} has a jersey to hold up`)
+		local grip = (seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position
+		check(held.Torso.Position.Z > seen.Character.Torso.Position.Z + 1 and grip.Z > seen.Character.Torso.Position.Z + 1, "held out in front, toward the crowd")
+		if code == "NOR" then
+			local other = (double["Right Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position
+			check(math.abs(grip.X + 1.25) < 0.4 and math.abs(other.X - 1.25) < 0.4, `each has a corner ({grip.X}, {other.X})`)
+		end
+		snap(ec, "jersey-" .. code)
+		if previews then
+			local out = {}
+			for _, root in { held, seen.Character, if code == "NOR" then double else nil } do
+				for _, d in root:GetDescendants() do
+					if d:IsA("BasePart") and d.Transparency < 1 then
+						local c, z = d.Color, d.Size
+						if root == held then local b = held:FindFirstChildOfClass("BodyColors") c = if d.Name == "Torso" then b.TorsoColor3 else b.LeftArmColor3 end
+						table.insert(out, { n = if root == held and d.Name == "Torso" then "Jersey" else d.Name, s = { z.X, z.Y, z.Z }, m = { d.CFrame:GetComponents() }, c = { c.R, c.G, c.B }, t = 0, mat = "SmoothPlastic", live = true })
+					end
+				end
+			end
+			fs.writeFile(`{previews}/jersey-{code}-stage.json`, serde.encode("json", out))
+		end
+	end
+	h:SetAttribute("JerseyBy", nil)
+	w.frames(2)
+	h.StandIn:Destroy()
+	check(not ec.workspace:FindFirstChild("HeldJersey") and not ec.gui:FindFirstChild("HeldJerseyFront"), "and it goes away")
+	clean("jersey")
 end
 
 -- Scouting: search, save a list, watch it change as players go.

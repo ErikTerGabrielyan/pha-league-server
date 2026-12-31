@@ -341,6 +341,12 @@ local function reveal()
 	send("screen", "rosters", "prospects", "draft")
 	moment("reveal", { team = pick.team, id = pick.id })
 	showOnStage(pick.team, pick.id)
+	if screen.ownerOnStage then
+		task.spawn(Podium.celebrate, pick.team, Players:GetPlayerByUserId(tonumber(pick.id) or 0), Config.Reveal.PhotoSeconds, function(at: CFrame): boolean
+			local hall = workspace:FindFirstChild("DraftHall")
+			return hall ~= nil and Stage.standIn(hall, pick.id, teams[pick.team], at)
+		end)
+	end
 	Podium.downAfter(Config.Reveal.ShowPickSeconds)
 	task.delay(Config.Reveal.ShowPickSeconds, function()
 		-- Only if nobody has made another pick or changed the scene by hand.
@@ -358,7 +364,7 @@ local function callUp(code: string, by: string)
 		end)
 		else nil
 	if player and Podium.up(player) then
-		tell(player, `You're on stage for the {teams[code].Nick} pick.`)
+		tell(player, `You're going on stage for the {teams[code].Nick} pick.`)
 	else
 		Podium.down()
 	end
@@ -846,11 +852,15 @@ end
 -- What anyone in the hall may do for themselves.
 local personal: { [string]: (Player, any) -> (boolean, any) } = {
 	section = function(player)
+		Podium.free(player)
 		return Sections.seat(player)
 	end,
 	stage = function(player)
 		if not lastPick or lastPick.id ~= tostring(player.UserId) then
 			return false, "The stage is for the player who was just picked."
+		end
+		if Podium.onStage(player) then
+			return true, "You're on stage already."
 		end
 		return Sections.stage(player)
 	end,
@@ -908,7 +918,8 @@ local personal: { [string]: (Player, any) -> (boolean, any) } = {
 	end,
 }
 
-local lastAction: { [Player]: number } = {}
+-- A few quick clicks are fine; a flood is not. Everyone has up to 8 actions saved up, and gets 8 more each second.
+local allowance: { [Player]: { left: number, at: number } } = {}
 
 ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (boolean, string?)
 	if name == "profile" then
@@ -920,10 +931,16 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 		return true, profileOf(p.id, p.name)
 	end
 	local t = os.clock()
-	if name ~= "list" and lastAction[player] and t - lastAction[player] < 0.1 then
-		return false, "Too fast. Try again."
+	if name ~= "list" then
+		local a = allowance[player] or { left = 8, at = t }
+		a.left = math.min(8, a.left + (t - a.at) * 8)
+		a.at = t
+		allowance[player] = a
+		if a.left < 1 then
+			return false, "Too fast. Try again."
+		end
+		a.left -= 1
 	end
-	lastAction[player] = t
 	if type(name) ~= "string" then
 		return false, "Unknown action."
 	end
@@ -998,7 +1015,7 @@ Players.PlayerRemoving:Connect(function(player)
 	storeList(player)
 	lists[player], unsaved[player] = nil, nil
 	Access.forget(player)
-	lastAction[player] = nil
+	allowance[player] = nil
 end)
 
 -- ---------------------------------------------------------------- live league data
