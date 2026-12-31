@@ -294,10 +294,11 @@ local function draftTab(page: Frame)
 				end
 			end
 			sync.Text = if not l.enabled then "League server: off"
+				elseif l.practice then `Practice: nothing is saved to the league. {if l.online then `Data from {l.season or "the league server"}` else l.message}`
 				elseif failed > 0 then why
 				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting. {l.message}`
-				else `League server: {l.message}`
-			sync.TextColor3 = if failed > 0 then C.bad elseif l.online then C.good else C.muted
+				else `LIVE: picks go to {l.season or "the league"}. {l.message}`
+			sync.TextColor3 = if failed > 0 then C.bad elseif l.practice then C.accent elseif l.online then C.good else C.muted
 		end
 		if reveal then
 			paint(reveal, if d.pickIn then "main" else "plain")
@@ -465,10 +466,14 @@ local function orderTab(page: Frame)
 	end)
 	local seconds = caption(page, "", 38, 0, 130)
 	for i, n in { 30, 60, 90, 120, 180 } do
-		button(page, tostring(n), 130 + (i - 1) * 52, 38, 46, 30, "plain", function()
+		button(page, tostring(n), 130 + (i - 1) * 37, 38, 34, 30, "plain", function()
 			act("setSecondsPerPick", n)
 		end)
 	end
+
+	sureButton(page, "Worst first", 318, 38, IW - 318, 30, "plain", function()
+		act("worstFirst")
+	end)
 
 	local note = caption(page, "", 76)
 	local list = scroller(page, 0, 104, IW, H - 116 - 104 - 80)

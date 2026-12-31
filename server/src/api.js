@@ -26,6 +26,7 @@ const STATUS_FOR = {
   duplicate: 409,
   no_player: 404,
   pick_taken: 409,
+  season_changed: 409,
   on_team: 409,
   game_started: 409,
 };

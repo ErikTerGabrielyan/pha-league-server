@@ -1,8 +1,10 @@
 --!strict
--- Connection to the league server (see docs/DRAFT-API.md in the league server repository). Off until Config.Backend.Enabled.
+-- Connection to the league server (see docs/DRAFT-API.md in the league server repository).
+-- In practice mode it only ever reads: request() is the one way out of this game, and it refuses to send anything else.
 -- Picks go out one at a time and in order. If the server can't be reached they wait and are tried again, so a dropped
 -- connection never loses a pick or holds up the show.
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 
 local Backend = {}
 
@@ -26,8 +28,21 @@ function Backend.enabled(): boolean
 	return config ~= nil and config.Enabled
 end
 
+-- Anything but the exact word "live" is practice, so a typo can't put test picks in the league.
+function Backend.practice(): boolean
+	return config == nil or config.Mode ~= "live" or RunService:IsStudio()
+end
+
+-- Do picks go to the league database?
+function Backend.writes(): boolean
+	return Backend.enabled() and not Backend.practice()
+end
+
 -- { ok, retry, data, message }. retry = the server never decided, so asking again is right.
 function Backend.request(method: string, path: string, body: any?): any
+	if method ~= "GET" and not Backend.writes() then
+		return { ok = false, retry = false, message = "This is a practice draft, so nothing is sent to the league." }
+	end
 	if not key then
 		local ok, secret = pcall(function()
 			return HttpService:GetSecret(config.SecretName)
@@ -102,6 +117,7 @@ function Backend.savePick(pick: any, user: string, staff: boolean, done: (boolea
 			name = pick.name,
 			stars = pick.stars,
 			override = pick.override,
+			season = pick.season,
 		},
 		done = done,
 	})
@@ -119,7 +135,7 @@ end
 
 -- A player's preferred position. Small enough to skip if the server is away; they can set it again.
 function Backend.savePosition(id: string, position: string)
-	if Backend.enabled() then
+	if Backend.writes() then
 		task.spawn(Backend.request, "POST", "/v1/draft/position", { playerId = id, position = position })
 	end
 end

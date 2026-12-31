@@ -80,8 +80,14 @@ local function bars(holder: Frame, screen: Screen, accent: Color3, w: number, h:
 		else
 			Ui.text(tag, { Text = Config.Event.League, X = 0, Y = 0, W = 150, H = TOP, Size = 52, Align = "Center", Color = Util.ink(accent) })
 		end
-		Ui.text(bar, { Text = string.upper(`{s.title}  ·  {s.subtitle}`), X = 172, Y = 0, W = 700, H = TOP, Size = 36, Weight = "medium", Fit = true })
+		Ui.text(bar, { Text = string.upper(`{s.title}  ·  {s.subtitle}`), X = 172, Y = 0, W = if d.league.practice then 520 else 700, H = TOP, Size = 36, Weight = "medium", Fit = true })
 		local slot = d.slots[d.current]
+		local practice = d.league.practice
+		if practice then
+			local tag2 = Ui.box(bar, 712, 11, 146, TOP - 22, C.bad)
+			Ui.round(tag2, 6)
+			Ui.text(tag2, { Text = "PRACTICE", X = 0, Y = 0, W = 146, H = TOP - 22, Size = 30, Align = "Center" })
+		end
 		local right = if d.phase == "done" then "DRAFT COMPLETE" elseif slot then `ROUND {slot.round} OF {d.rounds}  ·  PICK {slot.overall}` else ""
 		Ui.text(bar, { Text = right, X = w - 530, Y = 0, W = 370, H = TOP, Size = 34, Align = "Right", Color = C.muted, Weight = "medium", Fit = true })
 		screen.clock = Ui.text(bar, { Text = "", X = w - 140, Y = 0, W = 118, H = TOP, Size = 48, Align = "Right", Color = accent })

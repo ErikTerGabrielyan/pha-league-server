@@ -104,6 +104,12 @@ do
 	end
 end
 local dirty = false
+local season: any = nil -- { number, name, cap, test } from the league server
+local latest: any = nil -- the newest league data, to start over from after a reset
+local activeTeams: { string } = {} -- what the league server says is active
+local practice = not Config.Backend.Enabled or Config.Backend.Mode ~= "live" or RunService:IsStudio()
+-- Practice drafts are kept apart, so draft night never opens on one.
+local saveName: string = if Config.Backend.Enabled and practice then Config.SaveName .. "/practice" else Config.SaveName
 local canSave = false -- stays off if the last draft couldn't be read, so it's never overwritten by an empty one
 
 local function saveNow()
@@ -112,7 +118,7 @@ local function saveNow()
 	end
 	dirty = false
 	local ok, err = pcall(function()
-		(store :: DataStore):SetAsync(Config.SaveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions })
+		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions })
 	end)
 	if not ok then
 		dirty = true
@@ -125,7 +131,7 @@ local function loadSaved()
 		return
 	end
 	local ok, data = pcall(function()
-		return (store :: DataStore):GetAsync(Config.SaveName)
+		return (store :: DataStore):GetAsync(saveName)
 	end)
 	if not ok then
 		warn("[DraftHall] saving is off in this server (turn on Studio Access to API Services to test it):", data)
@@ -192,7 +198,7 @@ local function draftPayload(): any
 		cap = draft.cap,
 		enforceCap = draft.enforceCap,
 		lastPick = lastPick,
-		league = { enabled = Backend.enabled(), online = Backend.online, message = Backend.message, waiting = Backend.waiting() },
+		league = { enabled = Backend.enabled(), online = Backend.online, message = Backend.message, waiting = Backend.waiting(), practice = Backend.enabled() and practice, season = season and season.name },
 	}
 end
 
@@ -272,10 +278,11 @@ local function markSync(overall: number, id: string, status: string, message: st
 end
 
 local function syncPick(pick: any, user: string, staff: boolean)
-	if not Backend.enabled() then
+	if not Backend.writes() then
 		return
 	end
 	pick.sync, pick.syncMessage = "waiting", nil
+	pick.season = pick.season or (season and season.number)
 	Backend.savePick(pick, user, staff, function(ok, message)
 		markSync(pick.overall, pick.id, if ok then "saved" else "failed", message)
 	end)
@@ -374,6 +381,8 @@ local function host(name: string, run: (Player, any) -> (boolean, string?))
 	actions[name] = { role = "host", run = run }
 end
 
+local onLeagueData: (any) -> ()
+
 admin("start", function()
 	local ok, message = draft:start(now())
 	if ok then
@@ -453,7 +462,7 @@ admin("undo", function(player, overall)
 		if screen.main == "pick" then
 			screen.main = "clock"
 		end
-		if Backend.enabled() then
+		if Backend.writes() then
 			Backend.undoPick(pick.overall, tostring(player.UserId), function(saved, why)
 				if not saved then
 					warn(`[DraftHall] the league server kept pick {pick.overall}: {why}`)
@@ -466,6 +475,9 @@ admin("undo", function(player, overall)
 	return ok, message
 end)
 admin("retrySync", function(player)
+	if Backend.enabled() and practice then
+		return false, "This is a practice draft, so nothing is sent to the league."
+	end
 	local n = 0
 	for _, pick in draft.picks do
 		if pick.sync == "failed" or (pick.sync == nil and Backend.enabled()) then
@@ -493,6 +505,9 @@ admin("reset", function(_, confirm)
 	draft.remaining = seconds
 	draft:_buildSlots()
 	fillFromLeagueData()
+	if latest then
+		onLeagueData(latest)
+	end
 	lastPick, spotlight = nil, nil
 	screen.main = Config.Screen.Main
 	screen.player = nil
@@ -512,6 +527,9 @@ admin("toggleTeam", function(_, code)
 	if type(code) ~= "string" or not teams[code] then
 		return false, "Pick a team."
 	end
+	if #activeTeams > 0 and not table.find(activeTeams, code) and not table.find(draft.order, code) then
+		return false, `{teams[code].Name} isn't an active team in the league.`
+	end
 	local ok, message = draft:toggleTeam(code, now())
 	send("draft")
 	return ok, message
@@ -523,6 +541,19 @@ admin("shuffle", function()
 	end, now())
 	send("draft")
 	return ok, message
+end)
+admin("worstFirst", function()
+	local best = latest and latest.standings or {}
+	if #best == 0 then
+		return false, "This needs the standings from the league server."
+	end
+	local order = {}
+	for i = #best, 1, -1 do
+		table.insert(order, best[i])
+	end
+	local ok, message = draft:setOrder(order, now())
+	send("draft")
+	return ok, message or "Last place picks first."
 end)
 admin("setRounds", function(_, n)
 	local ok, message = draft:setRounds(whole(n) or draft.rounds, now())
@@ -553,14 +584,14 @@ admin("addProspect", function(_, name)
 	end
 	local okName, current = Util.load(Players, "GetNameFromUserId", id)
 	local real = if okName and current then current else name
-	local added, message = draft:addProspect({ id = tostring(id), name = real })
+	local added, message = draft:addProspect({ id = tostring(id), name = real, added = true } :: any)
 	send("prospects")
 	return added, message or `{real} is on the board.`
 end)
 admin("addServer", function()
 	local n = 0
 	for _, p in Players:GetPlayers() do
-		if draft:addProspect({ id = tostring(p.UserId), name = p.Name }) then
+		if draft:addProspect({ id = tostring(p.UserId), name = p.Name, added = true } :: any) then
 			n += 1
 		end
 	end
@@ -821,7 +852,8 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- ---------------------------------------------------------------- live league data
-local function onLeagueData(data: any)
+function onLeagueData(data: any)
+	latest = data
 	if draft.pending then
 		return -- don't move rosters under a pick that's about to be revealed
 	end
@@ -831,7 +863,10 @@ local function onLeagueData(data: any)
 		mine[p.id] = true
 		drafted[p.id] = p.overall
 	end
+	season = data.season or season
+	activeTeams = {}
 	for _, t in data.teams or {} do
+		table.insert(activeTeams, t.id)
 		local known = teams[t.id]
 		if not known then
 			known = { Code = t.id, Name = t.name, City = t.city or "", Nick = t.nick or t.name, Primary = t.color or "#3A4256", Secondary = t.color2 or "#FFFFFF", Logo = "", Owners = {} }
@@ -854,6 +889,7 @@ local function onLeagueData(data: any)
 				known.LeagueOwner = owner
 			end
 		end
+		known.OwnerName = t.ownerName
 		local list = {}
 		local seen = {}
 		for _, p in t.players or {} do
@@ -870,12 +906,44 @@ local function onLeagueData(data: any)
 		end
 		draft.rosters[t.id] = list
 	end
+	if #activeTeams > 0 then
+		-- Teams that folded have no roster any more, so their players can be drafted.
+		for code in draft.rosters do
+			if not table.find(activeTeams, code) then
+				draft.rosters[code] = nil
+			end
+		end
+		draft:setTeams(activeTeams, now())
+		if not table.find(draft.order, screen.team) then
+			screen.team = draft.order[1]
+		end
+	end
+	if Backend.writes() then
+		for _, p in data.picks or {} do
+			local found = teams[p.teamId]
+			if found and p.playerId and not mine[p.playerId] then
+				local owner = Who.owner(entryOf(p.teamId))
+				local profile = profileOf(p.playerId, p.name)
+				draft:adopt({ overall = p.overall, round = p.round, team = p.teamId, id = p.playerId, name = p.name, stars = p.stars, by = "0",
+					byName = owner and owner.name, stat = Util.headline(profile.career), sync = "saved" }, now())
+			end
+		end
+	end
 	if data.season and data.season.cap then
 		draft.cap = data.season.cap
 	end
-	-- Anyone who signed elsewhere leaves the board; new free agents join it.
+	-- Anyone who signed elsewhere leaves the board; new free agents join it. When the server sends the whole pool, it
+	-- decides who is on the board, apart from players an admin added here.
+	local registeredOnly = Config.Draft.Eligible == "registered"
+	local pool = {}
+	for _, p in data.prospects or {} do
+		if not registeredOnly or p.registered then
+			pool[p.id] = true
+		end
+	end
 	for i = #draft.prospects, 1, -1 do
-		if draft:onTeam(draft.prospects[i].id) then
+		local p = draft.prospects[i] :: any
+		if draft:onTeam(p.id) or (data.fullPool and not pool[p.id] and not p.added) then
 			table.remove(draft.prospects, i)
 		end
 	end
@@ -883,9 +951,11 @@ local function onLeagueData(data: any)
 		positions[p.id] = p.position or positions[p.id]
 		local known = draft:findProspect(p.id)
 		if known then
-			known.stars = p.stars or known.stars
+			if not (known :: any).rated then
+				known.stars = p.stars or known.stars
+			end
 			known.name = p.name
-		elseif not mine[p.id] then
+		elseif not mine[p.id] and pool[p.id] and not draft.removed[p.id] then
 			draft:addProspect({ id = p.id, name = p.name, stars = p.stars })
 		end
 	end

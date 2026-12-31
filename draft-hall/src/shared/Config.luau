@@ -42,15 +42,21 @@ return {
 		WhenTimeRunsOut = "wait", -- "wait" (stay on the clock), "skip" (move on), or "auto" (best available star rating)
 
 		-- First-round order, by team Code. This one is the reverse of the Test Season 0 standings.
-		Order = { "WPG", "EDM", "NOR", "PHX", "PHI", "KYO", "TOR" },
+		-- Once the league server is connected, folded teams are taken out and new teams are added at the end.
+		Order = { "EDM", "NOR", "PHX", "PHI", "KYO", "TOR" },
 
 		-- What players can choose from as their preferred position. Until they do, it's worked out from their games.
 		Positions = { "Goalkeeper", "Offense", "Defense", "Anywhere" },
+
+		-- Who is on the board. "everyone": free agents from the last three seasons, plus anyone who linked their Discord.
+		-- "registered": only free agents who linked their Discord (needs the league server).
+		Eligible = "everyone",
 
 		StarCap = 25,
 		EnforceCap = true, -- refuse picks that put a team over the cap (admins can override per pick)
 
 		-- "league": rosters and free agents from the last league data (or live, once the league server is connected).
+		--             With the league server connected, rosters are always the league's.
 		-- "empty":  every team starts with only its owner, and everyone else on those rosters can be drafted too.
 		StartingRosters = "league",
 	},
@@ -110,12 +116,19 @@ return {
 		MusicVolume = 0.25,
 	},
 
-	-- League server. Leave Enabled off to run the draft on its own; picks are then kept in this game's data store.
-	-- When it's on, every revealed pick goes to the league database, the Discord bot and the website right away.
-	-- The key is never in a script: add a secret named fbl_game_key on the Creator Dashboard.
+	-- The league server: owners, rosters, free agents and all-time stats, straight from the league database.
+	--
+	-- Mode "practice": reads the real league, but this place can't change anything in it. Draft as often as you like;
+	--                  practice picks stay here, and the screens say PRACTICE.
+	-- Mode "live":     draft night. Every revealed pick goes to the league database, Discord and the website right away.
+	--
+	-- Testing in Studio is always practice, whatever this says.
+	-- The key is never in a script: add a secret named fbl_game_key on the Creator Dashboard. Without it the hall runs
+	-- on the league data it was built with.
 	Backend = {
-		Enabled = false,
-		BaseUrl = "https://YOUR-LEAGUE-SERVER.up.railway.app",
+		Enabled = true,
+		Mode = "practice",
+		BaseUrl = "https://pha-league-server-production-19293b7d.up.railway.app",
 		SecretName = "fbl_game_key",
 		RefreshSeconds = 20,
 	},

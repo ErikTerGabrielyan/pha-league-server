@@ -39,7 +39,7 @@ before(async () => {
   const app = createApi({ linking, league, hub, draft, gameApiKey: KEY, logger: { error() {} } });
   await new Promise((r) => (server = app.listen(0, r)));
   base = `http://127.0.0.1:${server.address().port}`;
-  for (const [rid, name, d] of [['100', 'OwnerErik', '1'], ['500', 'Rookie_One', '5'], ['600', 'Rookie_Two', '6']]) {
+  for (const [rid, name, d] of [['100', 'OwnerErik', '1'], ['500', 'Rookie_One', '5'], ['600', 'Rookie_Two', '6'], ['900', 'Rookie_Nine', '9']]) {
     const { code } = await linking.issueCode({ robloxUserId: rid, robloxUsername: name });
     await linking.redeemCode({ discordUserId: `1000000000000000${d}`, discordUsername: name.toLowerCase(), code });
   }
@@ -147,4 +147,43 @@ test('profiles from the real league history match the website', () => {
   assert.equal(erik.name, 'GoatedErik');
   assert.equal(erik.career.pts, 2765); // test season left out
   assert.equal(erik.ranks.pts, 2);
+});
+
+test('the board lists everyone who can be drafted, and nobody who cannot', async () => {
+  const { body } = await get('/v1/draft');
+  assert.equal(body.fullPool, true);
+  const onTeams = new Set(body.teams.flatMap((t) => t.players.map((p) => p.id)));
+  for (const p of body.prospects) assert.ok(!onTeams.has(p.id), `${p.name} is on a team`);
+  assert.equal(new Set(body.prospects.map((p) => p.id)).size, body.prospects.length, 'no one twice');
+  assert.ok(!body.prospects.some((p) => p.id === '100'), 'an owner is not on the board');
+  assert.ok(body.prospects.find((p) => p.id === '900').registered, 'linked free agents are marked');
+  assert.equal(body.teams.find((t) => t.id === 'TOR').ownerName, 'OwnerErik');
+});
+
+test('a pick for another season is refused, and so is someone who already has a team', async () => {
+  const nine = { ...first, playerId: '900', name: 'Rookie_Nine', teamId: 'PHI', stars: 0.5 };
+  const old = await post('/v1/draft/pick', { ...nine, overall: 40, season: 30 });
+  assert.equal(old.status, 409);
+  assert.equal(old.body.error, 'season_changed');
+  const saved = await post('/v1/draft/pick', { ...nine, overall: 41, season: 31 });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const renamed = await post('/v1/draft/pick', { ...nine, overall: 42, name: 'BrandNewName' });
+  assert.equal(renamed.body.error, 'on_team', 'the same account under a new name');
+  assert.equal((await post('/v1/draft/undo', { user: '999', staff: true, overall: 41 })).body.undone, true);
+});
+
+test('the real league: free agents from recent seasons, folded teams left out', async () => {
+  const real = await freshDb();
+  try {
+    await importLeague(real, JSON.parse(fs.readFileSync(new URL('../seed/league.json', import.meta.url), 'utf8')), { log: () => {} });
+    const lg = createLeague(real, { resolveNames: null });
+    const view = await createDraft({ db: real, league: lg, office: createOffice(real, lg, createLinking(real)) }).view();
+    assert.ok(view.prospects.length > 50, `${view.prospects.length} on the board`);
+    assert.ok(!view.teams.some((t) => t.id === 'WPG'));
+    assert.ok(view.standings.length >= 4 && view.standings.every((c) => view.teams.some((t) => t.id === c)));
+    const names = new Set(view.teams.flatMap((t) => t.players.map((p) => p.name.toLowerCase())));
+    assert.deepEqual(view.prospects.filter((p) => names.has(p.name.toLowerCase())), []);
+  } finally {
+    await real.destroy();
+  }
 });
