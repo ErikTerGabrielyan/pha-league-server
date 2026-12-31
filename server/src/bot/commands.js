@@ -274,6 +274,16 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' }, { name: 'Only players who signed up', value: 'signups' })),
 
   new SlashCommandBuilder()
+    .setName('history')
+    .setDescription("Staff: count an old Roblox account's stats toward a player's new account")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('list').setDescription('See open requests and what is already combined'))
+    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
+    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
+    .addSubcommand((s) => s.setName('undo').setDescription('Separate two accounts again').addStringOption((o) => o.setName('old-name').setDescription('The old username').setRequired(true).setMaxLength(20))),
+
+  new SlashCommandBuilder()
     .setName('signups')
     .setDescription('Staff: open, close and see season signups from the Front Office game')
     .setContexts(InteractionContextType.Guild)

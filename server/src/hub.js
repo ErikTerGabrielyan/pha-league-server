@@ -6,8 +6,9 @@
 import { LeagueError, winnerOf } from './league.js';
 import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
+import { createHistory } from './history.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }) }) {
   async function teamRecords(season) {
     const rows = await db('games').where({ season, status: 'final' });
     const rec = {};
@@ -129,6 +130,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       offers,
       transactions,
       signup: await signups.view(rid),
+      history: await history.view(rid),
     };
   }
 
@@ -183,6 +185,10 @@ export function createHub({ db, league, office, linking, signups = createSignups
         const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note });
         return r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`;
       }
+      case 'claim_history':
+        return history.claim({ user, name: body.name, oldName: body.oldName });
+      case 'claim_withdraw':
+        return history.withdraw(user);
       case 'signup_withdraw': {
         const r = await signups.remove(user);
         return r.removed ? `You're no longer signed up for ${r.season}.` : "You weren't signed up.";

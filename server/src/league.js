@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { mergeAccounts } from './merge-accounts.js';
 import { createNameResolver } from './roblox.js';
 // League office logic: rosters, the star cap, signings, releases and trades, and the data the website reads.
 // Used by the Discord bot (/sign, /release, /trade, /roster), the game API and the public website feeds.
@@ -730,7 +731,12 @@ export function createLeague(db, opts = {}) {
    * GET /public/league: the site's data/league.json. History comes from the spreadsheet import; teams, the current
    * roster, transactions, and current-season standings and totals from official games are added on top, live.
    */
-  async function publicLeague() {
+  /** Count approved old accounts (history.js) toward the new ones in a feed. */
+  async function withLinks(feed) {
+    return mergeAccounts(feed, await db('history_claims').where({ status: 'approved' }).orderBy('decided_at').orderBy('id'));
+  }
+
+  async function publicLeague({ links = true } = {}) {
     const archiveRow = await db('league_archive').where({ key: 'league' }).first();
     const base = archiveRow ? JSON.parse(archiveRow.json) : { league: { name: 'Flickball League', short: 'FBL' }, teams: {}, seasons: [], players: [], awards: {}, champions: [], hof: [], rosters: {}, draft: {}, transactions: [], avatars: {} };
     const { number: season, cap } = await currentSeason();
@@ -865,7 +871,7 @@ export function createLeague(db, opts = {}) {
     }
 
     base.updatedAt = now();
-    return base;
+    return links ? withLinks(base) : base;
   }
 
   // ---------------------------------------------------------------- teams (admin)
@@ -992,6 +998,7 @@ export function createLeague(db, opts = {}) {
     updateLive,
     finishGame,
     publicLive,
+    withLinks,
     publicLeague,
     startSeason,
     nextSeasonNumber,

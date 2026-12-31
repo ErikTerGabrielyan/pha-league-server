@@ -48,6 +48,10 @@ Everything one Front Office screen needs, for one player.
     "blocked": null,             // or a sentence saying why this person can't sign up (an alt, or a team owner)
     "mine": { "position": "Defense", "experience": "New", "note": null, "at": 1767225600000 },   // or null
     "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New" }]   // newest first, up to 200
+  },
+  "history": {                  // stats from an old Roblox account
+    "aka": ["OldName"],         // old names already counted for this account
+    "request": { "oldName": "OtherOld", "status": "pending", "at": 1767225600000 }   // "pending" | "declined", or null
   }
 }
 ```
@@ -72,6 +76,8 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or #schedule for moves). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
 | `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Offense`/`Defense`/`Anywhere`), `experience` (`New`/`Some`/`Veteran`), `note`? (up to 100 characters, already filtered by the game) | anyone but alts and team owners, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed. Rosters aren't touched. |
+| `claim_history` | `name` (the Roblox username), `oldName` (typed) | anyone | Asks staff to count an old account's stats, awards and titles for this one. Sending again replaces it. If the old account sends one naming the new account back, that confirms the request instead. |
+| `claim_withdraw` | | the player | Request taken back. |
 | `signup_withdraw` | | the player | Taken off the list. |
 
 `fromTeamId` is only needed when someone manages more than one team, or for staff acting for a team.
@@ -89,6 +95,7 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
+- `/history list|approve|decline|undo` decides requests to count an old account's history (staff). Approved links are applied when the feed is built, so `undo` puts everything back.
 - `/signups list|open|close|remove` runs season signups (staff). Closing makes the list the draft pool.
 - `/cap stars` sets every team's star cap for the current season (staff).
 

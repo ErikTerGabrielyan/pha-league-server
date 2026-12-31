@@ -63,14 +63,18 @@ export function createDraft({ db, league, office, settings = createSettings(db),
     for (const t of await db('teams').where({ active: true }).whereNotNull('owner_roblox_id')) onTeamIds.add(String(t.owner_roblox_id));
     const alts = new Set((await db('account_links').where({ link_type: 'alt' })).map((r) => String(r.roblox_user_id)));
 
+    // An old account whose history now counts for a new one isn't a separate player.
+    const replaced = new Set((await db('history_claims').where({ status: 'approved' })).map((r) => r.old_id).filter(Boolean));
+    const starsOf = (p) => [p.name, ...p.aka].map((n) => rated.get(keyOf(n))).find((x) => x != null);
+
     const out = new Map();
     const add = (id, name, registered) => {
       id = String(id);
-      if (!/^\d{1,20}$/.test(id) || !/^[A-Za-z0-9_]{3,20}$/.test(name) || out.has(id) || onTeamIds.has(id) || alts.has(id) || onTeamNames.has(keyOf(name))) return;
+      if (!/^\d{1,20}$/.test(id) || !/^[A-Za-z0-9_]{3,20}$/.test(name) || out.has(id) || onTeamIds.has(id) || alts.has(id) || replaced.has(id) || onTeamNames.has(keyOf(name))) return;
       const p = known.find({ id, name });
       const same = p && (!p.id || p.id === id); // a reused username must not bring someone else's rating along
       if (same && onTeamNames.has(keyOf(p.name))) return;
-      out.set(id, { id, name, stars: rated.get(keyOf(name)) ?? (same ? rated.get(keyOf(p.name)) : null) ?? null, registered });
+      out.set(id, { id, name, stars: rated.get(keyOf(name)) ?? (same ? starsOf(p) : null) ?? null, registered });
     };
     for (const fa of await office.freeAgents()) add(fa.robloxUserId, fa.name, true);
     for (const r of signedUp) add(r.roblox_user_id, r.player_name, false);

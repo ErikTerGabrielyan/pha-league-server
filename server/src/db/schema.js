@@ -309,6 +309,25 @@ export async function migrate(knex) {
     });
   }
 
+  // Requests to count an old Roblox account's history for a new one. Approved rows are the links.
+  if (!(await s.hasTable('history_claims'))) {
+    await s.createTable('history_claims', (t) => {
+      t.increments('id');
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('old_name', 40).notNullable(); // the name the old account is listed under
+      t.string('typed_name', 40).notNullable();
+      t.string('old_id', 20);
+      t.string('status', 10).notNullable(); // pending | approved | declined | undone
+      t.boolean('confirmed').notNullable().defaultTo(false); // the old account named the new one back
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('decided_at');
+      t.string('decided_by', 64);
+      t.index(['status']);
+      t.index(['roblox_user_id']);
+    });
+  }
+
   // Players who signed up for a season from the Front Office game. round is its label, such as "Season 1".
   if (!(await s.hasTable('signups'))) {
     await s.createTable('signups', (t) => {

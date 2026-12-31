@@ -75,6 +75,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Open season signups | `/signups open` |
 | See who signed up | `/signups list` |
 | Close signups and draft from that list | `/signups close` |
+| Check requests to count an old Roblox account's stats | `/history list`, then `/history approve` or `/history decline` |
+| Separate two accounts again | `/history undo` |
 | Choose who can be drafted | `/draft-pool` |
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 
