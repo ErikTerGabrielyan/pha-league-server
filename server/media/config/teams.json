@@ -1,0 +1,349 @@
+{
+ "PHI": {
+  "name": "Philadelphia Phantoms",
+  "city": "Philadelphia",
+  "nick": "Phantoms",
+  "primary": "#1E1E1E",
+  "secondary": "#FF8C00",
+  "accent": "#FF8C00",
+  "jersey": "philadelphia_home_alt1"
+ },
+ "TOR": {
+  "name": "Toronto Wizards",
+  "city": "Toronto",
+  "nick": "Wizards",
+  "primary": "#00B0F0",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF"
+ },
+ "NYK": {
+  "name": "New York Knights",
+  "city": "New York",
+  "nick": "Knights",
+  "primary": "#2D2D2D",
+  "secondary": "#717171",
+  "accent": "#717171",
+  "jersey": "newyork_home"
+ },
+ "WPG": {
+  "name": "Winnipeg Snowpiercers",
+  "city": "Winnipeg",
+  "nick": "Snowpiercers",
+  "primary": "#0C3D7D",
+  "secondary": "#00A6FF",
+  "accent": "#00A6FF",
+  "jersey": "winnipeg_home"
+ },
+ "HON": {
+  "name": "Honolulu Hydra",
+  "city": "Honolulu",
+  "nick": "Hydra",
+  "primary": "#E01B1B",
+  "secondary": "#111111",
+  "accent": "#111111"
+ },
+ "VAN": {
+  "name": "Vancouver Ravens",
+  "city": "Vancouver",
+  "nick": "Ravens",
+  "primary": "#FF9900",
+  "secondary": "#111111",
+  "accent": "#111111"
+ },
+ "PHX": {
+  "name": "Phoenix Prophecy",
+  "city": "Phoenix",
+  "nick": "Prophecy",
+  "primary": "#7700FF",
+  "secondary": "#00C4FF",
+  "accent": "#00C4FF",
+  "jersey": "phoenix_home"
+ },
+ "DCO": {
+  "name": "D.C. Owls",
+  "city": "D.C.",
+  "nick": "Owls",
+  "primary": "#1F3A93",
+  "secondary": "#E8E8E8",
+  "accent": "#E8E8E8"
+ },
+ "MTL": {
+  "name": "Montreal Devils",
+  "city": "Montreal",
+  "nick": "Devils",
+  "primary": "#C8102E",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF"
+ },
+ "DET": {
+  "name": "Detroit Dynamite",
+  "city": "Detroit",
+  "nick": "Dynamite",
+  "primary": "#FF5A1F",
+  "secondary": "#1A1A1A",
+  "accent": "#1A1A1A",
+  "jersey": "detroit_home"
+ },
+ "BAL": {
+  "name": "Baltimore Blackbirds",
+  "city": "Baltimore",
+  "nick": "Blackbirds",
+  "primary": "#2D2D2D",
+  "secondary": "#FFD62F",
+  "accent": "#FFD62F",
+  "jersey": "baltimore_home"
+ },
+ "ATL": {
+  "name": "Atlanta Apes",
+  "city": "Atlanta",
+  "nick": "Apes",
+  "primary": "#7D7D7D",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF",
+  "jersey": "atlanta_home"
+ },
+ "MIA": {
+  "name": "Miami Flamingos",
+  "city": "Miami",
+  "nick": "Flamingos",
+  "primary": "#FF00FB",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF",
+  "jersey": "miami_home"
+ },
+ "MID": {
+  "name": "Midwest Musketeers",
+  "city": "Midwest",
+  "nick": "Musketeers",
+  "primary": "#2E7D32",
+  "secondary": "#F5F5F5",
+  "accent": "#F5F5F5"
+ },
+ "CST": {
+  "name": "Coastal Crabs",
+  "city": "Coastal",
+  "nick": "Crabs",
+  "primary": "#FFCB8F",
+  "secondary": "#FF0000",
+  "accent": "#FF0000",
+  "jersey": "coastal_home"
+ },
+ "WST": {
+  "name": "Western Wizards",
+  "city": "Western",
+  "nick": "Wizards",
+  "primary": "#FFEA00",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF",
+  "jersey": "western_home"
+ },
+ "ARC": {
+  "name": "Arctic Avalanche",
+  "city": "Arctic",
+  "nick": "Avalanche",
+  "primary": "#7CD6FF",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF",
+  "jersey": "arctic_home"
+ },
+ "CAR": {
+  "name": "Caribbean Commandos",
+  "city": "Caribbean",
+  "nick": "Commandos",
+  "primary": "#181818",
+  "secondary": "#D30000",
+  "accent": "#D30000",
+  "jersey": "caribbean_home"
+ },
+ "MTN": {
+  "name": "Mountain Men",
+  "city": "Mountain",
+  "nick": "Men",
+  "primary": "#151515",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF",
+  "jersey": "mountain_home"
+ },
+ "CEN": {
+  "name": "Central Cougars",
+  "city": "Central",
+  "nick": "Cougars",
+  "primary": "#B71C1C",
+  "secondary": "#FFD54F",
+  "accent": "#FFD54F"
+ },
+ "BOR": {
+  "name": "Boreal Bananas",
+  "city": "Boreal",
+  "nick": "Bananas",
+  "primary": "#FDD835",
+  "secondary": "#2E7D32",
+  "accent": "#2E7D32"
+ },
+ "EAS": {
+  "name": "Eastern Eagles",
+  "city": "Eastern",
+  "nick": "Eagles",
+  "primary": "#0062FF",
+  "secondary": "#FFAA00",
+  "accent": "#FFAA00",
+  "jersey": "eastern_home"
+ },
+ "PAC": {
+  "name": "Pacific Pirates",
+  "city": "Pacific",
+  "nick": "Pirates",
+  "primary": "#00ACC1",
+  "secondary": "#212121",
+  "accent": "#212121"
+ },
+ "AST": {
+  "name": "Atlantic Astros",
+  "city": "Atlantic",
+  "nick": "Astros",
+  "primary": "#010038",
+  "secondary": "#FF0037",
+  "accent": "#FF0037",
+  "jersey": "atlantic_home"
+ },
+ "SOU": {
+  "name": "Southern Storm",
+  "city": "Southern",
+  "nick": "Storm",
+  "primary": "#FF0000",
+  "secondary": "#FFFFFF",
+  "accent": "#FFFFFF",
+  "jersey": "southern_home"
+ },
+ "NOR": {
+  "name": "Northern Nightmares",
+  "city": "Northern",
+  "nick": "Nightmares",
+  "primary": "#1A1A1A",
+  "secondary": "#0CFF00",
+  "accent": "#0CFF00",
+  "jersey": "northern_home"
+ },
+ "PLN": {
+  "name": "Plain Pain",
+  "city": "Plain",
+  "nick": "Pain",
+  "primary": "#9E9E9E",
+  "secondary": "#FF1744",
+  "accent": "#FF1744"
+ },
+ "LAK": {
+  "name": "Lakeside Labradors",
+  "city": "Lakeside",
+  "nick": "Labradors",
+  "primary": "#4FC3F7",
+  "secondary": "#FFF59D",
+  "accent": "#FFF59D"
+ },
+ "MED": {
+  "name": "Mediterranean",
+  "city": "Mediterranean",
+  "nick": "Mediterranean",
+  "primary": "#35728C",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "TAI": {
+  "name": "Taiga Thunder",
+  "city": "Taiga",
+  "nick": "Thunder",
+  "primary": "#8C3547",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "HER": {
+  "name": "Hershey Hunters",
+  "city": "Hershey",
+  "nick": "Hunters",
+  "primary": "#6D4C41",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "MIL": {
+  "name": "Milwaukee Moose",
+  "city": "Milwaukee",
+  "nick": "Moose",
+  "primary": "#508C35",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3",
+  "jersey": "milwaukee_home"
+ },
+ "RCR": {
+  "name": "Rapid City Rushers",
+  "city": "Rapid City",
+  "nick": "Rushers",
+  "primary": "#3D358C",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "NYE": {
+  "name": "New York Eternal",
+  "city": "New York",
+  "nick": "Eternal",
+  "primary": "#35798C",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3",
+  "jersey": "newyork_home"
+ },
+ "SDS": {
+  "name": "San Diego Seals",
+  "city": "San Diego",
+  "nick": "Seals",
+  "primary": "#8C3581",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "SEA": {
+  "name": "Seattle",
+  "city": "Seattle",
+  "nick": "Seattle",
+  "primary": "#478C35",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "TBY": {
+  "name": "Tampa Bay",
+  "city": "Tampa",
+  "nick": "Bay",
+  "primary": "#65358C",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "DAL": {
+  "name": "Dallas Renegades",
+  "city": "Dallas",
+  "nick": "Renegades",
+  "primary": "#8C354F",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "DCS": {
+  "name": "D.C. (S19)",
+  "city": "D.C.",
+  "nick": "D.C. (S19)",
+  "primary": "#688C35",
+  "secondary": "#E9EDF3",
+  "accent": "#E9EDF3"
+ },
+ "KYO": {
+  "name": "Kyoto Kitsune",
+  "city": "Kyoto",
+  "nick": "Kitsune",
+  "primary": "#1B1B1F",
+  "secondary": "#F26A2E",
+  "accent": "#F26A2E"
+ },
+ "EDM": {
+  "name": "Edmonton Elders",
+  "city": "Edmonton",
+  "nick": "Elders",
+  "primary": "#14382B",
+  "secondary": "#D4AF37",
+  "accent": "#D4AF37"
+ }
+}
