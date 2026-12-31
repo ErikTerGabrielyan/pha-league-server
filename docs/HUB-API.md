@@ -42,7 +42,13 @@ Everything one Front Office screen needs, for one player.
     "canAnswer": true, "canWithdraw": false,
     "expiresAt": 1767484800000
   }],
-  "transactions": [{ "at": 1767225600000, "text": "DC Phantoms signed HammerHank (3★)" }]
+  "transactions": [{ "at": 1767225600000, "text": "DC Phantoms signed HammerHank (3★)" }],
+  "signup": {
+    "open": true, "season": "Season 1", "count": 2,
+    "blocked": null,             // or a sentence saying why this person can't sign up (an alt, or a team owner)
+    "mine": { "position": "Defense", "experience": "New", "note": null, "at": 1767225600000 },   // or null
+    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New" }]   // newest first, up to 200
+  }
 }
 ```
 
@@ -65,6 +71,8 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `team_edit` | any of `name`, `color`, `color2` (`#RRGGBB`), `logo` (Roblox image ID or link), `fromTeamId`? | owner/coach, staff | Pending request that only league staff can answer. Accepting changes the team everywhere and renames its Discord role. |
 | `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or #schedule for moves). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
+| `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Offense`/`Defense`/`Anywhere`), `experience` (`New`/`Some`/`Veteran`), `note`? (up to 100 characters, already filtered by the game) | anyone but alts and team owners, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed. Rosters aren't touched. |
+| `signup_withdraw` | | the player | Taken off the list. |
 
 `fromTeamId` is only needed when someone manages more than one team, or for staff acting for a team.
 
@@ -81,6 +89,7 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
+- `/signups list|open|close|remove` runs season signups (staff). Closing makes the list the draft pool.
 - `/cap stars` sets every team's star cap for the current season (staff).
 
 Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.

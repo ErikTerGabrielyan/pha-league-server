@@ -42,10 +42,12 @@ const { createOffice } = await import('./office.js');
 const { createHub } = await import('./hub.js');
 const { createDraft } = await import('./draft.js');
 const office = createOffice(db, league, linking);
-const hub = createHub({ db, league, office, linking });
 const { createSettings } = await import('./settings.js');
+const { createSignups } = await import('./signups.js');
 const settings = createSettings(db);
-const draft = createDraft({ db, league, office, settings });
+const signups = createSignups({ db, settings });
+const hub = createHub({ db, league, office, linking, signups });
+const draft = createDraft({ db, league, office, settings, signups });
 const { createLiveFeed } = await import('./live-feed.js');
 const live = createLiveFeed(db);
 

@@ -20,7 +20,7 @@ What the FBL draft hall (`draft-hall/`) calls. Every call needs the header `X-FB
 
 Only active teams are listed. `prospects` is everyone who can be drafted: linked free agents (`registered: true`), plus people without a team who played in the last three numbered seasons or were on a roster. Current owners and alt accounts are left out. `stars` is this season's rating, or their last known one. `position` is null until they choose.
 
-Staff can change who can be drafted with `/draft-pool` in Discord. `pool` is `any` (the default, as above) or `linked`, and with `linked`, `prospects` holds only linked free agents and a pick of anyone else is refused with `not_linked`.
+Staff can change who can be drafted with `/draft-pool` in Discord. `pool` is `any` (the default, as above plus anyone who signed up), `linked` or `signups`. With `linked`, `prospects` holds only linked free agents and a pick of anyone else is refused with `not_linked`. With `signups`, it holds only people who signed up for the season in the Front Office game, and a pick of anyone else is refused with `409 not_signed_up`. `/signups close` switches to `signups`. Someone on a roster is never listed. `experience` (`New`, `Some`, `Veteran` or null) comes from the signup.
 
 ## GET /v1/draft/profile?id=&lt;robloxUserId&gt;&amp;name=&lt;username&gt;
 

@@ -5,8 +5,9 @@
 // when the player holds a staff rank in the group. Full contract: docs/HUB-API.md.
 import { LeagueError, winnerOf } from './league.js';
 import { fmtTime } from './office.js';
+import { createSignups } from './signups.js';
 
-export function createHub({ db, league, office, linking }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }) }) {
   async function teamRecords(season) {
     const rows = await db('games').where({ season, status: 'final' });
     const rec = {};
@@ -127,6 +128,7 @@ export function createHub({ db, league, office, linking }) {
       schedule: games.map((g) => ({ id: g.id, at: g.startsAt, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null })),
       offers,
       transactions,
+      signup: await signups.view(rid),
     };
   }
 
@@ -176,6 +178,14 @@ export function createHub({ db, league, office, linking }) {
       case 'withdraw': {
         await office.withdrawOffer({ id: body.offerId, actor });
         return 'Offer withdrawn.';
+      }
+      case 'signup': {
+        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note });
+        return r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`;
+      }
+      case 'signup_withdraw': {
+        const r = await signups.remove(user);
+        return r.removed ? `You're no longer signed up for ${r.season}.` : "You weren't signed up.";
       }
       default:
         throw new LeagueError('bad_request', `Unknown action "${body.action}".`);

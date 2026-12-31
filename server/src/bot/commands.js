@@ -271,7 +271,24 @@ export const commandDefinitions = [
     .setDescription('Staff: see or change who can be drafted')
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
-    .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' })),
+    .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' }, { name: 'Only players who signed up', value: 'signups' })),
+
+  new SlashCommandBuilder()
+    .setName('signups')
+    .setDescription('Staff: open, close and see season signups from the Front Office game')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('list').setDescription('See who signed up'))
+    .addSubcommand((s) =>
+      s
+        .setName('open')
+        .setDescription('Let players sign up')
+        .addStringOption((o) => o.setName('season').setDescription('Season name (default: the last one, or Season 1). A new name starts a new list').setMaxLength(40))
+    )
+    .addSubcommand((s) => s.setName('close').setDescription('Stop signups and make the list the draft pool'))
+    .addSubcommand((s) =>
+      s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
+    ),
 
   new SlashCommandBuilder()
     .setName('cap')

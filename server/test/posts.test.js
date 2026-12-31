@@ -18,6 +18,9 @@ import { config } from '../src/config.js';
 import { postPlainPick, wireOfficeEvents } from '../src/bot/office-bot.js';
 import { handlePosts, handleDraftPool } from '../src/bot/post-commands.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText, preparedEntries } from '../src/bot/devlog.js';
+import { createHub } from '../src/hub.js';
+import { createSignups } from '../src/signups.js';
+import { handleSignups } from '../src/bot/signup-commands.js';
 import { ingestMessage } from '../src/bot/results-watch.js';
 
 const seed = (f) => JSON.parse(fs.readFileSync(new URL(`../seed/${f}`, import.meta.url), 'utf8'));
@@ -66,6 +69,7 @@ before(async () => {
   db = await freshDb();
   await db('draft_picks').del();
   await db('bot_settings').del();
+  await db('signups').del();
   await importLeague(db, seed('league.json'), { live: seed('live.json'), log() {} });
   league = createLeague(db, { resolveNames: null });
   linking = createLinking(db);
@@ -198,4 +202,51 @@ test('the dev log posts only what staff have seen, once, after they press the bu
   // Nothing prepared for #3, so it opens an empty box to write in.
   assert.equal((await log({})).modal.title, 'Dev Log #3');
   assert.ok(preparedEntries().get(2).length < 4000);
+});
+
+test('signups: closed until staff open them, one per account, and closing makes them the draft pool', async () => {
+  const signups = createSignups({ db, settings });
+  const hub = createHub({ db, league, office, linking, signups });
+  const staff = async (opts, o) => { const i = command(opts, o); await handleSignups(i, { signups, settings, league, db }); return i.said; };
+  const join = (user, name, more = {}) => hub.act({ user, action: 'signup', name, position: 'Offense', experience: 'New', ...more });
+  const rosters = await db('roster').count({ c: '*' }).first();
+
+  await assert.rejects(join('910001', 'Brand_New'), (e) => e.code === 'signups_closed');
+  assert.match((await staff({ sub: 'open' }, { staff: false })).content, /^Only /);
+  await staff({ sub: 'open' });
+  assert.match(await join('910001', 'Brand_New', { note: ' hi  there ' }), /signed up for Season 1/);
+  assert.match(await join('910001', 'Brand_New', { position: 'Goalkeeper' }), /updated/);
+  await assert.rejects(join('910002', 'Someone', { position: 'Striker' }), (e) => e.code === 'bad_request');
+  await assert.rejects(join('910002', 'Someone', { experience: undefined }), (e) => e.code === 'bad_request');
+  await assert.rejects(join('910002', 'Someone', { note: 'x'.repeat(101) }), (e) => e.code === 'bad_request');
+  await assert.rejects(join('26400141', 'GoatedErik'), /You own the/);
+
+  const spot = await db('roster').where({ season: 0 }).whereNull('left_at').whereNotNull('roblox_user_id').whereNotIn('roblox_user_id', db('teams').whereNotNull('owner_roblox_id').select('owner_roblox_id')).first();
+  await join(spot.roblox_user_id, spot.player_name);
+  await join('910003', 'Leaving_Soon');
+  assert.match(await hub.act({ user: '910003', action: 'signup_withdraw' }), /no longer/);
+
+  const { signup } = await hub.view('910001');
+  assert.deepEqual([signup.open, signup.season, signup.count, signup.blocked, signup.mine.position, signup.mine.note], [true, 'Season 1', 2, null, 'Goalkeeper', null]);
+  assert.ok(signup.players.every((p) => !('note' in p)));
+  assert.match((await hub.view('26400141')).signup.blocked, /You own the/);
+  assert.equal((await draft.view()).pool, 'any');
+
+  assert.match((await staff({ sub: 'list' })).content, /2 players\. 1 can't be drafted yet/);
+  assert.match((await staff({ sub: 'close' })).content, /closed with 2 players\. Only they can be drafted/);
+  const v = await draft.view();
+  assert.deepEqual(v.prospects.map((p) => [p.name, p.position, p.experience]), [['Brand_New', 'Goalkeeper', 'New']]);
+  const body = (id, name) => ({ user: '1', staff: true, override: true, overall: 6, round: 1, teamId: 'TOR', playerId: id, name });
+  await assert.rejects(draft.pick(body('910009', 'Not_Signed')), (e) => e.code === 'not_signed_up');
+  assert.equal((await db('roster').count({ c: '*' }).first()).c, rosters.c); // signing up never touches a roster
+  assert.equal((await draft.pick(body('910001', 'Brand_New'))).already, false);
+  assert.equal((await draft.pick(body('910001', 'Brand_New'))).already, true);
+  await settle();
+
+  // A new season name starts an empty list, and closing an empty one leaves the draft pool alone.
+  await staff({ sub: 'open', season: 'Season 2' });
+  assert.equal((await hub.view('1')).signup.count, 0);
+  await run(handleDraftPool, { who: 'any' });
+  await staff({ sub: 'close' });
+  assert.equal(await settings.draftPool(), 'any');
 });

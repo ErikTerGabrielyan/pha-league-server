@@ -309,6 +309,21 @@ export async function migrate(knex) {
     });
   }
 
+  // Players who signed up for a season from the Front Office game. round is its label, such as "Season 1".
+  if (!(await s.hasTable('signups'))) {
+    await s.createTable('signups', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('position', 24).notNullable();
+      t.string('experience', 12).notNullable();
+      t.string('note', 100);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
+    });
+  }
+
   // The position a player says they prefer, set in the draft hall.
   if (!(await s.hasTable('player_positions'))) {
     await s.createTable('player_positions', (t) => {

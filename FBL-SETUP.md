@@ -72,6 +72,9 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Post score graphics and recaps | `/posts on what:Score graphics and recaps channel:#...` |
 | Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
 | Stop either one | `/posts off` |
+| Open season signups | `/signups open` |
+| See who signed up | `/signups list` |
+| Close signups and draft from that list | `/signups close` |
 | Choose who can be drafted | `/draft-pool` |
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 

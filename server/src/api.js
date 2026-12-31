@@ -29,6 +29,8 @@ const STATUS_FOR = {
   pick_taken: 409,
   season_changed: 409,
   on_team: 409,
+  signups_closed: 409,
+  not_signed_up: 409,
   game_started: 409,
 };
 

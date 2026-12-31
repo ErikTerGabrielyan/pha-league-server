@@ -7,7 +7,7 @@ export const POST_KINDS = {
   picks: { label: 'Draft pick cards', files: true, fallback: () => config.mediaDraftChannelId || config.mediaChannelId },
   devlog: { label: 'Dev log', files: false, fallback: () => '' },
 };
-export const DRAFT_POOLS = { any: 'any free agent', linked: 'only players who linked their Discord' };
+export const DRAFT_POOLS = { any: 'any free agent', linked: 'only players who linked their Discord', signups: 'only players who signed up for the season' };
 
 export function createSettings(db) {
   async function get(key) {
@@ -31,7 +31,10 @@ export function createSettings(db) {
     return Boolean(id && id === config.transactionsChannelId && cardWanted(ev));
   }
 
-  const draftPool = async () => ((await get('draft_pool')) === 'linked' ? 'linked' : 'any');
+  async function draftPool() {
+    const who = await get('draft_pool');
+    return DRAFT_POOLS[who] ? who : 'any';
+  }
   async function setDraftPool(who) {
     if (!DRAFT_POOLS[who]) throw new Error(`Unknown draft pool "${who}"`);
     await set('draft_pool', who);

@@ -14,6 +14,8 @@ import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
 import { createSettings } from '../settings.js';
+import { createSignups } from '../signups.js';
+import { handleSignups } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
 import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
 
@@ -311,6 +313,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
+      if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
       if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
       if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });
