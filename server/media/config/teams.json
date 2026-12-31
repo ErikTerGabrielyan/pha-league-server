@@ -6,7 +6,15 @@
   "primary": "#1E1E1E",
   "secondary": "#FF8C00",
   "accent": "#FF8C00",
-  "jersey": "philadelphia_home_alt1"
+  "jersey": "philadelphia_home_alt1",
+  "kits": {
+   "home": "philadelphia_home_kit",
+   "away": "philadelphia_away_kit"
+  },
+  "gameColors": {
+   "primary": "#1E1E1E",
+   "secondary": "#FF8C00"
+  }
  },
  "TOR": {
   "name": "Toronto Wizards",
@@ -14,7 +22,16 @@
   "nick": "Wizards",
   "primary": "#00B0F0",
   "secondary": "#FFFFFF",
-  "accent": "#FFFFFF"
+  "accent": "#FFFFFF",
+  "jersey": "toronto_home_kit",
+  "kits": {
+   "home": "toronto_home_kit",
+   "away": "toronto_away_kit"
+  },
+  "gameColors": {
+   "primary": "#55AAFF",
+   "secondary": "#FFFFFF"
+  }
  },
  "NYK": {
   "name": "New York Knights",
@@ -23,7 +40,15 @@
   "primary": "#2D2D2D",
   "secondary": "#717171",
   "accent": "#717171",
-  "jersey": "newyork_home"
+  "jersey": "newyork_home",
+  "kits": {
+   "home": "newyork_home_kit",
+   "away": "newyork_away_kit"
+  },
+  "gameColors": {
+   "primary": "#2D2D2D",
+   "secondary": "#717171"
+  }
  },
  "WPG": {
   "name": "Winnipeg Snowpiercers",
@@ -32,7 +57,15 @@
   "primary": "#0C3D7D",
   "secondary": "#00A6FF",
   "accent": "#00A6FF",
-  "jersey": "winnipeg_home"
+  "jersey": "winnipeg_home",
+  "kits": {
+   "home": "winnipeg_home_kit",
+   "away": "winnipeg_away_kit"
+  },
+  "gameColors": {
+   "primary": "#0C3D7D",
+   "secondary": "#00A6FF"
+  }
  },
  "HON": {
   "name": "Honolulu Hydra",
@@ -40,7 +73,16 @@
   "nick": "Hydra",
   "primary": "#E01B1B",
   "secondary": "#111111",
-  "accent": "#111111"
+  "accent": "#111111",
+  "jersey": "honolulu_home_kit",
+  "kits": {
+   "home": "honolulu_home_kit",
+   "away": "honolulu_away_kit"
+  },
+  "gameColors": {
+   "primary": "#A200BE",
+   "secondary": "#FFFFFF"
+  }
  },
  "VAN": {
   "name": "Vancouver Ravens",
@@ -48,7 +90,16 @@
   "nick": "Ravens",
   "primary": "#FF9900",
   "secondary": "#111111",
-  "accent": "#111111"
+  "accent": "#111111",
+  "jersey": "vancouver_home_kit",
+  "kits": {
+   "home": "vancouver_home_kit",
+   "away": "vancouver_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FF8C00",
+   "secondary": "#FFFFFF"
+  }
  },
  "PHX": {
   "name": "Phoenix Prophecy",
@@ -57,7 +108,15 @@
   "primary": "#7700FF",
   "secondary": "#00C4FF",
   "accent": "#00C4FF",
-  "jersey": "phoenix_home"
+  "jersey": "phoenix_home",
+  "kits": {
+   "home": "phoenix_home_kit",
+   "away": "phoenix_away_kit"
+  },
+  "gameColors": {
+   "primary": "#7700FF",
+   "secondary": "#00C4FF"
+  }
  },
  "DCO": {
   "name": "D.C. Owls",
@@ -65,7 +124,16 @@
   "nick": "Owls",
   "primary": "#1F3A93",
   "secondary": "#E8E8E8",
-  "accent": "#E8E8E8"
+  "accent": "#E8E8E8",
+  "jersey": "dc_home_kit",
+  "kits": {
+   "home": "dc_home_kit",
+   "away": "dc_away_kit"
+  },
+  "gameColors": {
+   "primary": "#000000",
+   "secondary": "#FF870E"
+  }
  },
  "MTL": {
   "name": "Montreal Devils",
@@ -73,7 +141,16 @@
   "nick": "Devils",
   "primary": "#C8102E",
   "secondary": "#FFFFFF",
-  "accent": "#FFFFFF"
+  "accent": "#FFFFFF",
+  "jersey": "montreal_home_kit",
+  "kits": {
+   "home": "montreal_home_kit",
+   "away": "montreal_away_kit"
+  },
+  "gameColors": {
+   "primary": "#AA0000",
+   "secondary": "#000000"
+  }
  },
  "DET": {
   "name": "Detroit Dynamite",
@@ -82,7 +159,15 @@
   "primary": "#FF5A1F",
   "secondary": "#1A1A1A",
   "accent": "#1A1A1A",
-  "jersey": "detroit_home"
+  "jersey": "detroit_home",
+  "kits": {
+   "home": "detroit_home_kit",
+   "away": "detroit_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FF0000",
+   "secondary": "#FFFF00"
+  }
  },
  "BAL": {
   "name": "Baltimore Blackbirds",
@@ -91,7 +176,15 @@
   "primary": "#2D2D2D",
   "secondary": "#FFD62F",
   "accent": "#FFD62F",
-  "jersey": "baltimore_home"
+  "jersey": "baltimore_home",
+  "kits": {
+   "home": "baltimore_home_kit",
+   "away": "baltimore_away_kit"
+  },
+  "gameColors": {
+   "primary": "#2D2D2D",
+   "secondary": "#FFD62F"
+  }
  },
  "ATL": {
   "name": "Atlanta Apes",
@@ -100,7 +193,15 @@
   "primary": "#7D7D7D",
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
-  "jersey": "atlanta_home"
+  "jersey": "atlanta_home",
+  "kits": {
+   "home": "atlanta_home_kit",
+   "away": "atlanta_away_kit"
+  },
+  "gameColors": {
+   "primary": "#7D7D7D",
+   "secondary": "#FFFFFF"
+  }
  },
  "MIA": {
   "name": "Miami Flamingos",
@@ -109,7 +210,15 @@
   "primary": "#FF00FB",
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
-  "jersey": "miami_home"
+  "jersey": "miami_home",
+  "kits": {
+   "home": "miami_home_kit",
+   "away": "miami_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FF00FB",
+   "secondary": "#FFFFFF"
+  }
  },
  "MID": {
   "name": "Midwest Musketeers",
@@ -117,7 +226,16 @@
   "nick": "Musketeers",
   "primary": "#2E7D32",
   "secondary": "#F5F5F5",
-  "accent": "#F5F5F5"
+  "accent": "#F5F5F5",
+  "jersey": "midwest_home_kit",
+  "kits": {
+   "home": "midwest_home_kit",
+   "away": "midwest_away_kit"
+  },
+  "gameColors": {
+   "primary": "#133E00",
+   "secondary": "#FFCEA5"
+  }
  },
  "CST": {
   "name": "Coastal Crabs",
@@ -126,7 +244,15 @@
   "primary": "#FFCB8F",
   "secondary": "#FF0000",
   "accent": "#FF0000",
-  "jersey": "coastal_home"
+  "jersey": "coastal_home",
+  "kits": {
+   "home": "coastal_home_kit",
+   "away": "coastal_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FFCB8F",
+   "secondary": "#FF0000"
+  }
  },
  "WST": {
   "name": "Western Wizards",
@@ -135,7 +261,15 @@
   "primary": "#FFEA00",
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
-  "jersey": "western_home"
+  "jersey": "western_home",
+  "kits": {
+   "home": "western_home_kit",
+   "away": "western_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FBFF00",
+   "secondary": "#000459"
+  }
  },
  "ARC": {
   "name": "Arctic Avalanche",
@@ -144,7 +278,15 @@
   "primary": "#7CD6FF",
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
-  "jersey": "arctic_home"
+  "jersey": "arctic_home",
+  "kits": {
+   "home": "arctic_home_kit",
+   "away": "arctic_away_kit"
+  },
+  "gameColors": {
+   "primary": "#7CD6FF",
+   "secondary": "#FFFFFF"
+  }
  },
  "CAR": {
   "name": "Caribbean Commandos",
@@ -153,7 +295,15 @@
   "primary": "#181818",
   "secondary": "#D30000",
   "accent": "#D30000",
-  "jersey": "caribbean_home"
+  "jersey": "caribbean_home",
+  "kits": {
+   "home": "caribbean_home_kit",
+   "away": "caribbean_away_kit"
+  },
+  "gameColors": {
+   "primary": "#181818",
+   "secondary": "#353175"
+  }
  },
  "MTN": {
   "name": "Mountain Men",
@@ -162,7 +312,15 @@
   "primary": "#151515",
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
-  "jersey": "mountain_home"
+  "jersey": "mountain_home",
+  "kits": {
+   "home": "mountain_home_kit",
+   "away": "mountain_away_kit"
+  },
+  "gameColors": {
+   "primary": "#161616",
+   "secondary": "#FFFFFF"
+  }
  },
  "CEN": {
   "name": "Central Cougars",
@@ -170,7 +328,16 @@
   "nick": "Cougars",
   "primary": "#B71C1C",
   "secondary": "#FFD54F",
-  "accent": "#FFD54F"
+  "accent": "#FFD54F",
+  "jersey": "central_home_kit",
+  "kits": {
+   "home": "central_home_kit",
+   "away": "central_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FFA201",
+   "secondary": "#C7C7C7"
+  }
  },
  "BOR": {
   "name": "Boreal Bananas",
@@ -178,7 +345,15 @@
   "nick": "Bananas",
   "primary": "#FDD835",
   "secondary": "#2E7D32",
-  "accent": "#2E7D32"
+  "accent": "#2E7D32",
+  "jersey": "boreal_home_kit",
+  "kits": {
+   "home": "boreal_home_kit"
+  },
+  "gameColors": {
+   "primary": "#62E3FF",
+   "secondary": "#FFE76E"
+  }
  },
  "EAS": {
   "name": "Eastern Eagles",
@@ -187,7 +362,15 @@
   "primary": "#0062FF",
   "secondary": "#FFAA00",
   "accent": "#FFAA00",
-  "jersey": "eastern_home"
+  "jersey": "eastern_home",
+  "kits": {
+   "home": "eastern_home_kit",
+   "away": "eastern_away_kit"
+  },
+  "gameColors": {
+   "primary": "#0066FF",
+   "secondary": "#FFAA00"
+  }
  },
  "PAC": {
   "name": "Pacific Pirates",
@@ -195,7 +378,16 @@
   "nick": "Pirates",
   "primary": "#00ACC1",
   "secondary": "#212121",
-  "accent": "#212121"
+  "accent": "#212121",
+  "jersey": "pacific_home_kit",
+  "kits": {
+   "home": "pacific_home_kit",
+   "away": "pacific_away_kit"
+  },
+  "gameColors": {
+   "primary": "#4A0600",
+   "secondary": "#FFF3F3"
+  }
  },
  "AST": {
   "name": "Atlantic Astros",
@@ -204,7 +396,15 @@
   "primary": "#010038",
   "secondary": "#FF0037",
   "accent": "#FF0037",
-  "jersey": "atlantic_home"
+  "jersey": "atlantic_home",
+  "kits": {
+   "home": "atlantic_home_kit",
+   "away": "atlantic_away_kit"
+  },
+  "gameColors": {
+   "primary": "#00002C",
+   "secondary": "#FF0037"
+  }
  },
  "SOU": {
   "name": "Southern Storm",
@@ -213,7 +413,15 @@
   "primary": "#FF0000",
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
-  "jersey": "southern_home"
+  "jersey": "southern_home",
+  "kits": {
+   "home": "southern_home_kit",
+   "away": "southern_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FF1515",
+   "secondary": "#FFF3F3"
+  }
  },
  "NOR": {
   "name": "Northern Nightmares",
@@ -222,7 +430,15 @@
   "primary": "#1A1A1A",
   "secondary": "#0CFF00",
   "accent": "#0CFF00",
-  "jersey": "northern_home"
+  "jersey": "northern_home",
+  "kits": {
+   "home": "northern_home_kit",
+   "away": "northern_away_kit"
+  },
+  "gameColors": {
+   "primary": "#262626",
+   "secondary": "#59FF00"
+  }
  },
  "PLN": {
   "name": "Plain Pain",
@@ -230,7 +446,15 @@
   "nick": "Pain",
   "primary": "#9E9E9E",
   "secondary": "#FF1744",
-  "accent": "#FF1744"
+  "accent": "#FF1744",
+  "jersey": "plain_home_kit",
+  "kits": {
+   "home": "plain_home_kit"
+  },
+  "gameColors": {
+   "primary": "#161616",
+   "secondary": "#FF8ADC"
+  }
  },
  "LAK": {
   "name": "Lakeside Labradors",
@@ -238,7 +462,16 @@
   "nick": "Labradors",
   "primary": "#4FC3F7",
   "secondary": "#FFF59D",
-  "accent": "#FFF59D"
+  "accent": "#FFF59D",
+  "jersey": "lakeside_home_kit",
+  "kits": {
+   "home": "lakeside_home_kit",
+   "away": "lakeside_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FFDA7B",
+   "secondary": "#23BDFF"
+  }
  },
  "MED": {
   "name": "Mediterranean",
@@ -254,7 +487,15 @@
   "nick": "Thunder",
   "primary": "#8C3547",
   "secondary": "#E9EDF3",
-  "accent": "#E9EDF3"
+  "accent": "#E9EDF3",
+  "jersey": "taiga_home_kit",
+  "kits": {
+   "home": "taiga_home_kit"
+  },
+  "gameColors": {
+   "primary": "#75FFEF",
+   "secondary": "#FFEA00"
+  }
  },
  "HER": {
   "name": "Hershey Hunters",
@@ -271,7 +512,15 @@
   "primary": "#508C35",
   "secondary": "#E9EDF3",
   "accent": "#E9EDF3",
-  "jersey": "milwaukee_home"
+  "jersey": "milwaukee_home",
+  "kits": {
+   "home": "milwaukee_home_kit",
+   "away": "milwaukee_away_kit"
+  },
+  "gameColors": {
+   "primary": "#955700",
+   "secondary": "#FFA200"
+  }
  },
  "RCR": {
   "name": "Rapid City Rushers",
@@ -320,7 +569,16 @@
   "nick": "Renegades",
   "primary": "#8C354F",
   "secondary": "#E9EDF3",
-  "accent": "#E9EDF3"
+  "accent": "#E9EDF3",
+  "jersey": "dallas_home_kit",
+  "kits": {
+   "home": "dallas_home_kit",
+   "away": "dallas_away_kit"
+  },
+  "gameColors": {
+   "primary": "#7BBFFF",
+   "secondary": "#FF1D20"
+  }
  },
  "DCS": {
   "name": "D.C. (S19)",
@@ -336,7 +594,16 @@
   "nick": "Kitsune",
   "primary": "#1B1B1F",
   "secondary": "#F26A2E",
-  "accent": "#F26A2E"
+  "accent": "#F26A2E",
+  "jersey": "kyoto_home_kit",
+  "kits": {
+   "home": "kyoto_home_kit",
+   "away": "kyoto_away_kit"
+  },
+  "gameColors": {
+   "primary": "#C80A0F",
+   "secondary": "#F878A8"
+  }
  },
  "EDM": {
   "name": "Edmonton Elders",
@@ -344,6 +611,15 @@
   "nick": "Elders",
   "primary": "#14382B",
   "secondary": "#D4AF37",
-  "accent": "#D4AF37"
+  "accent": "#D4AF37",
+  "jersey": "edmonton_home_kit",
+  "kits": {
+   "home": "edmonton_home_kit",
+   "away": "edmonton_away_kit"
+  },
+  "gameColors": {
+   "primary": "#FFAA00",
+   "secondary": "#AA00FF"
+  }
  }
 }
