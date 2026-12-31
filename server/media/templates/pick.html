@@ -9,30 +9,30 @@
   /* left: the pick */
   .info { position: relative; padding: 46px 0 40px 64px; display: flex; flex-direction: column; z-index: 2; }
   .wash { position: absolute; inset: 0; z-index: -1; background:
-      linear-gradient(100deg, color-mix(in srgb, var(--c) 78%, #07090d) 0%, color-mix(in srgb, var(--c) 40%, #07090d) 55%, transparent 100%); }
-  .wash::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-62deg, rgba(255,255,255,.035) 0 2px, transparent 2px 22px); }
-  .ghost { position: absolute; left: 30px; top: -40px; font: 900 560px/.8 "Shoulders"; color: rgba(255,255,255,.07); letter-spacing: -10px; z-index: -1; }
-  .slot { display: flex; align-items: center; gap: 18px; font: 800 26px/1 "Barlow"; letter-spacing: 6px; text-transform: uppercase; color: #fff; }
+      color-mix(in srgb, var(--c) 82%, #141414); }
+  .wash::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-62deg, rgba(255,255,255,.035) 0 2px, transparent 2px 22px); display: none; }
+  .ghost { position: absolute; left: 30px; top: -40px; font: 900 560px/.8 "Shoulders"; color: rgba(0,0,0,.12); letter-spacing: -10px; z-index: -1; }
+  .slot { display: flex; align-items: center; gap: 18px; font: 800 26px/1 "Barlow"; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
   .slot b { background: var(--volt); color: #07090d; padding: 10px 16px; transform: skewX(-12deg); display: inline-block; }
   .num { margin-top: 18px; font: 900 250px/.8 "Shoulders"; color: #fff; letter-spacing: -4px; text-shadow: 0 8px 0 rgba(0,0,0,.35); }
-  .num small { font-size: 90px; color: var(--a); vertical-align: top; margin-right: 6px; }
-  .sel { margin-top: 26px; display: flex; align-items: center; gap: 18px; font: 800 30px/1.1 "Barlow"; letter-spacing: 4px; text-transform: uppercase; color: rgba(255,255,255,.86); }
+  .num small { font-size: 90px; color: var(--volt); vertical-align: top; margin-right: 6px; }
+  .sel { margin-top: 26px; display: flex; align-items: center; gap: 18px; font: 800 30px/1.1 "Barlow"; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,.86); }
   .name { margin-top: 10px; font: 900 var(--fs)/0.9 "Shoulders"; color: #fff; text-transform: none; white-space: nowrap; text-shadow: 0 6px 0 rgba(0,0,0,.4); }
   .chips { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
-  .chip { font: 800 22px/1 "Barlow"; letter-spacing: 3px; text-transform: uppercase; padding: 10px 14px; border: 2px solid rgba(255,255,255,.35); color: #fff; }
+  .chip { font: 800 22px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; padding: 10px 14px; border: 2px solid rgba(255,255,255,.35); color: #fff; }
   .chip.y { border-color: var(--volt); color: var(--volt); }
   .stats { margin-top: auto; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; margin-right: 40px; background: rgba(7,9,13,.72); border-top: 4px solid var(--a); }
   .stats div { padding: 18px 0 16px 22px; border-right: 1px solid var(--line); }
   .stats div:last-child { border-right: 0; }
   .stats b { display: block; font: 900 62px/1 "Shoulders"; color: #fff; }
-  .stats small { font: 700 16px/1 "Barlow"; letter-spacing: 4px; color: var(--muted); text-transform: uppercase; }
-  .stats .cap { grid-column: 1 / -1; padding: 12px 22px; border-right: 0; border-bottom: 1px solid var(--line); font: 800 16px/1 "Barlow"; letter-spacing: 5px; color: var(--volt); text-transform: uppercase; }
+  .stats small { font: 700 16px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+  .stats .cap { grid-column: 1 / -1; padding: 12px 22px; border-right: 0; border-bottom: 1px solid var(--line); font: 800 16px/1 "Barlow"; letter-spacing: 1.8px; color: var(--volt); text-transform: uppercase; }
   .honors { margin: 16px 40px 0 0; font: 700 22px/1.3 "Barlow"; letter-spacing: 2px; color: rgba(255,255,255,.85); text-transform: uppercase; min-height: 28px; }
   .honors em { font-style: normal; color: var(--volt); }
 
   /* right: the photo */
   .stage { position: relative; overflow: hidden; }
-  .wall { position: absolute; inset: 0; background: #0b0e15; }
+  .wall { position: absolute; inset: 0; background: #1f1f1f; }
   .wall .rep { position: absolute; inset: -40px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 34px 20px; padding: 20px; opacity: .22; transform: rotate(0deg); }
   .wall .rep > * { display: grid; place-items: center; }
   .spot { position: absolute; inset: 0; background: radial-gradient(520px 640px at 50% 52%, color-mix(in srgb, var(--a) 38%, transparent), transparent 70%), radial-gradient(900px 520px at 50% 112%, rgba(0,0,0,.9), transparent 70%); }
@@ -47,14 +47,14 @@
   .person.player img { max-width: 540px; }
   .tag { position: absolute; bottom: -54px; left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; }
   .tag b { display: block; font: 800 26px/1 "Shoulders"; color: #fff; letter-spacing: .5px; }
-  .tag small { font: 700 14px/1 "Barlow"; letter-spacing: 4px; color: var(--muted); text-transform: uppercase; }
+  .tag small { font: 700 14px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
   .held { position: absolute; left: 50%; bottom: 280px; transform: translateX(-50%) rotate(-3deg); z-index: 3; filter: drop-shadow(0 22px 26px rgba(0,0,0,.7)); }
   .held .badge, .held svg.badge { width: 250px !important; height: 250px !important; }
   .held .badge img { width: 100%; height: 100%; object-fit: contain; }
   .held .back { position: absolute; left: 0; right: 0; top: 118px; text-align: center; font: 900 110px/1 "Shoulders"; color: var(--ink); opacity: .96; }
-  .held .back small { display: block; font: 800 24px/1 "Barlow"; letter-spacing: 5px; margin-bottom: 4px; }
+  .held .back small { display: block; font: 800 24px/1 "Barlow"; letter-spacing: 1.8px; margin-bottom: 4px; }
   .flash { position: absolute; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), transparent 62%); mix-blend-mode: screen; }
-  .stamp { position: absolute; right: 34px; top: 30px; font: 800 18px/1 "Barlow"; letter-spacing: 6px; color: #fff; text-transform: uppercase; background: rgba(7,9,13,.7); padding: 10px 14px; border-left: 4px solid var(--volt); }
+  .stamp { position: absolute; right: 34px; top: 30px; font: 800 18px/1 "Barlow"; letter-spacing: 2px; color: #fff; text-transform: uppercase; background: rgba(7,9,13,.7); padding: 10px 14px; border-left: 4px solid var(--volt); }
 </style></head>
 <body><div id="card" class="card"></div>
 <script src="lib.js"></script>

@@ -6,30 +6,29 @@
   .topbar { padding-right: 32px; }
   .stage { position: relative; flex: 1; overflow: hidden; }
   .glow { position: absolute; inset: 0; z-index: -1;
-    background: radial-gradient(700px 620px at 72% 34%, color-mix(in srgb, var(--c) 70%, transparent), transparent 70%),
-                linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 55%); }
+    background: var(--c); clip-path: polygon(58% 0, 100% 0, 100% 100%, 46% 100%); }
   .slash { position: absolute; top: -40px; bottom: 300px; width: 140px; left: 560px; background: var(--a); opacity: .9; transform: skewX(-14deg); z-index: -1; }
   .slash.two { left: 730px; width: 26px; opacity: .55; }
   .ghost { position: absolute; right: -30px; top: 40px; font: 900 560px/.8 "Shoulders"; color: transparent; -webkit-text-stroke: 3px rgba(255,255,255,.10); z-index: -1; letter-spacing: -10px; }
-  .vert { position: absolute; left: 34px; top: 48px; writing-mode: vertical-rl; transform: rotate(180deg); font: 800 22px/1 "Barlow"; letter-spacing: 12px; color: var(--volt); text-transform: uppercase; }
+  .vert { position: absolute; left: 34px; top: 48px; writing-mode: vertical-rl; transform: rotate(180deg); font: 800 22px/1 "Barlow"; letter-spacing: 3px; color: var(--volt); text-transform: uppercase; }
   .avatar { position: absolute; right: 30px; top: 40px; width: 560px; height: 700px; display: grid; place-items: end center; }
   .avatar img { max-width: 100%; max-height: 100%; filter: drop-shadow(0 30px 40px rgba(0,0,0,.6)); }
   .avatar svg { width: 470px; height: 668px; filter: drop-shadow(0 30px 40px rgba(0,0,0,.6)); }
   .info { position: absolute; left: 90px; right: 50px; top: 520px; }
-  .k { display: inline-block; font: 800 20px/1 "Barlow"; letter-spacing: 6px; text-transform: uppercase; background: var(--volt); color: #07090d; padding: 9px 14px; }
+  .k { display: inline-block; font: 800 20px/1 "Barlow"; letter-spacing: 2px; text-transform: uppercase; background: var(--volt); color: #07090d; padding: 9px 14px; }
   .name { margin-top: 18px; font: 900 132px/.86 "Shoulders"; letter-spacing: 0; text-shadow: 0 10px 40px rgba(0,0,0,.6); word-break: break-word; }
-  .tm { margin-top: 16px; display: flex; align-items: center; gap: 14px; font: 700 24px/1 "Barlow"; letter-spacing: 5px; color: rgba(255,255,255,.8); text-transform: uppercase; }
+  .tm { margin-top: 16px; display: flex; align-items: center; gap: 14px; font: 700 24px/1 "Barlow"; letter-spacing: 1.8px; color: rgba(255,255,255,.8); text-transform: uppercase; }
   .grid { position: absolute; left: 40px; right: 40px; bottom: 120px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  .tile { position: relative; background: rgba(12,15,22,.86); border: 1px solid var(--line); padding: 18px 20px 16px; backdrop-filter: blur(6px); }
+  .tile { position: relative; background: #1c1c1c; border-top: 5px solid #3a3a3a; padding: 18px 20px 16px; }
   .tile b { display: block; font: 900 74px/.9 "Shoulders"; font-variant-numeric: tabular-nums; }
-  .tile small { display: block; margin-top: 8px; font: 700 16px/1 "Barlow"; letter-spacing: 4px; color: var(--muted); text-transform: uppercase; }
-  .tile.hero { background: linear-gradient(135deg, rgba(251,227,12,.22), rgba(251,227,12,.04)); border-color: rgba(251,227,12,.45); }
-  .tile.hero b { color: var(--volt); }
+  .tile small { display: block; margin-top: 8px; font: 700 16px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+  .tile.hero { background: var(--volt); border-top-color: #141414; }
+  .tile.hero b, .tile.hero small { color: #141414; }
   .result { position: absolute; left: 40px; right: 40px; bottom: 28px; height: 74px; display: flex; align-items: center; gap: 22px; padding: 0 24px; background: #fff; color: #07090d; clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); }
-  .result .f { font: 800 18px/1 "Barlow"; letter-spacing: 5px; background: #07090d; color: var(--volt); padding: 8px 10px; }
+  .result .f { font: 800 18px/1 "Barlow"; letter-spacing: 1.8px; background: #07090d; color: var(--volt); padding: 8px 10px; }
   .result .s { font: 900 40px/1 "Shoulders"; letter-spacing: .5px; }
   .result .s .l { opacity: .45; }
-  .result .ctx { margin-left: auto; font: 700 18px/1 "Barlow"; letter-spacing: 4px; text-transform: uppercase; color: #4b5466; }
+  .result .ctx { margin-left: auto; font: 700 18px/1 "Barlow"; letter-spacing: 1.5px; text-transform: uppercase; color: #4b5466; }
   .footer { height: 46px; }
   .avatar { width: 480px; height: 600px; top: 50px; right: 70px; }
   .fly { position: absolute; z-index: 2; filter: drop-shadow(0 16px 22px rgba(0,0,0,.5)); }

@@ -102,10 +102,10 @@ const FBL = (() => {
   }
 
   // Flickball pitch: boundary, halfway line, centre circle, goal creases and goals.
-  function pitch(w, h, { op = 0.05, pad = 40 } = {}) {
+  function pitch(w, h, { op = 0.085, pad = 40 } = {}) {
     const x0 = pad, y0 = pad, x1 = w - pad, y1 = h - pad, cy = h / 2, cx = w / 2, r = Math.min(h * 0.16, 150), cr = Math.min(h * 0.3, 260);
     return `<svg class="pitch" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="${w}" height="${h}">
-      <g fill="none" stroke="#ffffff" stroke-opacity="${op}" stroke-width="4">
+      <g fill="none" stroke="#ffffff" stroke-opacity="${op}" stroke-width="5">
         <rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="40"/>
         <line x1="${cx}" y1="${y0}" x2="${cx}" y2="${y1}"/>
         <circle cx="${cx}" cy="${cy}" r="${r}"/>
