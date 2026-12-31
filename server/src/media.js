@@ -179,7 +179,10 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   /** Data for the Players of the Week card: the best single-game lines of the last 7 days, one per player, up to 4. */
   async function weekData({ until = Date.now(), days = 7 } = {}) {
     const since = until - days * 24 * 3600 * 1000;
-    const games = await db('games').where({ status: 'final' }).andWhere('updated_at', '>=', since).andWhere('updated_at', '<=', until);
+    const games = (await db('games').where({ status: 'final' })).filter((g) => {
+      const played = Number(g.starts_at ?? g.updated_at); // not when it was last edited or imported
+      return played >= since && played <= until;
+    });
     if (!games.length) return null;
     const teamsList = await league.listTeams(db, { all: true });
     const lines = await db('stat_lines').whereIn('game_id', games.map((g) => g.id));
@@ -200,6 +203,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       const prev = best.get(p.name.toLowerCase());
       if (!prev || s > prev.s) best.set(p.name.toLowerCase(), { p, s });
     }
+    if (!best.size) return null; // only forfeits
     const top = [...best.values()].sort((a, b) => b.s - a.s).slice(0, 4);
     const teams = {};
     const teamOut = (code) => {

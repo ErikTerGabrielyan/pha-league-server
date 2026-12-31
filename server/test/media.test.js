@@ -108,6 +108,11 @@ test('posts only for a new final, only when a channel is set, never for backfill
 test('players of the week and standings come from this season\'s games', async () => {
   const media = createMedia({ db, league, dir, renderer, logger: quiet });
   const week = await media.weekData({ until: Date.now() + 1000 });
+  const [old] = await db('games').where({ status: 'final' });
+  await db('games').where({ id: old.id }).update({ starts_at: Date.now() - 20 * 86400000 }); // edited today, played weeks ago
+  const later = await media.weekData({ until: Date.now() + 1000 });
+  await db('games').where({ id: old.id }).update({ starts_at: old.starts_at });
+  assert.notDeepEqual(later, week);
   assert.ok(week.cards.length >= 1 && week.cards.length <= 4);
   assert.equal(new Set(week.cards.map((c) => c.name.toLowerCase())).size, week.cards.length);
   assert.ok(week.teams[week.cards[0].team]?.name);
