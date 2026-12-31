@@ -161,3 +161,42 @@ test('cached images made with an older look are rendered again', async () => {
   fs.writeFileSync(path.join(first.dir, 'version'), 'old-look');
   assert.equal((await media.renderGame('20261212-010220-0d5832')).cached, false);
 });
+
+test('draft picks get a card with the team, owner and the player\'s profile, posted only when set up', async () => {
+  await db('draft_picks').insert({ season: 31, overall: 3, round: 1, team: 'PHI', player_name: 'bobe_rt', player_key: 'bobe_rt', roblox_user_id: null, stars: 4.5, roster_id: 1, transaction_id: 1, created_at: Date.now() });
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-media-'));
+  const media = createMedia({ db, league, dir: d, renderer, logger: quiet });
+  const data = await media.pickData(31, 3);
+  assert.deepEqual([data.overall, data.round, data.team, data.player.name, data.player.stars], [3, 1, 'PHI', 'bobe_rt', 4.5]);
+  assert.equal(data.teams.PHI.name, 'Philadelphia Phantoms');
+  assert.equal(await media.pickData(31, 99), null);
+  rendered.length = 0;
+  assert.ok((await media.renderPick(31, 3)).file.endsWith('31-3.png'));
+  assert.equal(rendered[0].template, 'pick');
+
+  const sent = [];
+  const client = { channels: { fetch: async (id) => ({ send: async (m) => sent.push({ id, m }) }) } };
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const old = [config.mediaChannelId, config.mediaDraftChannelId, config.mediaDraftRounds];
+  try {
+    const office = { events: new EventEmitter() };
+    config.mediaChannelId = ''; config.mediaDraftChannelId = ''; config.mediaDraftRounds = 0;
+    wireMedia(client, { office, league, db, media, logger: quiet });
+    office.events.emit('transaction', { kind: 'draft', overall: 3, round: 1, result: { season: 31 } });
+    await settle();
+    assert.equal(sent.length, 0); // no channel: nothing posts
+
+    const office2 = { events: new EventEmitter() };
+    config.mediaDraftChannelId = '77'; config.mediaDraftRounds = 2;
+    wireMedia(client, { office: office2, league, db, media, logger: quiet });
+    office2.events.emit('transaction', { kind: 'draft', overall: 30, round: 3, result: { season: 31 } }); // past the rounds setting
+    office2.events.emit('transaction', { kind: 'sign', result: {} });
+    office2.events.emit('transaction', { kind: 'draft', overall: 3, round: 1, result: { season: 31 } });
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].id, '77');
+    assert.match(sent[0].m.content, /Round 1, pick 3.*Philadelphia Phantoms select \*\*bobe_rt\*\*/);
+  } finally {
+    [config.mediaChannelId, config.mediaDraftChannelId, config.mediaDraftRounds] = old;
+  }
+});

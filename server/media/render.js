@@ -56,7 +56,7 @@ function armIdle() {
 }
 
 async function renderNow(template, data, outPath, { scale = 1.5, avatars = true } = {}) {
-  if (avatars && (template === "potg" || template === "potg-week")) {
+  if (avatars && ["potg", "potg-week", "pick"].includes(template)) {
     try {
       data = await withAvatars(structuredClone(data));
     } catch (e) {

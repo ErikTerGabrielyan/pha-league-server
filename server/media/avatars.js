@@ -43,6 +43,7 @@ async function withAvatars(data) {
   if (data.potg) names.push(data.potg.name);
   for (const c of data.cards || []) names.push(c.robloxName || c.name);
   if (data.potg?.robloxName) names.push(data.potg.robloxName);
+  for (const who of [data.player, data.owner]) if (who?.name && !who.avatarUrl) names.push(who.name);
   const av = await fetchAvatars(names);
   // Download each render and inline it, so the renderer needs no network of its own.
   const inline = async (n) => {
@@ -54,6 +55,7 @@ async function withAvatars(data) {
   };
   if (data.potg && !data.potg.avatarUrl) data.potg.avatarUrl = await inline(data.potg.robloxName || data.potg.name);
   for (const c of data.cards || []) if (!c.avatarUrl) c.avatarUrl = await inline(c.robloxName || c.name);
+  for (const who of [data.player, data.owner]) if (who?.name && !who.avatarUrl) who.avatarUrl = await inline(who.name);
   return data;
 }
 

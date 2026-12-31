@@ -260,7 +260,89 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return job;
   }
 
-  return { gameResult, renderGame, weekData, standingsData, renderLeagueImage, dir };
+
+  /** Who owns a team, by Roblox username: linked account, then a known player, then Roblox itself. */
+  async function ownerName(teamCode) {
+    const t = await db('teams').where({ code: teamCode }).first();
+    const id = t?.owner_roblox_id;
+    if (!id) return null;
+    const link = await db('account_links').where({ roblox_user_id: id }).first().catch(() => null);
+    if (link?.roblox_username) return link.roblox_username;
+    const pl = await db('players').where({ roblox_user_id: id }).first().catch(() => null);
+    if (pl?.roblox_username) return pl.roblox_username;
+    if (config.robloxLookup === false) return null;
+    try {
+      const r = await fetch(`https://users.roblox.com/v1/users/${id}`);
+      return r.ok ? (await r.json()).name ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Data for one draft pick card: the pick, the team, its owner and the player's all-time profile. */
+  async function pickData(season, overall) {
+    const row = await db('draft_picks').where({ season: Number(season), overall: Number(overall) }).first();
+    if (!row) return null;
+    const teamsList = await league.listTeams(db, { all: true });
+    const t = teamsList.find((x) => x.code === row.team) ?? { code: row.team, name: row.team };
+    const { code: _c, ...team } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+    const { buildProfiles } = await import('./profiles.js');
+    const prof = buildProfiles(await league.publicLeague()).find({ id: row.roblox_user_id, name: row.player_name });
+    const pref = row.roblox_user_id ? await db('player_positions').where({ roblox_user_id: row.roblox_user_id }).first().catch(() => null) : null;
+    const lastRow = prof?.rows?.length ? [...prof.rows].sort((a, b) => b.s - a.s)[0] : null;
+    const perRound = teamsList.filter((x) => x.code).length;
+    const inRound = Number(row.overall) - (Number(row.round) - 1) * perRound;
+    const srow = await db('seasons').where({ number: Number(season) }).first();
+    const owner = await ownerName(row.team);
+    const player = {
+      name: row.player_name,
+      stars: row.stars === null ? null : Number(row.stars),
+      position: pref?.position ?? null,
+      plays: prof?.plays ?? null,
+      lastTeam: lastRow?.t && lastRow.t !== row.team ? lastRow.t : null,
+      career: prof?.career ?? null,
+      ranks: prof?.ranks ?? {},
+      awards: prof?.awards ?? [],
+      titles: prof?.titles ?? [],
+      allStar: prof?.allStar ?? 0,
+      hof: prof?.hof ?? null,
+    };
+    const pose = poseFor(row.player_name);
+    if (pose) player.avatarUrl = pose;
+    return {
+      league: config.leagueShort || 'FBL',
+      stage: `${srow?.name ?? `Season ${season}`} Draft`,
+      season: Number(season),
+      overall: Number(row.overall),
+      round: Number(row.round),
+      pickInRound: inRound >= 1 && inRound <= perRound ? inRound : null,
+      team: row.team,
+      teams: { [row.team]: team },
+      owner: owner ? { name: owner, role: 'Owner' } : null,
+      player,
+    };
+  }
+
+  /** Render one pick card, cached per pick. */
+  function renderPick(season, overall, { force = false } = {}) {
+    const key = `pick:${season}:${overall}`;
+    if (inflight.has(key)) return inflight.get(key);
+    const job = (async () => {
+      const file = path.join(dir, 'draft', `${Number(season)}-${Number(overall)}.png`);
+      if (!force && fs.existsSync(file) && stampOk(`${file}.version`)) return { file, cached: true };
+      const data = await pickData(season, overall);
+      if (!data) return null;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      await r().render('pick', data, file, { avatars: config.robloxLookup !== false });
+      fs.writeFileSync(`${file}.version`, looksVersion());
+      pruneCache(path.join(dir, 'draft'));
+      return { file, data, cached: false };
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, job);
+    return job;
+  }
+
+  return { gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
@@ -281,6 +363,27 @@ export function gameMessage(rendered) {
       },
     ],
     files: files.map((f) => ({ attachment: f, name: path.basename(f) })),
+    allowedMentions: { parse: [] },
+  };
+}
+
+/** The Discord message for one draft pick: the card, with a line naming the pick. */
+export function pickMessage(rendered) {
+  const { data, file } = rendered;
+  const team = data.teams[data.team];
+  const c = data.player.career;
+  const line = c?.gp ? `${c.seasons} season${c.seasons === 1 ? '' : 's'} · ${c.gp} games · ${c.pts} pts · ${c.ast} ast` : 'New to the league';
+  return {
+    content: `**Round ${data.round}, pick ${data.overall}** · The ${team.name} select **${data.player.name}**`,
+    embeds: [
+      {
+        color: parseInt(String(team.accent || team.secondary || '#fbe30c').replace('#', ''), 16) || 0xfbe30c,
+        description: line,
+        image: { url: `attachment://${path.basename(file)}` },
+        footer: { text: `${data.league} · ${data.stage}` },
+      },
+    ],
+    files: [{ attachment: file, name: path.basename(file) }],
     allowedMentions: { parse: [] },
   };
 }
@@ -307,6 +410,23 @@ export function wireMedia(client, { office, league, db, logger = console, media 
       logger.log(`[media] posted graphics for ${gameId}`);
     })().catch((err) => logger.warn(`[media] ${gameId}: ${err.message}`));
   });
+
+  // Draft night: a card for each pick the hall saves (live mode only; practice picks never reach the server).
+  const draftChannel = config.mediaDraftChannelId || channelId;
+  office?.events?.on('transaction', (ev = {}) => {
+    if (ev.kind !== 'draft' || !ev.overall) return;
+    const rounds = config.mediaDraftRounds;
+    const wanted = !rounds || Number(ev.round) <= rounds;
+    if (!draftChannel || !wanted) return;
+    (async () => {
+      const season = ev.result?.season ?? (await league.currentSeason()).number;
+      const out = await m.renderPick(season, ev.overall, { force: true });
+      if (!out) return;
+      const channel = await client.channels.fetch(draftChannel);
+      await channel.send(pickMessage(out));
+      logger.log(`[media] posted draft pick ${ev.overall}`);
+    })().catch((err) => logger.warn(`[media] draft pick ${ev.overall}: ${err.message}`));
+  });
   return m;
 }
 
@@ -322,6 +442,18 @@ export function mediaRoutes(app, media, logger = console) {
       send(res, path.join(out.dir, file));
     } catch (err) {
       logger.warn(`[media] preview ${req.params.id}: ${err.message}`);
+      res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
+    }
+  });
+  app.get('/media/draft/:season/:overall.png', async (req, res) => {
+    const season = Number(req.params.season), overall = Number(req.params.overall);
+    if (!Number.isInteger(season) || !Number.isInteger(overall) || season < 0 || overall < 1 || overall > 999) return res.status(404).json({ error: 'not_found' });
+    try {
+      const out = await media.renderPick(season, overall);
+      if (!out) return res.status(404).json({ error: 'not_found', message: 'No saved pick there.' });
+      send(res, out.file);
+    } catch (err) {
+      logger.warn(`[media] draft ${season}/${overall}: ${err.message}`);
       res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
     }
   });

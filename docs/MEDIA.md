@@ -49,3 +49,17 @@ deleted past `MEDIA_CACHE_MB` (default 100).
 
 The templates, fonts and jerseys live in `server/media/` (the same templates as the fbl-graphics project).
 Posed 3D renders in `server/media/assets/renders/<username>/` are used instead of the flat avatar when present.
+
+## Draft night
+
+Every pick the draft hall saves in live mode gets a card: the pick number and round, "The <team> select", the
+player's name, stars and position, their all-time FBL career and honours, and a photo of the team's owner and the
+player holding up the team's jersey together, made from their Roblox avatars. Practice picks never reach the server.
+
+- Preview: `/media/draft/<season>/<overall>.png`
+- Posting: to `MEDIA_DRAFT_CHANNEL_ID`, or `MEDIA_CHANNEL_ID` if that's empty. Neither set = nothing is posted.
+- `MEDIA_DRAFT_ROUNDS`: how many rounds get a posted card (0 or empty = every round).
+- By hand: `node scripts/render-media.js pick:<season>:<overall>`
+
+A Roblox server can't send its own screenshot out. A player's client can take one with CaptureService, but only
+uploads it as a Roblox asset after the player agrees to a prompt, so the photo is recreated from the avatars instead.

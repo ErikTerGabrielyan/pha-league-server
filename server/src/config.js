@@ -95,6 +95,9 @@ export const config = {
   // Post-game graphics and recaps (src/media.js). Empty channel = render previews only, post nothing.
   mediaChannelId: process.env.MEDIA_CHANNEL_ID || '',
   mediaDir: process.env.MEDIA_DIR || '',
+  // Draft pick cards: their own channel (falls back to MEDIA_CHANNEL_ID) and how many rounds get one (0 = every round).
+  mediaDraftChannelId: process.env.MEDIA_DRAFT_CHANNEL_ID || '',
+  mediaDraftRounds: /^\d+$/.test(process.env.MEDIA_DRAFT_ROUNDS || '') ? Number(process.env.MEDIA_DRAFT_ROUNDS) : 0,
   mediaCacheBytes: Number(process.env.MEDIA_CACHE_MB || 100) * 1024 * 1024,
   robloxLookup: !/^(off|false|0)$/i.test(process.env.ROBLOX_LOOKUP || ''),
 
