@@ -30,12 +30,12 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
-  app.get('/health', (_req, res) => res.json({ ok: true, service: 'fbl-league-server' }));
+  app.get('/health', (_req, res) => res.json({ ok: true, service: 'fbl-league-server', ...status() }));
 
   const v1 = express.Router();
   v1.use((req, res, next) => {

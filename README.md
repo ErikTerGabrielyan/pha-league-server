@@ -157,6 +157,6 @@ The arena reports official games with `POST /v1/games`, `/v1/games/:id/live` and
   - `POST /v1/link/code` with `{ robloxUserId, robloxUsername }` returns `{ status: "code", code, expiresAt, ttlSeconds }` or `{ status: "linked", link }`
   - `GET /v1/link/status?ids=1,2,3` returns `{ statuses: { "1": { linked, discordUsername, linkType } } }`
   - `GET /v1/link/status/:robloxUserId`
-  - `GET /health` needs no key
+  - `GET /health` needs no key. It also says whether the database is on a Railway volume (`storage`) and whether the bot is online and in the league's Discord
 - The bot and the API share one process and one database, so there's only one thing to host.
 - In-game UI follows Roblox's 2026 rule: it says "the league Discord server" but never shows an invite link.

@@ -10,7 +10,7 @@ import { createLinking } from '../src/linking.js';
 import { createOffice } from '../src/office.js';
 import { config } from '../src/config.js';
 import { isStaff } from '../src/bot/office-bot.js';
-import { checkSetup } from '../src/bot/check-setup.js';
+import { checkSetup, healthStatus } from '../src/bot/check-setup.js';
 
 const seed = (f) => JSON.parse(fs.readFileSync(new URL(`../seed/${f}`, import.meta.url), 'utf8'));
 let db, league, office;
@@ -120,4 +120,13 @@ test('the website feeds give draft picks and transactions a time and a note', as
     assert.equal('made_by' in t, false);
   }
   await fresh.destroy();
+});
+
+test('/health says where the database is and whether the bot is up', () => {
+  const cfg = { leagueShort: 'FBL', databaseUrl: '', sqliteFile: '/data/fbl.sqlite', discordToken: 'x', discordGuildId: '1' };
+  const env = { RAILWAY_ENVIRONMENT_ID: 'e', RAILWAY_VOLUME_MOUNT_PATH: '/data' };
+  const client = { isReady: () => true, guilds: { cache: new Map([['1', {}]]) }, options: { intents: { has: () => false } } };
+  assert.deepEqual(healthStatus(client, { cfg, env }), { league: 'FBL', storage: 'volume', bot: 'online', inLeagueDiscord: true, readsResultPosts: false });
+  assert.deepEqual(healthStatus(null, { cfg, env: { RAILWAY_ENVIRONMENT_ID: 'e' } }), { league: 'FBL', storage: 'temporary', bot: 'offline' });
+  assert.equal(healthStatus(null, { cfg: { ...cfg, discordToken: '' }, env: {} }).bot, 'off');
 });

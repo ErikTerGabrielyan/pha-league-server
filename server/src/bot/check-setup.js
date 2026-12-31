@@ -1,5 +1,5 @@
 // /check-setup: tells staff what is still missing in this Discord server, so nobody has to read the server's logs.
-import { EmbedBuilder, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
+import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
 
@@ -8,6 +8,25 @@ const CHANNEL_NEEDS = [
   ['Send Messages', P.SendMessages],
   ['Embed Links', P.EmbedLinks],
 ];
+
+/** Where the database lives: 'postgres', 'volume' (survives restarts), 'temporary' (wiped on every deploy) or 'local'. */
+export function storageKind(cfg = config, env = process.env) {
+  if (cfg.databaseUrl) return 'postgres';
+  if (!env.RAILWAY_ENVIRONMENT_ID) return 'local';
+  const mount = env.RAILWAY_VOLUME_MOUNT_PATH;
+  return mount && cfg.sqliteFile.startsWith(mount.replace(/\/?$/, '/')) ? 'volume' : 'temporary';
+}
+
+/** What /health says about the running server. Nothing private: no IDs, names or paths. */
+export function healthStatus(client, { cfg = config, env = process.env } = {}) {
+  const online = !!client?.isReady?.();
+  return {
+    league: cfg.leagueShort,
+    storage: storageKind(cfg, env),
+    bot: !cfg.discordToken ? 'off' : online ? 'online' : 'offline',
+    ...(online ? { inLeagueDiscord: client.guilds.cache.has(cfg.discordGuildId), readsResultPosts: client.options.intents.has(GatewayIntentBits.MessageContent) } : {}),
+  };
+}
 
 /** Returns a list of { ok, text }. Only reads; changes nothing. */
 export async function checkSetup(guild, { league, cfg = config, env = process.env }) {
@@ -48,9 +67,8 @@ export async function checkSetup(guild, { league, cfg = config, env = process.en
   }
 
   if (env.RAILWAY_ENVIRONMENT_ID && !cfg.databaseUrl) {
-    const mount = env.RAILWAY_VOLUME_MOUNT_PATH;
-    const safe = !!mount && cfg.sqliteFile.startsWith(mount.replace(/\/?$/, '/'));
-    add(safe, safe ? 'Database is on the volume' : `Database is NOT on a volume, so every restart wipes it (file ${cfg.sqliteFile}, volume ${mount ?? 'none'})`);
+    const safe = storageKind(cfg, env) === 'volume';
+    add(safe, safe ? 'Database is on the volume' : `Database is NOT on a volume, so every restart wipes it (file ${cfg.sqliteFile}, volume ${env.RAILWAY_VOLUME_MOUNT_PATH ?? 'none'})`);
   }
   return out;
 }
