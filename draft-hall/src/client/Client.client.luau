@@ -63,7 +63,7 @@ local function onState(channel: string, data: any)
 				if data.data.id == tostring(player.UserId) then
 					Me.drafted(last, team)
 				else
-					Effects.toast(hud, `{Util.ordinal(last.overall)} pick: {last.name} to {team.Nick}`, Util.glow(team))
+					Effects.toast(hud, `{string.lower(Util.ordinal(last.overall))} pick: {last.name} to {team.Nick}`, Util.glow(team))
 				end
 			end
 		elseif data.name == "lottery" then

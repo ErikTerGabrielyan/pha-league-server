@@ -50,10 +50,11 @@ local function ball(parent, x, y, size)
 	t.FontFace = roblox.Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
 end
 
-local function sign(part, face, w, h, back)
+-- lit: how much of the room's light falls on it. 0 shines like the screens.
+local function sign(part, face, w, h, back, lit)
 	local gui = new("SurfaceGui", {
 		Name = "Print", Face = Enum.NormalId[face], SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(w, h),
-		LightInfluence = 0.6, MaxDistance = 1000,
+		LightInfluence = lit or 0.5, MaxDistance = 1000,
 	}, part)
 	return box(gui, 0, 0, w, h, back)
 end
@@ -98,7 +99,7 @@ return function(part)
 		ring(parent, V(0, 0, 6), 7.6, 0.6, COLORS.white, 0.12)
 		local spot = paint(parent, "CenterSpot", V(0.1, 14.4, 14.4), CFrame.new(0, 0.1, 6) * A(0, 0, math.pi / 2), COLORS.yellow)
 		spot.Shape = Enum.PartType.Cylinder
-		local logo = paint(parent, "CenterLogo", V(14, 0.1, 14), V(0, 0.13, 6), COLORS.yellow)
+		local logo = paint(parent, "CenterLogo", V(14, 0.1, 14), CFrame.new(0, 0.13, 6) * A(0, math.pi / 2, 0), COLORS.yellow)
 		logo.Transparency = 1
 		local f = sign(logo, "Top", 400, 400, COLORS.yellow)
 		f.BackgroundTransparency = 1
@@ -174,7 +175,7 @@ return function(part)
 		local p = part(parent, name, size, cf, if yellow then COLORS.yellow else COLORS.black)
 		local h = 100
 		local w = math.floor(h * size.X / size.Y)
-		local f = sign(p, "Back", w, h, if yellow then COLORS.yellow else COLORS.black)
+		local f = sign(p, "Back", w, h, if yellow then COLORS.yellow else COLORS.black, 0)
 		ball(f, 40, 10, 80)
 		ball(f, w - 120, 10, 80)
 		text(f, words, 140, 6, w - 280, 88, if yellow then COLORS.black else COLORS.yellow)
@@ -190,19 +191,30 @@ return function(part)
 	end
 
 	-- A banner for every season's champion, newest nearest the stage.
-	function F.champions(parent, rows)
+	-- gap: how far from the middle a row starts, with half its banners on each side.
+	function F.champions(parent, rows, top)
 		local n = #champions
-		local per = math.ceil(n / #rows)
+		local first = n // 2 -- the front row's share: an even number, so both sides match
+		first -= first % 2
 		for i, c in champions do
 			local back = n - i -- 0 is the newest
-			local row = rows[back // per + 1]
-			local count = math.min(per, n - (back // per) * per)
-			local k = count - 1 - back % per -- left to right, oldest to newest
-			local x = (k - (count - 1) / 2) * 21
+			local row = if back < first then rows[1] else rows[2]
+			local count = if back < first then first else n - first
+			local k = count - 1 - (if back < first then back else back - first) -- left to right, oldest to newest
+			local x
+			if row.gap then
+				local half = count / 2
+				x = if k >= half then row.gap + 8 + (k - half) * 17 else -(row.gap + 8 + (half - 1 - k) * 17)
+			else
+				x = (k - (count - 1) / 2) * 21
+			end
 			local a, b = Color3.fromHex(c.primary), Color3.fromHex(c.secondary)
 			local luma = 0.299 * a.R + 0.587 * a.G + 0.114 * a.B
 			local ink = if luma > 0.58 then COLORS.black else COLORS.white
 			paint(parent, "BannerPole", V(16, 0.5, 0.5), V(x, row.y + 7.2, row.z), COLORS.black, M.Metal)
+			for _, e in { -6, 6 } do
+				paint(parent, "BannerWire", V(0.12, top - row.y - 7.2, 0.12), V(x + e, (top + row.y + 7.2) / 2, row.z), COLORS.black, M.Metal)
+			end
 			local p = paint(parent, "ChampionBanner", V(15, 14, 0.3), V(x, row.y, row.z), a, M.Fabric)
 			for _, face in { "Back", "Front" } do
 				local f = sign(p, face, 300, 280, a)

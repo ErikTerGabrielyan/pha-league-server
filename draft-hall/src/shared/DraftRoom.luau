@@ -468,7 +468,7 @@ local function drawFoot(entry: any?, p: any?)
 		return
 	end
 	local ready = live and p ~= nil and fits(p, entry)
-	local label = if state.draft.pickIn then "PICK IS IN" elseif not live then "NOT YOUR PICK YET" elseif p then "DRAFT PLAYER" else "CHOOSE A PLAYER"
+	local label = if state.draft.pickIn then "PICK IS IN" elseif state.draft.phase == "done" then "DRAFT COMPLETE" elseif state.draft.phase == "setup" then "NOT STARTED YET" elseif not live then "NOT YOUR PICK YET" elseif p then "DRAFT PLAYER" else "CHOOSE A PLAYER"
 	local b = button(foot, label, W - 316, 12, 300, FOOT - 24, 32, if ready then C.accent else C.light, function()
 		if ready then
 			confirming = true

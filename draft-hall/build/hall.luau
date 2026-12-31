@@ -9,9 +9,11 @@ local buildArena = require("./arena")
 local M = Enum.Material
 local rgb = Color3.fromRGB
 -- Neutral arena colors: the field, the seats and the teams bring the color.
-local DARK, PANEL, STEEL = rgb(34, 34, 35), rgb(58, 58, 60), rgb(120, 121, 124)
-local CONCRETE, CONCRETE_DARK, STEP = rgb(98, 97, 95), rgb(70, 69, 68), rgb(120, 118, 115)
-local SEAT, SEAT_DARK = rgb(236, 205, 20), rgb(38, 38, 40)
+-- Kept light: most of the hall is only reached by the ambient light, and dark paint turns black there.
+local DARK, PANEL, STEEL = rgb(76, 76, 78), rgb(92, 92, 94), rgb(156, 157, 160)
+local WALL = rgb(172, 170, 164)
+local CONCRETE, CONCRETE_DARK, STEP = rgb(134, 132, 128), rgb(112, 110, 107), rgb(160, 158, 153)
+local SEAT, SEAT_DARK = rgb(236, 205, 20), rgb(52, 52, 55)
 local YELLOW = rgb(251, 227, 12)
 local X, Z0, Z1, TOP = 172, -110, 226, 120 -- half width, stage wall, far wall, ceiling
 
@@ -73,13 +75,13 @@ return function(sections: number)
 	local depth, midZ = Z1 - Z0, (Z0 + Z1) / 2
 	part(room, "Floor", V(X * 2, 2, depth), V(0, -1, midZ), arena.colors.grass, M.Grass)
 	arena.field(room, X, -52, 62)
-	part(room, "Ceiling", V(X * 2 + 4, 2, depth + 4), V(0, TOP + 1, midZ), rgb(24, 24, 25))
+	part(room, "Ceiling", V(X * 2 + 4, 2, depth + 4), V(0, TOP + 1, midZ), rgb(66, 66, 68))
 	part(room, "StageWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z0 - 1), DARK)
-	part(room, "FarWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z1 + 1), DARK)
+	part(room, "FarWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z1 + 1), WALL)
 	for _, side in { -1, 1 } do
-		part(room, "SideWall", V(2, TOP, depth), V(side * (X + 1), TOP / 2, midZ), CONCRETE_DARK, M.Concrete)
+		part(room, "SideWall", V(2, TOP, depth), V(side * (X + 1), TOP / 2, midZ), WALL, M.Concrete)
 		local way = CFrame.Angles(0, side * math.pi / 2, 0) -- facing in
-		arena.boards(room, CFrame.new(side * (X - 0.5), 0, 5) * way, 112, { "FLICKBALL LEAGUE", "FBL DRAFT" })
+		arena.boards(room, CFrame.new(side * (X - 3.1), 0, 5) * way, 112, { "FLICKBALL LEAGUE", "FBL DRAFT" })
 		part(room, "WallBand", V(0.6, 5, depth), V(side * (X - 0.2), 45, midZ), arena.colors.black)
 		part(room, "WallBand", V(0.7, 1, depth), V(side * (X - 0.2), 48, midZ), arena.colors.yellow)
 		for z = -37, Z1 - 6, 34 do
@@ -107,7 +109,7 @@ return function(sections: number)
 	pad.Shape = Enum.PartType.Cylinder
 	local ring = trim(stage, V(0.6, 16, 16), CFrame.new(0, 5.5, -70) * CFrame.Angles(0, 0, math.pi / 2))
 	ring.Shape = Enum.PartType.Cylinder
-	local print = part(stage, "PadPrint", V(14, 0.05, 14), V(0, 6.24, -70), arena.colors.yellow)
+	local print = part(stage, "PadPrint", V(14, 0.05, 14), CFrame.new(0, 6.24, -70) * CFrame.Angles(0, math.pi / 2, 0), arena.colors.yellow)
 	print.Transparency, print.CanCollide, print.CanQuery = 1, false, false
 	arena.printBall(print)
 	furniture.podium(stage, CFrame.new(-44, 5.25, -62), trim)
@@ -169,7 +171,7 @@ return function(sections: number)
 		s.Name = `Section{i}`
 		s:SetAttribute("Slot", i)
 		s.Parent = sectionFolder
-		part(s, "Platform", V(46, h, 40), V(x, h / 2, z), rgb(30, 30, 31), M.SmoothPlastic)
+		part(s, "Platform", V(46, h, 40), V(x, h / 2, z), rgb(60, 60, 62), M.SmoothPlastic)
 		part(s, "SectionCarpet", V(44, 0.1, 38), V(x, h + 0.05, z), PANEL, M.Fabric):SetAttribute("Slot", i) -- in the team's color
 		for _, e in { -1, 1 } do
 			teamTrim(s, i, V(46, 0.4, 0.3), V(x, h - 0.3, z + e * 20.1))
@@ -192,7 +194,7 @@ return function(sections: number)
 		local spot = part(s, "JerseySpot", V(15, 1.4, 6), CFrame.new(x + 13, h + 0.7, z - 14) * CFrame.Angles(0, math.pi, 0), DARK, M.Metal)
 		spot:SetAttribute("Slot", i)
 		teamTrim(s, i, V(15, 0.25, 0.2), V(x + 13, h + 1.1, z - 10.9))
-		part(s, "Backdrop", V(15, 7, 0.4), V(x + 13, h + 4.9, z - 17.4), rgb(30, 30, 31))
+		part(s, "Backdrop", V(15, 7, 0.4), V(x + 13, h + 4.9, z - 17.4), rgb(52, 52, 54))
 		local card = part(s, "Card", V(10.5, 6, 0.4), V(x + 13, h + 11.5, z - 17.4), rgb(12, 12, 12))
 		card:SetAttribute("Slot", i)
 		part(s, "CardFrame", V(11.1, 6.6, 0.3), V(x + 13, h + 11.5, z - 17.4), STEEL, M.Metal)
@@ -203,7 +205,7 @@ return function(sections: number)
 		for k = 0, 1 do
 			local sz, sy = z + 2 + k * 9, h + k * 1.2
 			if k > 0 then
-				part(s, "Riser", V(42, 1.2, 9), V(x, h + 0.6, sz + 1), rgb(44, 44, 46), M.Fabric)
+				part(s, "Riser", V(42, 1.2, 9), V(x, h + 0.6, sz + 1), rgb(76, 76, 79), M.Fabric)
 			end
 			for n = 1, 10 do
 				seat(s, "TeamSeat", V(x + (n - 5.5) * 4, sy + 1.4, sz))
@@ -277,8 +279,8 @@ return function(sections: number)
 		b:SetAttribute("Slot", i)
 	end
 
-	-- Past champions, hanging from the roof where they clear the view of the screen.
-	arena.champions(banners, { { z = -36, y = 106 }, { z = 44, y = 106 } })
+	-- Past champions, hanging from the roof where they clear the view of the screen. The front row leaves room for the sign above it.
+	arena.champions(banners, { { z = -36, y = 106, gap = 40 }, { z = 72, y = 106 } }, TOP)
 
 	-- ------------------------------------------------------------ rig and lights
 	for _, z in { -40, 40, 130 } do
@@ -306,7 +308,7 @@ return function(sections: number)
 			spot.Face = Enum.NormalId.Front
 			spot.Range = 60
 			spot.Angle = 70
-			spot.Brightness = 3.4
+			spot.Brightness = if z == -40 then 2.6 else 3
 			spot.Color = rgb(255, 246, 228)
 			spot.Shadows = z == -40 and i % 2 == 0
 			spot:AddTag("DraftLight")
@@ -362,6 +364,7 @@ return function(sections: number)
 	end
 	-- Soft fill so nobody is in the dark.
 	for _, p in {
+		V(-88, 30, -82), V(88, 30, -82), -- the ends of the stage
 		V(-115, 32, -10), V(-40, 32, -10), V(40, 32, -10), V(115, 32, -10), V(-115, 34, 36), V(-40, 34, 36), V(40, 34, 36), V(115, 34, 36),
 		V(-115, 44, 100), V(0, 44, 100), V(115, 44, 100), V(-115, 62, 145), V(0, 62, 145), V(115, 62, 145),
 		V(-115, 88, 196), V(0, 88, 196), V(115, 88, 196),
