@@ -70,7 +70,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 
 `at` accepts epoch ms, epoch seconds, an ISO time with zone, or `"YYYY-MM-DD HH:MM"` (optional `am`/`pm`) in league time (America/New_York).
 
-Offers expire after 3 days (`team_edit` after 14). `teams[]` also carries `color2` and `logo` (a Roblox image ID, or null). A team's owner can't be traded, and only staff can release one. A team can have 10 requests waiting at once. A move request also expires when the game starts. Accepting a sign offer voids the player's other sign offers. Every acceptance re-checks the cap and roster rules at that moment.
+Offers expire after 3 days (`team_edit` after 14). `teams[]` also carries `color2` and `logo` (a Roblox image ID, or null). `/public/league` teams with a logo also get `logoUrl`, a picture address, once Roblox has approved the image. A team's owner can't be traded, and only staff can release one. A team can have 10 requests waiting at once. A move request also expires when the game starts. Accepting a sign offer voids the player's other sign offers. Every acceptance re-checks the cap and roster rules at that moment.
 
 Error codes: `bad_request` 400 (also the default for rule errors such as cap or roster limits), `unauthorized` 401, `forbidden` 403, `no_offer`/`no_team`/`no_game` 404, `offer_closed`/`duplicate`/`game_started`/`game_final` 409. Always show `message`.
 

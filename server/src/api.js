@@ -32,7 +32,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, media = null, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -183,7 +183,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     });
     pub.get('/league', async (_req, res, next) => {
       try {
-        res.json(await league.publicLeague());
+        res.json(await addLogoUrls(await league.publicLeague()));
       } catch (err) {
         next(err);
       }
