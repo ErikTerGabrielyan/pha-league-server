@@ -41,6 +41,8 @@ function Engine.new(options: any)
 		pending = nil :: Pick?, -- made but not revealed yet
 		prospects = {} :: { Prospect },
 		rosters = {} :: { [string]: { any } },
+		removed = {} :: { [string]: boolean }, -- taken off the board by an admin, so league updates don't bring them back
+		known = {} :: { [string]: boolean }, -- teams the league server has listed before
 		expired = false,
 	}, Engine)
 	self:_buildSlots()
@@ -230,7 +232,9 @@ function Engine:submit(prospectId: string, by: string, now: number, override: bo
 		stars = prospect.stars,
 		by = by,
 		override = override,
-	}
+		added = (prospect :: any).added,
+		rated = (prospect :: any).rated,
+	} :: any
 	return true
 end
 
@@ -285,7 +289,7 @@ function Engine:undo(overall: number?, now: number): (boolean, string?, Pick?)
 		end
 	end
 	if not self:findProspect(pick.id) then
-		table.insert(self.prospects, { id = pick.id, name = pick.name, stars = pick.stars })
+		table.insert(self.prospects, { id = pick.id, name = pick.name, stars = pick.stars, added = (pick :: any).added, rated = (pick :: any).rated } :: any)
 		self:sortProspects()
 	end
 	if self.phase == "done" then
@@ -441,6 +445,7 @@ function Engine:addProspect(p: Prospect): (boolean, string?)
 	if self:findProspect(p.id) then
 		return false, `{p.name} is already on the board.`
 	end
+	self.removed[p.id] = nil
 	local team = self:onTeam(p.id)
 	if team then
 		return false, `{p.name} is already on {team}.`
@@ -459,6 +464,7 @@ function Engine:removeProspect(id: string): (boolean, string?)
 		return false, "That player isn't on the board."
 	end
 	table.remove(self.prospects, index)
+	self.removed[id] = true
 	return true
 end
 
@@ -468,7 +474,77 @@ function Engine:setStars(id: string, stars: number?): (boolean, string?)
 		return false, "That player isn't on the board."
 	end
 	p.stars = if stars then math.clamp(math.round(stars * 2) / 2, 0.5, 5) else nil
+	(p :: any).rated = true -- set here, so it wins over the league's rating
 	self:sortProspects()
+	return true
+end
+
+-- The league's active teams. Folded ones leave the order and new ones join the end; teams an admin took out stay out.
+-- Once the draft has started the order is left alone. Returns true if anything changed.
+function Engine:setTeams(codes: { string }, now: number): boolean
+	if #codes == 0 or self.phase ~= "setup" then
+		return false
+	end
+	local changed = false
+	for i = #self.order, 1, -1 do
+		if not table.find(codes, self.order[i]) then
+			table.remove(self.order, i)
+			changed = true
+		end
+	end
+	for _, code in codes do
+		if not self.known[code] and not table.find(self.order, code) then
+			table.insert(self.order, code)
+			changed = true
+		end
+		self.known[code] = true
+	end
+	if changed then
+		self:_buildSlots()
+		self:_resetClock(now)
+	end
+	return changed
+end
+
+-- Put the first round in this order. Teams it doesn't mention keep their places after the rest.
+function Engine:setOrder(codes: { string }, now: number): (boolean, string?)
+	local locked = self:_orderLocked()
+	if locked then
+		return false, locked
+	end
+	local order = {}
+	for _, list in { codes, self.order } do
+		for _, code in list do
+			if table.find(self.order, code) and not table.find(order, code) then
+				table.insert(order, code)
+			end
+		end
+	end
+	self.order = order
+	self:_buildSlots()
+	self:_resetClock(now)
+	return true
+end
+
+-- A pick the league database has and this game doesn't, for example after this game's save was lost.
+function Engine:adopt(pick: Pick, now: number): boolean
+	local slot = self.slots[pick.overall]
+	if not slot or self.picks[pick.overall] or (self.pending and self.pending.overall == pick.overall) then
+		return false
+	end
+	slot.team = pick.team
+	slot.skipped = nil
+	self.picks[pick.overall] = pick
+	local _, index = self:findProspect(pick.id)
+	if index then
+		table.remove(self.prospects, index)
+	end
+	if self.phase == "setup" then
+		self.phase = "paused"
+	end
+	if self.current == pick.overall then
+		self:_advance(now)
+	end
 	return true
 end
 
@@ -492,6 +568,8 @@ function Engine:save(now: number): any
 		pending = self.pending,
 		prospects = self.prospects,
 		rosters = self.rosters,
+		removed = self.removed,
+		known = self.known,
 	}
 end
 
@@ -512,6 +590,8 @@ function Engine:load(data: any)
 	self.pending = data.pending
 	self.prospects = data.prospects
 	self.rosters = data.rosters
+	self.removed = data.removed or {}
+	self.known = data.known or {}
 	self.deadline = nil
 	self.expired = false
 end
