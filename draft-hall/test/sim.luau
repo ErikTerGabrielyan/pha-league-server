@@ -539,6 +539,7 @@ w.frames(30)
 check(not w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "and the big avatar made way")
 for _ = 1, 13 do w.frames(30) end
 check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
+check(not w.server.workspace.DraftHall:FindFirstChild("StandIn"), "the player's avatar left the stage with the owner")
 check(owner:GetAttribute("DraftPhoto") == nil, "and the draft room may open again")
 check((home.Position - before).Magnitude < 1 and owner.Character.Humanoid.SeatPart == desk, "the owner is back in their seat")
 check(not room.Visible, "the draft room closes after the pick")

@@ -154,6 +154,7 @@ end
 function Podium.down(except: Player?)
 	turn += 1
 	jersey()
+	Stage.dismiss()
 	for player, v in table.clone(visits) do
 		if player ~= except then
 			sendBack(v)

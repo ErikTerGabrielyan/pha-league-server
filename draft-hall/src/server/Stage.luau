@@ -192,12 +192,17 @@ function Stage.standIn(parent: Instance, userId: string, team: any, at: CFrame):
 	end
 end
 
-function Stage.clear()
-	turn += 1
+-- The stand-in leaves with the owner.
+function Stage.dismiss()
 	if double then
 		double:Destroy()
 		double = nil
 	end
+end
+
+function Stage.clear()
+	turn += 1
+	Stage.dismiss()
 	local old = current
 	current = nil
 	if old then
