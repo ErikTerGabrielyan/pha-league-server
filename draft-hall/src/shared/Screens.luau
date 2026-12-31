@@ -131,9 +131,6 @@ local function draw(which: string)
 	local holder = Ui.box(screen.base, 0, 0, size.X, size.Y, C.bg)
 	holder.ClipsDescendants = true
 	local accent = Util.color(state.screen.accent)
-	if which == "Main" and not scene.Bare then
-		Ui.turf(holder, size.X, size.Y, C.bg, Color3.fromRGB(33, 33, 33), 0.93)
-	end
 	local top, bottom = 0, 0
 	if which == "Main" and not scene.Bare then
 		top, bottom = bars(holder, screen, accent, size.X, size.Y)
@@ -258,7 +255,6 @@ function Screens.pickIn(team: any)
 	local on = Util.onTeam(team)
 	local o = Ui.box(main.gui, 0, 0, size.X, size.Y, a)
 	o.ZIndex = 10
-	Ui.turf(o, size.X, size.Y, a, a:Lerp(Util.ink(a), 0.06), 0.8)
 	Ui.crest(o, 80, 60, 210, team)
 	Ui.text(o, { Text = string.upper(team.City), X = 330, Y = 66, W = 980, Size = 70, Color = Util.ink(a), Fit = true })
 	Ui.text(o, { Text = string.upper(team.Nick), X = 330, Y = 128, W = 980, Size = 140, Color = on, Fit = true })

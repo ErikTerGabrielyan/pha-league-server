@@ -490,17 +490,22 @@ local base = w.server.workspace.DraftHall:FindFirstChild("PodiumBase", true)
 check(desk and (before - base.Position).Magnitude > 20, "away from the podium")
 check(math.abs(base.Position.X) < 0.1, "which is at the center of the stage")
 -- Nobody walks through it: 2.7 to each side, 1.9 front and back, plus half a body.
+local twice = false
 local through = false
 local function watch(frames)
 	for _ = 1, frames do
 		w.frames(1)
 		local off = home.Position - base.Position
+		local stage = w.server.workspace.DraftHall
+		local big = stage:FindFirstChild("DraftedPlayer", true)
+		twice = twice or (stage:FindFirstChild("StandIn") ~= nil and big ~= nil)
 		through = through or (math.abs(off.X) < 3.5 and math.abs(off.Z) < 2.4)
 	end
 end
 press(room, "YES, DRAFT THEM")
 w.frames(4)
 w.frames(10)
+check(owner:GetAttribute("DraftPhoto"), "their draft room stays shut until the photo is done, even with the next pick")
 check(w.draft.pickIn and #w.draft.picks == 0, "the pick is in but not out")
 for k, v in w.draft do
 	check(v ~= first.name and v ~= first.id, `nothing leaks the name ({k})`)
@@ -519,6 +524,7 @@ check(w.screen.main == "pick" and texts(main):find(string.upper(first.name), 1, 
 check((Mock.emitted or 0) > 0, "confetti went off")
 check(w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "the avatar is on stage")
 watch(75) -- the numbers finish counting up
+check(not twice, "the drafted player is never on stage twice")
 check(not through, "the owner walks around the podium, not through it")
 check(math.abs(home.Position.X) < 5 and home.Position.Z < -52 and home.CFrame.LookVector.Z > 0.99, "the owner is at center stage")
 check(w.server.workspace.DraftHall:GetAttribute("JerseyBy") == OWNER and w.server.workspace.DraftHall:GetAttribute("JerseyTeam") == "NOR", "with their team's jersey")
@@ -533,6 +539,7 @@ w.frames(30)
 check(not w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "and the big avatar made way")
 for _ = 1, 13 do w.frames(30) end
 check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
+check(owner:GetAttribute("DraftPhoto") == nil, "and the draft room may open again")
 check((home.Position - before).Magnitude < 1 and owner.Character.Humanoid.SeatPart == desk, "the owner is back in their seat")
 check(not room.Visible, "the draft room closes after the pick")
 check(w.draft.picks[1].byName == "JT2416" and w.draft.picks[1].stat:find("SAVES"), "the pick knows who made it and the player's career")
@@ -776,6 +783,17 @@ rookie.Character:FindFirstChildOfClass("Shirt"):Destroy()
 rookie.CharacterAppearanceLoaded:fire(rookie.Character)
 check(shirt(rookie):find("3226808741"), "and still has it on after respawning")
 rookie.Character:FindFirstChildOfClass("Shirt"):Destroy()
+do -- a team with no jersey picture
+	local jersey = w.server.require(w.server.game:GetService("ReplicatedStorage").DraftHall.Jersey)
+	local all = w.server.require(w.server.game:GetService("ReplicatedStorage").DraftHall.Teams)
+	local function team(code) for k, t in all do if k == code or t.Code == code then return t end end end
+	jersey.wear(rookie.Character, assert(team("TOR"), "TOR"), "Home")
+	local print = rookie.Character.Torso:FindFirstChild("JerseyCrest")
+	check(print and texts(print):find("TOR") and texts(print):find("WIZARDS") and shirt(rookie) == "", "without a picture they wear the colors, logo and name")
+	jersey.wear(rookie.Character, team("NOR"), "Home")
+	check(not rookie.Character.Torso:FindFirstChild("JerseyCrest") and shirt(rookie):find("3226808741"), "and a jersey with a picture replaces it")
+	rookie.Character:FindFirstChildOfClass("Shirt"):Destroy()
+end
 local prompt = section.JerseySpot:FindFirstChildOfClass("ProximityPrompt")
 prompt.Triggered:fire(fan)
 check(not fan.Backpack:FindFirstChildOfClass("Tool"), "a fan can't take a jersey")
@@ -837,7 +855,16 @@ clean("panel tabs")
 
 check(w.act(erik, "pause") and w.draft.phase == "paused", "pause")
 check(w.act(erik, "start") and w.draft.phase == "live", "resume")
+oc.me:SetAttribute("DraftPhoto", true)
 check(w.act(erik, "undo") and #w.draft.picks == 0 and w.draft.current == 1, "undo puts Northern back up")
+if w.draft.phase == "live" then
+	w.frames(3)
+	check(not room.Visible, "on the clock again during the photo: no draft room over it")
+	oc.me:SetAttribute("DraftPhoto", nil)
+	w.frames(3)
+	check(room.Visible, "it opens when the photo is done")
+end
+oc.me:SetAttribute("DraftPhoto", nil)
 check(w.act(erik, "pick", { id = first.id }), "the player can be picked again")
 check(w.act(erik, "takeBack") and not w.draft.pickIn, "a hidden pick can be taken back")
 Mock.advance(8)

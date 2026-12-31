@@ -551,7 +551,9 @@ function DraftRoom.set(newState: any)
 		openButton.Text = if up and canPickNow() then "Make your pick" else "Scouting"
 	end
 	local onClock = up and canPickNow() and Who.runs(entry, Players.LocalPlayer.UserId, Config.Access.CoachesCanPick)
-	if onClock and not wasUp then
+	if onClock and not wasUp and Players.LocalPlayer:GetAttribute("DraftPhoto") then
+		onClock = false -- on again right away: it opens when their jersey photo is done
+	elseif onClock and not wasUp then
 		message, confirming = "", false
 		search.Text = ""
 		-- Start on their own list if anyone on it is still there.
@@ -601,6 +603,11 @@ end
 function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextButton)
 	local frame = Ui.box(gui, 0, 0, W, H, C.bg, 0.02)
 	window = frame
+	Players.LocalPlayer:GetAttributeChangedSignal("DraftPhoto"):Connect(function()
+		if state and state.draft and state.rosters and state.prospects and state.screen then
+			DraftRoom.set(state)
+		end
+	end)
 	frame.Name = "DraftRoom"
 	frame.Active = true
 	frame.Visible = false

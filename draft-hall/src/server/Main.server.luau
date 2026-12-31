@@ -343,9 +343,9 @@ local function reveal()
 	moment("reveal", { team = pick.team, id = pick.id })
 	showOnStage(pick.team, pick.id)
 	if screen.ownerOnStage then
-		task.spawn(Podium.celebrate, pick.team, Players:GetPlayerByUserId(tonumber(pick.id) or 0), Config.Reveal.PhotoSeconds, function(at: CFrame): boolean
+		task.spawn(Podium.celebrate, pick.team, Players:GetPlayerByUserId(tonumber(pick.id) or 0), Config.Reveal.PhotoSeconds, function(at: CFrame): (() -> ())?
 			local hall = workspace:FindFirstChild("DraftHall")
-			return hall ~= nil and Stage.standIn(hall, pick.id, teams[pick.team], at)
+			return if hall then Stage.standIn(hall, pick.id, teams[pick.team], at) else nil
 		end)
 	end
 	Podium.downAfter(Config.Reveal.ShowPickSeconds)

@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("DraftHall")
+local Jersey = require(Shared:WaitForChild("Jersey"))
 local Ui = require(Shared:WaitForChild("Ui"))
 local Util = require(Shared:WaitForChild("Util"))
 local Stance = require(script.Parent.Stance)
@@ -165,25 +166,30 @@ function Stage.toScreen(slot: string, userId: string, team: any?, settings: any)
 	model.Parent = Shared
 end
 
--- The drafted player at life size, for the jersey photo when they aren't in the server. False if another pick came first.
-function Stage.standIn(parent: Instance, userId: string, team: any, at: CFrame): boolean
+-- The drafted player at life size, for the jersey photo when they aren't in the server. Loads them out of sight and gives back
+-- what puts them on stage. Yields. nil if another pick came first or Roblox can't load them.
+function Stage.standIn(parent: Instance, userId: string, team: any, at: CFrame): (() -> ())?
 	local mine = turn
 	local ok, description = Util.load(Players, "GetHumanoidDescriptionFromUserId", tonumber(userId))
 	local model = if ok and description then build(description) else nil
 	if not model then
-		return false
+		return nil
 	end
 	if turn ~= mine then
 		model:Destroy()
-		return false
+		return nil
 	end
 	model.Name = "StandIn"
 	Ui.dress(model, team, "Home")
+	Jersey.crest(model, team, "Home")
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	root.CFrame = at
-	model.Parent = parent
 	double = model
-	return true
+	return function()
+		if double == model then
+			model.Parent = parent
+		end
+	end
 end
 
 function Stage.clear()
@@ -241,6 +247,7 @@ function Stage.show(pad: BasePart, userId: string, team: any, settings: any)
 	end
 	current = model
 	model.Name = "DraftedPlayer"
+	Jersey.crest(model, team, "Home")
 	pcall(function()
 		model:ScaleTo(settings.AvatarScale)
 	end)

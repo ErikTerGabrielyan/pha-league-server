@@ -116,6 +116,29 @@ function Jersey.prints(m: Model, team: any, which: string, face: Enum.NormalId, 
 	return guis
 end
 
+-- The logo and name on the chest of someone whose team has no jersey picture. Takes the last team's off first.
+function Jersey.crest(character: Model, team: any, which: string)
+	local chest = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
+	if not chest then
+		return
+	end
+	local old = chest:FindFirstChild("JerseyCrest")
+	if old then
+		old:Destroy()
+	end
+	if team[which] then
+		return
+	end
+	local t = colorsOf(team, which)
+	local h = math.round(400 * chest.Size.Y / chest.Size.X)
+	local size = math.min(210, h * 0.56)
+	local g = Ui.new("SurfaceGui", {
+		Name = "JerseyCrest", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(400, h), LightInfluence = 0.8,
+	}, chest)
+	Ui.crest(g, 200 - size / 2, h * 0.1, size, t)
+	Ui.text(g, { Text = string.upper(team.Nick), X = 30, Y = h * 0.1 + size + 8, W = 340, Size = h * 0.2, Align = "Center", Color = Util.ink(Util.color(t.Primary)), Fit = true })
+end
+
 -- 3D clothes would hide the jersey.
 local COVERS = {
 	[Enum.AccessoryType.Jacket] = true, [Enum.AccessoryType.Sweater] = true, [Enum.AccessoryType.Shirt] = true, [Enum.AccessoryType.TShirt] = true,
@@ -128,6 +151,7 @@ function Jersey.wear(character: Model, team: any, which: string)
 			d:Destroy()
 		end
 	end
+	Jersey.crest(character, team, which)
 	local kit = team[which]
 	if kit then
 		Ui.new("Shirt", { ShirtTemplate = Util.image(kit.Shirt) }, character)
@@ -137,10 +161,6 @@ function Jersey.wear(character: Model, team: any, which: string)
 	local colors = character:FindFirstChildOfClass("BodyColors") or Ui.new("BodyColors", {}, character)
 	colors.TorsoColor3 = Util.color(t.Primary)
 	colors.LeftArmColor3, colors.RightArmColor3 = Util.color(t.Primary), Util.color(t.Primary)
-	local logo = Util.image(team.Logo)
-	if logo ~= "" then
-		Ui.new("ShirtGraphic", { Graphic = logo }, character)
-	end
 end
 
 return Jersey

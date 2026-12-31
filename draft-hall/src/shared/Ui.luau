@@ -111,26 +111,6 @@ function Ui.ball(parent: Instance, x: number, y: number, size: number)
 	t.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
 end
 
--- The field, behind everything else: mown stripes and white markings. Faint on charcoal, or as green as the real one.
-function Ui.turf(parent: Instance, w: number, h: number, base: Color3, light: Color3, lines: number)
-	Ui.box(parent, 0, 0, w, h, base)
-	for i = 0, math.ceil(w / 200) - 1 do
-		Ui.box(parent, i * 200, 0, math.min(100, w - i * 200), h, light)
-	end
-	local white = Ui.color.white
-	Ui.box(parent, w / 2 - 2, 0, 4, h, white, lines)
-	local d = h * 0.62
-	local circle = Ui.box(parent, (w - d) / 2, (h - d) / 2, d, d, white, 1)
-	Ui.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circle)
-	Ui.new("UIStroke", { Color = white, Thickness = 4, Transparency = lines }, circle)
-	local gw, gh = w * 0.09, h * 0.56
-	for _, x in { 0, w - gw } do -- the two goal areas
-		Ui.box(parent, x, (h - gh) / 2, gw, 4, white, lines)
-		Ui.box(parent, x, (h + gh) / 2 - 4, gw, 4, white, lines)
-		Ui.box(parent, if x == 0 then gw - 4 else x, (h - gh) / 2 + 4, 4, gh - 8, white, lines)
-	end
-end
-
 export type TextProps = {
 	Text: string,
 	X: number,

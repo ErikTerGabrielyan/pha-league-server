@@ -22,7 +22,7 @@ return {
 			local on = Util.onTeam(team)
 			local color = Util.block(team)
 			local ink = Util.ink(color)
-			Ui.turf(root, ctx.w, ctx.h, color, color:Lerp(ink, 0.06), 0.8)
+			Ui.box(root, 0, 0, ctx.w, ctx.h, color)
 			Ui.crest(root, 90, ctx.h / 2 - 150, 300, team)
 			Ui.text(root, { Text = if l.place == 1 then "THE FIRST PICK GOES TO" else `PICK {l.place} GOES TO`, X = 450, Y = ctx.h / 2 - 150, W = 880, Size = 60, Color = ink, Fit = true })
 			Ui.text(root, { Text = string.upper(team.City), X = 450, Y = ctx.h / 2 - 82, W = 880, Size = 76, Color = ink, Fit = true })

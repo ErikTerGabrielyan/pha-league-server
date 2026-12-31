@@ -159,7 +159,8 @@ function Podium.down(except: Player?)
 			sendBack(v)
 		end
 	end
-	if owner ~= except then
+	if owner and owner ~= except then
+		owner:SetAttribute("DraftPhoto", nil)
 		owner = nil
 	end
 end
@@ -178,6 +179,7 @@ function Podium.up(player: Player): boolean
 		return false
 	end
 	owner = player
+	player:SetAttribute("DraftPhoto", true) -- with two picks in a row, their draft room waits until the photo is taken
 	task.spawn(function()
 		Podium.free(player)
 		local v = visits[player]
@@ -201,8 +203,8 @@ function Podium.up(player: Player): boolean
 end
 
 -- The name is out: the owner and the player they drafted hold up the jersey together at center stage, still for the photo.
--- standIn(cf) puts the player's avatar there when they aren't in the server. Yields.
-function Podium.celebrate(team: string, drafted: Player?, seconds: number, standIn: (CFrame) -> boolean)
+-- standIn(cf) makes the player's avatar ready when they aren't in the server, and gives back what puts it there. Yields.
+local function photo(team: string, drafted: Player?, seconds: number, standIn: (CFrame) -> (() -> ())?)
 	local mine = turn
 	local v = if owner then visits[owner] else nil
 	if v and not here(v) then
@@ -240,7 +242,7 @@ function Podium.celebrate(team: string, drafted: Player?, seconds: number, stand
 			pending -= 1
 		end)
 	end
-	local avatar = false
+	local avatar: (() -> ())? = nil
 	if drafted then
 		pending += 1
 		task.spawn(function()
@@ -279,6 +281,13 @@ function Podium.celebrate(team: string, drafted: Player?, seconds: number, stand
 	if b or avatar or own or a.player == drafted then
 		Stage.lower() -- they're in the photo, so the big avatar goes
 	end
+	if avatar and a == first then
+		task.wait(0.6) -- once it has sunk away, so nobody is on stage twice
+		if turn ~= mine then
+			return
+		end
+		avatar()
+	end
 	jersey(team, a.player.UserId, if b then b.player.UserId elseif avatar and a == first then 0 else nil)
 	task.wait(seconds)
 	if turn == mine then
@@ -286,6 +295,14 @@ function Podium.celebrate(team: string, drafted: Player?, seconds: number, stand
 		for _, x in still do
 			Podium.free(x.player)
 		end
+	end
+end
+
+function Podium.celebrate(team: string, drafted: Player?, seconds: number, standIn: (CFrame) -> (() -> ())?)
+	local mine, player = turn, owner
+	photo(team, drafted, seconds, standIn)
+	if turn == mine and player then
+		player:SetAttribute("DraftPhoto", nil)
 	end
 end
 
