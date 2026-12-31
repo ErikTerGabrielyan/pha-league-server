@@ -12,6 +12,9 @@ export type Pick = {
 	name: string,
 	stars: number?,
 	by: string,
+	byName: string?, -- who gets the credit on screen
+	stat: string?,
+	position: string?,
 	override: boolean?,
 	sync: string?, -- nil (no league server), "waiting", "saved" or "failed"
 	syncMessage: string?,

@@ -1,5 +1,5 @@
 --!strict
--- The control panel on an admin's, host's or team owner's own screen. It only sends requests: the server checks every
+-- The control panel on an admin's or host's own screen. It only sends requests: the server checks every
 -- one, so changing this script on a client gets nobody anything.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -20,14 +20,12 @@ local IW = W - PAD * 2 -- inner width
 local state: any = nil
 local role = "viewer"
 local window: Frame? = nil
-local openButton: TextButton? = nil
 local status: TextLabel? = nil
 local statusToken = 0
 local tabs: { [string]: { page: Frame, button: TextButton } } = {}
 local refreshers: { () -> () } = {}
 local frameSteps: { (number) -> () } = {}
 local viewing = false
-local userClosed = false
 
 local function say(text: string, good: boolean)
 	if status then
@@ -263,11 +261,9 @@ local function draftTab(page: Frame)
 				act("pick", { id = p.id, override = overrideOn }, `{p.name} is in.`)
 			end)
 		end
-		if role ~= "viewer" then
-			button(r, "Show", IW - 10 - 156, 6, 72, 34, "plain", function()
-				act("spotlight", p.id)
-			end)
-		end
+		button(r, "Show", IW - 10 - 156, 6, 72, 34, "plain", function()
+			act("spotlight", p.id)
+		end)
 	end)
 
 	local shownTeam: string? = nil
@@ -563,23 +559,9 @@ local function show(name: string)
 	end
 end
 
-local function myTeamIsUp(): boolean
-	local d = state and state.draft
-	local slot = d and d.phase == "live" and d.slots[d.current]
-	local entry = slot and state.rosters[slot.team]
-	return entry ~= nil and entry ~= false and table.find(entry.team.Owners or {}, Players.LocalPlayer.UserId) ~= nil
-end
-
-local function setOpen(open: boolean)
-	if window then
-		window.Visible = open
-	end
-end
-
 local function toggle()
 	if window then
-		userClosed = window.Visible
-		setOpen(not window.Visible)
+		window.Visible = not window.Visible
 	end
 end
 
@@ -623,9 +605,9 @@ local function build(gui: ScreenGui)
 	fit()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 
-	Ui.text(frame, { Text = if role == "viewer" then "YOUR PICK" else "DRAFT CONTROLS", X = PAD, Y = 8, W = 280, Size = 32, Color = C.accent })
+	Ui.text(frame, { Text = "DRAFT CONTROLS", X = PAD, Y = 8, W = 280, Size = 32, Color = C.accent })
 	button(frame, "Close", W - PAD - 70, 10, 70, 28, "plain", toggle)
-	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order" } elseif role == "host" then { "Draft", "Screen" } else { "Draft" }
+	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order" } else { "Draft", "Screen" }
 	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab }
 	local tw = (IW - (#names - 1) * 6) / #names
 	for i, name in names do
@@ -643,48 +625,30 @@ end
 
 function Panel.set(newState: any)
 	state = newState
-	if not window then
-		return
-	end
-	for _, refresh in refreshers do
-		refresh()
-	end
-	if role == "viewer" then
-		-- Owners see the panel only while their team is up.
-		local up = myTeamIsUp() and not state.draft.pickIn
-		if openButton then
-			openButton.Visible = up
-		end
-		if not up then
-			userClosed = false
-			setOpen(false)
-		elseif not userClosed then
-			setOpen(true)
+	if window then
+		for _, refresh in refreshers do
+			refresh()
 		end
 	end
 end
 
-function Panel.start(gui: ScreenGui, myRole: string)
+-- Everyone gets the big screen button; only admins and hosts get the controls.
+function Panel.start(gui: ScreenGui, myRole: string, addButton: (string, () -> ()) -> TextButton)
 	role = myRole
-	build(gui)
 	local view: TextButton
-	view = button(gui, "Big screen", 0, 0, 120, 36, "plain", function()
+	view = addButton("Big screen", function()
 		toggleView(view)
 	end)
-	view.AnchorPoint = Vector2.new(0.5, 1)
-	view.Position = UDim2.new(0.5, if role == "viewer" then 0 else -80, 1, -12)
-	local open = button(gui, if role == "viewer" then "Make your pick" else "Draft controls", 0, 0, 150, 36, "main", toggle)
-	open.AnchorPoint = Vector2.new(0.5, 1)
-	open.Position = UDim2.new(0.5, if role == "viewer" then 145 else 65, 1, -12)
-	open.Visible = role ~= "viewer"
-	openButton = open
-	if role ~= "viewer" then
-		UserInputService.InputBegan:Connect(function(input, typing)
-			if not typing and input.KeyCode == Enum.KeyCode.P then
-				toggle()
-			end
-		end)
+	if role == "viewer" then
+		return
 	end
+	build(gui)
+	paint(addButton("Draft controls", toggle), "main")
+	UserInputService.InputBegan:Connect(function(input, typing)
+		if not typing and input.KeyCode == Enum.KeyCode.P then
+			toggle()
+		end
+	end)
 end
 
 function Panel.step(t: number)

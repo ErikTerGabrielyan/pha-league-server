@@ -31,6 +31,7 @@ export function buildProfiles(data) {
         aka: data.aka?.[name] ?? [],
         career: { seasons: 0, gp: 0, pts: 0, ast: 0, tka: 0, int: 0, sv: 0, ga: 0 },
         ranks: {},
+        plays: null, // 'Goalkeeper', 'Field' or 'Both', from their seasons so far
         best: null,
         teams: [],
         awards: [],
@@ -70,6 +71,11 @@ export function buildProfiles(data) {
     const counted = prof.rows.filter((r) => !testSeasons.has(r.s));
     prof.career.seasons = new Set(counted.map((r) => r.s)).size;
     for (const c of ['gp', 'pts', 'ast', 'tka', 'int', 'sv', 'ga']) prof.career[c] = counted.reduce((a, r) => a + r[c], 0);
+    // Goalkeepers are listed in the field stats too, so a season in goal is one with more saves than everything else.
+    const weigh = (list) => list.reduce((a, r) => a + Math.max(r.gp, 1), 0);
+    const inGoal = weigh(prof.rows.filter((r) => r.sv > r.pts + r.ast + r.tka + r.int));
+    const share = prof.rows.length ? inGoal / weigh(prof.rows) : 0;
+    if (prof.rows.length) prof.plays = share >= 0.7 ? 'Goalkeeper' : share <= 0.3 ? 'Field' : 'Both';
     prof.best = counted.reduce((b, r) => (r.pts > (b?.pts ?? 0) ? { s: r.s, label: r.label, t: r.t, pts: r.pts } : b), null);
     prof.teams = [...new Set(prof.rows.map((r) => r.t).filter((t) => t && t !== 'FA'))];
   }

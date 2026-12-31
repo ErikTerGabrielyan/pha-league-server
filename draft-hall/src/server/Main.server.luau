@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("DraftHall")
 local Config = require(Shared:WaitForChild("Config")) :: any
 local TeamList = require(Shared:WaitForChild("Teams")) :: any
 local Util = require(Shared:WaitForChild("Util"))
+local Who = require(Shared:WaitForChild("Who"))
 local Remotes = Shared:WaitForChild("Remotes")
 local StateEvent = Remotes:WaitForChild("State") :: RemoteEvent
 local ActionFunction = Remotes:WaitForChild("Action") :: RemoteFunction
@@ -18,6 +19,7 @@ local Access = require(script.Parent.Access)
 local Archive = require(script.Parent.Archive)
 local Backend = require(script.Parent.Backend)
 local Engine = require(script.Parent.Engine)
+local Sections = require(script.Parent.Sections)
 local Stage = require(script.Parent.Stage)
 
 local function now(): number
@@ -65,6 +67,7 @@ local function defaultScreen(): any
 end
 local screen: any = defaultScreen()
 local spotlight: any = nil -- the player on the "player" scene, with their profile
+local positions: { [string]: string } = {} -- what players said they prefer to play, by user ID
 local lastPick: any = nil -- the last revealed pick, with the player's profile
 
 local function fillFromLeagueData()
@@ -109,7 +112,7 @@ local function saveNow()
 	end
 	dirty = false
 	local ok, err = pcall(function()
-		(store :: DataStore):SetAsync(Config.SaveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick })
+		(store :: DataStore):SetAsync(Config.SaveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions })
 	end)
 	if not ok then
 		dirty = true
@@ -132,6 +135,7 @@ local function loadSaved()
 	if data and data.draft then
 		draft:load(data.draft)
 		lastPick = data.lastPick
+		positions = data.positions or {}
 		for k, v in data.screen or {} do
 			screen[k] = v
 		end
@@ -139,8 +143,29 @@ local function loadSaved()
 end
 
 -- ---------------------------------------------------------------- telling clients
+local profiles: { [string]: any } = {} -- kept for a minute, so browsing players doesn't flood the league server
 local function profileOf(id: string, name: string): any
-	return Backend.profile(id, name) or Archive.find(id, name) or { name = name, id = id, career = { seasons = 0 }, rows = {} }
+	local kept = profiles[id]
+	if kept and os.clock() - kept.at < 60 then
+		return kept.value
+	end
+	local value = Backend.profile(id, name) or Archive.find(id, name) or { name = name, id = id, career = { seasons = 0 }, rows = {} }
+	profiles[id] = { at = os.clock(), value = value }
+	return value
+end
+
+local function entryOf(code: string): any
+	return if teams[code] then { team = teams[code], players = draft.rosters[code] or {} } else nil
+end
+local function runsTeam(player: Player, code: string): boolean
+	return Who.runs(entryOf(code), player.UserId, Config.Access.CoachesCanPick)
+end
+local function teamOf(player: Player): string?
+	local all = {}
+	for code in teams do
+		all[code] = entryOf(code)
+	end
+	return Who.teamOf(all, player.UserId)
 end
 
 local function draftPayload(): any
@@ -157,6 +182,7 @@ local function draftPayload(): any
 		snake = draft.snake,
 		secondsPerPick = draft.secondsPerPick,
 		order = draft.order,
+		sections = Sections.list,
 		slots = draft.slots,
 		picks = picks,
 		current = draft.current,
@@ -173,6 +199,9 @@ end
 local function rosterPayload(): any
 	local out = {}
 	for code, team in teams do
+		for _, p in draft.rosters[code] or {} do
+			p.position = positions[p.id or ""]
+		end
 		out[code] = { team = team, players = draft.rosters[code] or {}, used = draft:capUsed(code) }
 	end
 	return out
@@ -182,7 +211,7 @@ local function prospectPayload(): any
 	local out = {}
 	for i, p in draft.prospects do
 		local s = Archive.summary(p.id, p.name)
-		s.id, s.name, s.stars = p.id, p.name, p.stars
+		s.id, s.name, s.stars, s.position = p.id, p.name, p.stars, positions[p.id]
 		out[i] = s
 	end
 	return out
@@ -203,6 +232,9 @@ local payloads: { [string]: () -> any } = {
 
 local function send(...: string)
 	dirty = true
+	if Sections.assign(draft.order) then
+		task.spawn(Sections.dress)
+	end
 	for _, channel in { ... } do
 		StateEvent:FireAllClients(channel, payloads[channel]())
 	end
@@ -210,6 +242,11 @@ end
 
 local function moment(name: string, data: any?)
 	StateEvent:FireAllClients("moment", { name = name, data = data })
+end
+
+-- A line of text for one player only.
+local function tell(player: Player, text: string)
+	StateEvent:FireClient(player, "moment", { name = "tell", data = { text = text } })
 end
 
 Backend.onChange = function()
@@ -256,14 +293,16 @@ local function reveal()
 		return
 	end
 	local pick = draft:reveal(now()) :: any
+	pick.stat = Util.headline(profile.career)
+	pick.position = Util.position({ position = positions[pick.id], plays = profile.plays })
 	syncPick(pick, pick.by, pick.staff == true)
-	lastPick = { overall = pick.overall, round = pick.round, team = pick.team, id = pick.id, name = pick.name, stars = pick.stars, profile = profile }
+	lastPick = { overall = pick.overall, round = pick.round, team = pick.team, id = pick.id, name = pick.name, stars = pick.stars, byName = pick.byName, position = pick.position, profile = profile }
 	if screen.autoScenes then
 		screen.main = "pick"
 	end
 	-- The draft goes last: it's what lifts "the pick is in" off the screen, and everything under it is ready by then.
 	send("screen", "rosters", "prospects", "draft")
-	moment("reveal", { team = pick.team })
+	moment("reveal", { team = pick.team, id = pick.id })
 	if Config.Reveal.StageAvatar and screen.effects then
 		local hall = workspace:FindFirstChild("DraftHall")
 		local pad = hall and hall:FindFirstChild("AvatarPad", true)
@@ -298,7 +337,11 @@ local function submit(id: string, player: Player?, staff: boolean, override: boo
 	local by = if player then tostring(player.UserId) else tostring(game.CreatorId)
 	local ok, message = draft:submit(id, by, now(), override)
 	if ok then
-		(draft.pending :: any).staff = staff
+		local pending = draft.pending :: any
+		pending.staff = staff
+		-- Credit the owner or coach who made the pick. When an admin or the clock picks, credit the team's owner.
+		local owner = Who.owner(entryOf(pending.team))
+		pending.byName = if player and runsTeam(player, pending.team) then player.Name elseif owner then owner.name elseif player then player.Name else nil
 		pickIsIn()
 	end
 	return ok, message
@@ -561,7 +604,7 @@ host("spotlight", function(_, id)
 	if not found then
 		return false, "Pick a player."
 	end
-	spotlight = { id = found.id, name = found.name, stars = found.stars, team = draft:onTeam(found.id), profile = profileOf(found.id, found.name) }
+	spotlight = { id = found.id, name = found.name, position = positions[found.id], stars = found.stars, team = draft:onTeam(found.id), profile = profileOf(found.id, found.name) }
 	screen.player = found.id
 	screen.main = "player"
 	send("screen")
@@ -632,18 +675,96 @@ end)
 -- Picking is the one action owners share with admins.
 local function ownsTeamOnClock(player: Player): boolean
 	local slot = draft:slot()
-	local team = slot and teams[slot.team]
-	if not team or not Config.Access.OwnersCanPick then
-		return false
-	end
-	return table.find(team.Owners or {}, player.UserId) ~= nil
+	return slot ~= nil and Config.Access.OwnersCanPick and runsTeam(player, slot.team)
 end
+
+-- Everyone's scouting list. Private: it's only ever sent back to the person who made it.
+local lists: { [Player]: any } = {}
+local unsaved: { [Player]: boolean } = {}
+local function listKey(player: Player): string
+	return `{Config.SaveName}/list/{player.UserId}`
+end
+local function storeList(player: Player)
+	if store and unsaved[player] then
+		unsaved[player] = nil
+		local ok = pcall(function()
+			(store :: DataStore):SetAsync(listKey(player), lists[player])
+		end)
+		if not ok and player.Parent then
+			unsaved[player] = true
+		end
+	end
+end
+
+-- What anyone in the hall may do for themselves.
+local personal: { [string]: (Player, any) -> (boolean, any) } = {
+	section = function(player)
+		return Sections.seat(player)
+	end,
+	stage = function(player)
+		if not lastPick or lastPick.id ~= tostring(player.UserId) then
+			return false, "The stage is for the player who was just picked."
+		end
+		return Sections.stage(player)
+	end,
+	list = function(player)
+		if not lists[player] and store then
+			local ok, kept = pcall(function()
+				return (store :: DataStore):GetAsync(listKey(player))
+			end)
+			lists[player] = lists[player] or (ok and kept) or {}
+		end
+		return true, lists[player] or {}
+	end,
+	saveList = function(player, wanted)
+		if type(wanted) ~= "table" then
+			return false, "That isn't a list."
+		end
+		local clean = {}
+		for i = 1, math.min(#wanted, 60) do
+			local id = type(wanted[i]) == "table" and wanted[i].id
+			-- Only real players, with the name from the board or the draft, never text the client made up.
+			local p: any = if type(id) == "string" then draft:findProspect(id) else nil
+			if not p then
+				for _, pick in draft.picks do
+					if pick.id == id then
+						p = pick
+					end
+				end
+			end
+			if p then
+				table.insert(clean, { id = p.id, name = p.name })
+			end
+		end
+		lists[player] = clean
+		unsaved[player] = true
+		return true
+	end,
+	position = function(player, position)
+		if not table.find(Config.Draft.Positions, position) then
+			return false, "Choose one of the positions."
+		end
+		local id = tostring(player.UserId)
+		positions[id] = position
+		Backend.savePosition(id, position)
+		send("prospects", "rosters")
+		return true, `Teams will see that you prefer {position}.`
+	end,
+}
 
 local lastAction: { [Player]: number } = {}
 
 ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (boolean, string?)
+	if name == "profile" then
+		-- All-time stats and awards, the same public history the website shows. From the league database when connected.
+		local p: any = if type(arg) == "string" then draft:findProspect(arg) else nil
+		if not p then
+			return false, "That player isn't on the board."
+		end
+		return true, profileOf(p.id, p.name)
+	end
 	local t = os.clock()
-	if lastAction[player] and t - lastAction[player] < 0.1 then
+	if name ~= "list" and lastAction[player] and t - lastAction[player] < 0.1 then
 		return false, "Too fast. Try again."
 	end
 	lastAction[player] = t
@@ -658,10 +779,8 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 		end
 		return true, role
 	end
-	if name == "profile" then
-		-- The same public history the website shows, for the panel's player card.
-		local p = type(arg) == "string" and draft:findProspect(arg)
-		return p ~= nil and p ~= false, (if p then Archive.find(p.id, p.name) else nil) :: any
+	if personal[name] then
+		return personal[name](player, arg)
 	end
 	if name == "pick" then
 		if type(arg) ~= "table" then
@@ -685,7 +804,18 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 	return action.run(player, arg)
 end
 
+local function joined(player: Player)
+	Sections.watch(player)
+	Backend.refresh() -- so someone made an owner minutes ago is known as soon as they walk in
+end
+Players.PlayerAdded:Connect(joined)
+for _, player in Players:GetPlayers() do
+	joined(player)
+end
 Players.PlayerRemoving:Connect(function(player)
+	Sections.forget(player)
+	storeList(player)
+	lists[player], unsaved[player] = nil, nil
 	Access.forget(player)
 	lastAction[player] = nil
 end)
@@ -695,9 +825,11 @@ local function onLeagueData(data: any)
 	if draft.pending then
 		return -- don't move rosters under a pick that's about to be revealed
 	end
+	local drafted = {} -- user ID -> pick number
 	local mine = {} -- picks this game knows about; the server may not have them yet
 	for _, p in draft.picks do
 		mine[p.id] = true
+		drafted[p.id] = p.overall
 	end
 	for _, t in data.teams or {} do
 		local known = teams[t.id]
@@ -728,7 +860,8 @@ local function onLeagueData(data: any)
 			-- Players who never linked have no ID; their name keeps them apart.
 			local id = p.id or ("name:" .. p.name)
 			seen[id] = true
-			table.insert(list, { id = id, name = p.name, role = p.role, stars = p.stars })
+			positions[id] = p.position or positions[id]
+			table.insert(list, { id = id, name = p.name, role = p.role, stars = p.stars, drafted = drafted[id] })
 		end
 		for _, p in draft.picks do
 			if p.team == t.id and not seen[p.id] then
@@ -747,6 +880,7 @@ local function onLeagueData(data: any)
 		end
 	end
 	for _, p in data.prospects or {} do
+		positions[p.id] = p.position or positions[p.id]
 		local known = draft:findProspect(p.id)
 		if known then
 			known.stars = p.stars or known.stars
@@ -757,54 +891,31 @@ local function onLeagueData(data: any)
 	end
 	draft:sortProspects()
 	send("draft", "rosters", "prospects")
+	task.spawn(Sections.dress) -- colors or names may have changed
 end
 
--- ---------------------------------------------------------------- jersey walls and team tables
--- Markers named JerseySpot and TeamTable in the hall, each with a Slot number, are filled from Teams in draft order.
+-- ---------------------------------------------------------------- team sections
 local function dressHall()
 	local hall = workspace:WaitForChild("DraftHall", 30)
 	if not hall then
-		warn("[DraftHall] there's no DraftHall model in Workspace, so only the panel will work.")
+		warn("[DraftHall] there's no DraftHall model in Workspace, so only the panels will work.")
 		return
 	end
-	local shown: { any } = {}
-	for _, code in draft.order do
-		table.insert(shown, teams[code])
-	end
-	for _, t in TeamList do
-		if not table.find(shown, t) and t.Home then
-			table.insert(shown, t)
-		end
-	end
-	local spots = {}
-	for _, d in hall:GetDescendants() do
-		if d.Name == "JerseySpot" and d:IsA("BasePart") then
-			table.insert(spots, d)
-		end
-	end
-	for _, spot in spots do
-		local team, sign = shown[spot:GetAttribute("Slot") :: number], spot:FindFirstChild("TeamSign")
-		if team and sign then
-			sign:SetAttribute("Team", team.Code) -- the clients draw the sign
-		end
-	end
-	for _, spot in spots do
-		local team = shown[spot:GetAttribute("Slot") :: number]
-		if team then
-			for i, which in { "Home", "Away" } do
-				local model = Stage.mannequin(team, which)
-				if model then
-					pcall(function()
-						model:ScaleTo(1.5)
-					end)
-					-- Spots face the hall along their front; mannequins stand side by side on top.
-					local offset = CFrame.new(if i == 1 then 3.6 else -3.6, spot.Size.Y / 2 + 4.5, 0)
-					model:PivotTo(spot.CFrame * offset)
-					model.Parent = spot
-				end
-			end
-		end
-	end
+	Sections.start(hall, {
+		team = function(code: string)
+			return teams[code]
+		end,
+		teamOf = teamOf,
+		runs = runsTeam,
+		isAdmin = function(player: Player)
+			return Access.role(player, Config) == "admin"
+		end,
+		announce = moment,
+		tell = tell,
+	})
+	Sections.assign(draft.order)
+	send("draft")
+	Sections.dress()
 end
 
 -- ---------------------------------------------------------------- go
@@ -848,11 +959,17 @@ task.spawn(function()
 	while true do
 		task.wait(8)
 		saveNow()
+		for player in table.clone(unsaved) do
+			storeList(player)
+		end
 	end
 end)
 game:BindToClose(function()
 	dirty = true
 	if not RunService:IsStudio() then
+		for player in table.clone(unsaved) do
+			task.spawn(storeList, player)
+		end
 		saveNow()
 	end
 end)

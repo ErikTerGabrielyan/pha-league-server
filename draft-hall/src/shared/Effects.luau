@@ -120,6 +120,17 @@ function Effects.reveal(team: any)
 	end
 end
 
+-- A burst when a jersey is handed over.
+function Effects.jersey(team: any)
+	play("Jersey")
+	if Effects.on and Config.Reveal.Confetti then
+		for _, e in confetti do
+			e.Color = ColorSequence.new(Util.glow(team))
+			e:Emit(12)
+		end
+	end
+end
+
 function Effects.timeUp()
 	play("TimeUp")
 	if Effects.on and hall then

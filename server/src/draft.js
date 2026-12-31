@@ -28,9 +28,10 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
     const row = await db('seasons').where({ number: season }).first();
     const { teams } = await office.teamsWithRosters();
     const picks = await db('draft_picks').where({ season }).orderBy('overall');
+    const positions = Object.fromEntries((await db('player_positions')).map((r) => [r.roblox_user_id, r.position]));
     const prospects = [];
     for (const fa of await office.freeAgents()) {
-      prospects.push({ id: fa.robloxUserId, name: fa.name, stars: await league.lastStars(season, fa.name) });
+      prospects.push({ id: fa.robloxUserId, name: fa.name, stars: await league.lastStars(season, fa.name), position: positions[fa.robloxUserId] ?? null });
     }
     return {
       season: { number: season, name: row?.name ?? `Season ${season}`, cap },
@@ -43,7 +44,7 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
         color2: t.secondary ?? null,
         ownerId: t.ownerRobloxId ?? null,
         capUsed: t.capUsed,
-        players: t.roster.map((p) => ({ id: p.robloxUserId, name: p.name, role: p.role, stars: p.stars })),
+        players: t.roster.map((p) => ({ id: p.robloxUserId, name: p.name, role: p.role, stars: p.stars, position: positions[p.robloxUserId] ?? null })),
       })),
       prospects,
       picks: picks.map(pickOut),
@@ -53,7 +54,18 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
   async function profile({ id, name }) {
     const p = (await profiles()).find({ id, name });
     if (!p) throw new LeagueError('no_player', 'No league history for that player.');
-    return p;
+    const pref = p.id ? await db('player_positions').where({ roblox_user_id: p.id }).first() : null;
+    return { ...p, position: pref?.position ?? null };
+  }
+
+  /** A player says which position they prefer. The hall sends only the player's own choice. */
+  async function setPosition(body = {}) {
+    const id = String(body.playerId ?? '');
+    if (!/^\d{1,20}$/.test(id)) throw new LeagueError('bad_request', 'playerId must be a Roblox user ID.');
+    const position = String(body.position ?? '').trim();
+    if (!/^[A-Za-z][A-Za-z -]{0,23}$/.test(position)) throw new LeagueError('bad_request', 'Give a position of up to 24 letters.');
+    await db('player_positions').insert({ roblox_user_id: id, position, updated_at: now() }).onConflict('roblox_user_id').merge();
+    return { position };
   }
 
   function wholeNumber(v, label, max) {
@@ -96,7 +108,7 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
       player,
       robloxUserId: playerId,
       team: team.code,
-      stars: actor.staff ? body.stars : undefined,
+      stars: body.stars ?? undefined, // the rating on the hall's board, which only admins can change
       by: `roblox:${actor.robloxUserId}`,
       override: actor.staff && body.override === true,
       draft: { overall, round },
@@ -138,5 +150,5 @@ export function createDraft({ db, league, office, now = () => Date.now() }) {
     return { undone: true, pick: pickOut(row) };
   }
 
-  return { view, profile, pick, undo };
+  return { view, profile, pick, undo, setPosition };
 }

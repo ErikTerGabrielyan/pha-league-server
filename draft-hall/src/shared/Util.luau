@@ -67,6 +67,17 @@ function Util.stars(n: number?): string
 	return if n % 1 == 0 then tostring(math.floor(n)) else string.format("%.1f", n)
 end
 
+-- What a player plays: what they said they prefer, or what their games so far show.
+function Util.position(p: any): string
+	return p.position or ({ Goalkeeper = "Goalkeeper", Field = "Field player", Both = "Field and goal" })[p.plays or ""] or "Position not set"
+end
+
+-- A career in a few characters, for the draft board: goalkeepers by saves, everyone else by points.
+function Util.headline(career: any): string
+	local pts, sv = career.pts or 0, career.sv or 0
+	return if (career.seasons or 0) == 0 then "FIRST SEASON" elseif sv > pts then `{Util.commas(sv)} SAVES` else `{Util.commas(pts)} PTS`
+end
+
 function Util.image(id: any): string
 	local s = tostring(id or "")
 	if s == "" or s == "0" then

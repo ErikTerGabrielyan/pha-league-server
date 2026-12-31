@@ -26,8 +26,10 @@ return {
 		AdminRank = 255 :: number?,
 		HostRank = nil :: number?,
 
-		-- Team owners (listed in Teams) get a small pick panel while their team is on the clock.
+		-- Team owners get the draft room: scout players any time, and pick while their team is on the clock.
+		-- Owners come from the league server once it's connected, plus anyone listed in Teams.
 		OwnersCanPick = true,
+		CoachesCanPick = true, -- head and assistant coaches can pick too
 		-- Whoever owns the place, or tests it in Studio, is an admin.
 		PlaceOwnerIsAdmin = true,
 		StudioIsAdmin = true,
@@ -41,6 +43,9 @@ return {
 
 		-- First-round order, by team Code. This one is the reverse of the Test Season 0 standings.
 		Order = { "WPG", "EDM", "NOR", "PHX", "PHI", "KYO", "TOR" },
+
+		-- What players can choose from as their preferred position. Until they do, it's worked out from their games.
+		Positions = { "Goalkeeper", "Offense", "Defense", "Anywhere" },
 
 		StarCap = 25,
 		EnforceCap = true, -- refuse picks that put a team over the cap (admins can override per pick)
@@ -61,6 +66,12 @@ return {
 		StageAvatar = true, -- the player's real avatar rises on stage in the team's jersey
 		AvatarScale = 2,
 		AvatarAnimation = 129423030, -- Roblox's R6 cheer
+	},
+
+	-- The team sections on the floor.
+	Sections = {
+		TeamSeatsOnly = true, -- only the team (and admins) can sit in its section
+		HandOverStuds = 12, -- how close a player must be to be handed a jersey
 	},
 
 	-- The three screens. Main can be: title, clock, order, board, available, team, player, pick, message, image, off
@@ -93,6 +104,7 @@ return {
 		PickIn = "rbxasset://sounds/bass.wav",
 		Reveal = "rbxasset://sounds/victory.wav",
 		Tick = "rbxasset://sounds/clickfast.wav", -- last 10 seconds
+		Jersey = "rbxasset://sounds/bass.wav",
 		TimeUp = "rbxasset://sounds/electronicpingshort.wav",
 		Music = "", -- loops quietly between picks
 		MusicVolume = 0.25,

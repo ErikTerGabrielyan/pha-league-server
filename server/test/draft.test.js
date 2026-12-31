@@ -93,16 +93,31 @@ test('two copies of a pick arriving together save it once', async () => {
   assert.equal((await league.activeRoster(31, 'TOR')).filter((r) => r.name === 'Rookie_Three').length, 1);
 });
 
-test('owners pick only for their own team and cannot set stars; the cap holds', async () => {
+test('owners pick only for their own team; the cap holds', async () => {
   const theirs = { user: '100', overall: 3, round: 1, teamId: 'PHI', playerId: '600', name: 'Rookie_Two', stars: 0.5 };
   assert.equal((await post('/v1/draft/pick', theirs)).status, 403);
-  const unrated = await post('/v1/draft/pick', { ...theirs, teamId: 'TOR' });
-  assert.equal(unrated.body.error, 'need_stars');
   const over = await post('/v1/draft/pick', { ...theirs, teamId: 'TOR', user: '999', staff: true, stars: 5.0, overall: 3 });
   assert.equal(over.status, 200); // 4 + 1 + 5 = 10, exactly at the cap
   const past = await post('/v1/draft/pick', { ...first, overall: 4, playerId: '800', name: 'Rookie_Four', stars: 0.5 });
   assert.equal(past.body.error, 'over_cap');
   assert.equal((await get('/v1/draft')).body.picks.length, 3);
+});
+
+test('an owner can pick someone with no rating', async () => {
+  const r = await post('/v1/draft/pick', { user: '100', overall: 5, round: 1, teamId: 'TOR', playerId: '900', name: 'Unrated_Guy' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.pick.stars, null);
+  assert.match((await db('transactions').where({ player: 'Unrated_Guy' }).first()).note, /not rated yet$/);
+  assert.equal((await post('/v1/draft/undo', { user: '999', staff: true, overall: 5 })).body.undone, true);
+});
+
+test('a preferred position is saved and shown on the profile', async () => {
+  assert.equal((await post('/v1/draft/position', { playerId: '500', position: 'Goalkeeper' })).status, 200);
+  assert.equal((await post('/v1/draft/position', { playerId: '500', position: 'Defense' })).body.position, 'Defense');
+  assert.equal((await post('/v1/draft/position', { playerId: '500', position: '<b>' })).status, 400);
+  const { body } = await get('/v1/draft/profile?id=500');
+  assert.equal(body.position, 'Defense');
+  assert.equal(body.plays, 'Field');
 });
 
 test('undo is staff only and leaves no trace of the pick', async () => {

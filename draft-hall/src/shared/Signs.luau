@@ -1,49 +1,66 @@
 --!strict
--- Name signs around the hall: one on each team table and one above each pair of jerseys.
+-- Everything in the hall that wears a team's name or colors: desk signs, business cards, wall banners and light strips.
 local Players = game:GetService("Players")
 
 local Ui = require(script.Parent.Ui)
 local Util = require(script.Parent.Util)
+local Who = require(script.Parent.Who)
+local C = Ui.color
 
 local Signs = {}
 
-local tables: { [BasePart]: Frame } = {}
-local jerseys: { [BasePart]: Frame } = {}
-local shown: { [Frame]: string } = {}
+type Sign = { frame: Frame, slot: number, draw: (Frame, any, boolean) -> (), key: string }
+local signs: { Sign } = {}
+local strips: { [BasePart]: number } = {}
 local state: any = nil
 
-local function face(part: BasePart, normal: Enum.NormalId, w: number, h: number): Frame
-	local gui = Ui.new("SurfaceGui", {
-		Name = "DraftSign",
-		Adornee = part,
-		Face = normal,
-		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-		CanvasSize = Vector2.new(w, h),
-		LightInfluence = 0,
-		ResetOnSpawn = false,
-		MaxDistance = 180,
-	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-	return Ui.box(gui, 0, 0, w, h, Ui.color.black)
+-- Part of the desk in front of the owner.
+local function desk(f: Frame, entry: any, live: boolean)
+	local team = entry.team
+	local bright = Util.bright(team)
+	Ui.fade(f, 0, 0, 400, 100, Util.color(team.Primary), C.black, 0, 0, 0.4)
+	Ui.box(f, 0, 92, 400, 8, bright)
+	Ui.crest(f, 12, 12, 68, team)
+	Ui.text(f, { Text = string.upper(team.City), X = 100, Y = 8, W = 290, Size = 32, Weight = "medium", Fit = true })
+	Ui.text(f, { Text = if live then "ON THE CLOCK" else string.upper(team.Nick), X = 100, Y = 36, W = 290, Size = 50, Color = if live then bright else C.text, Fit = true })
 end
 
-local function fill(frame: Frame, team: any?, w: number, h: number, live: boolean)
-	local key = if team then `{team.Code}{team.Name}{team.Primary}{team.Logo}{live}` else "none"
-	if shown[frame] == key then
-		return
+-- The team's business card: logo, name and who runs it.
+local function card(f: Frame, entry: any, live: boolean)
+	local team = entry.team
+	local a, bright = Util.color(team.Primary), Util.bright(team)
+	Ui.box(f, 0, 0, 700, 400, C.black)
+	Ui.fade(f, 0, 0, 700, 400, a, a, 0, 0, 0.55)
+	Ui.box(f, 0, 0, 14, 400, bright)
+	Ui.crest(f, 48, 44, 170, team)
+	Ui.text(f, { Text = string.upper(team.City), X = 246, Y = 52, W = 426, Size = 60, Weight = "medium", Fit = true })
+	Ui.text(f, { Text = string.upper(team.Nick), X = 246, Y = 106, W = 426, Size = 100, Fit = true })
+	Ui.box(f, 48, 246, 604, 3, C.white, 0.7)
+	local owner = Who.owner(entry)
+	if live then
+		Ui.text(f, { Text = "ON THE CLOCK", X = 48, Y = 266, W = 604, H = 108, Size = 100, Color = bright, Fit = true })
+	elseif owner then
+		Ui.head(f, 48, 272, 96, owner.id or "", C.black)
+		Ui.text(f, { Text = owner.name, X = 164, Y = 268, W = 488, Size = 64, Fit = true })
+		Ui.text(f, { Text = "TEAM OWNER", X = 164, Y = 330, W = 300, Size = 38, Color = bright, Weight = "medium" })
+	else
+		Ui.text(f, { Text = "OWNER TO BE ANNOUNCED", X = 48, Y = 290, W = 604, Size = 50, Weight = "medium", Fit = true })
 	end
-	shown[frame] = key
-	frame:ClearAllChildren()
-	if not team then
-		Ui.text(frame, { Text = "FBL", X = 0, Y = 0, W = w, H = h, Size = h * 0.7, Align = "Center", Color = Ui.color.light })
-		return
-	end
-	local bright = Util.bright(team)
-	Ui.fade(frame, 0, 0, w, h, Util.color(team.Primary), Ui.color.black, 0, 0, 0.4)
-	Ui.box(frame, 0, h - 8, w, 8, bright)
-	local size = h * 0.68
-	Ui.crest(frame, h * 0.12, h * 0.12, size, team)
-	Ui.text(frame, { Text = string.upper(team.City), X = h, Y = h * 0.08, W = w - h - 10, Size = h * 0.32, Weight = "medium", Fit = true })
-	Ui.text(frame, { Text = if live then "ON THE CLOCK" else string.upper(team.Nick), X = h, Y = h * 0.36, W = w - h - 10, Size = h * 0.5, Color = if live then bright else Ui.color.text, Fit = true })
+end
+
+local function banner(f: Frame, entry: any, _live: boolean)
+	local team = entry.team
+	local a, bright = Util.color(team.Primary), Util.bright(team)
+	Ui.fade(f, 0, 0, 480, 800, a, a:Lerp(C.black, 0.6), 90)
+	Ui.box(f, 0, 0, 480, 16, bright)
+	Ui.box(f, 0, 784, 480, 16, bright)
+	Ui.crest(f, 80, 130, 320, team)
+	Ui.text(f, { Text = string.upper(team.City), X = 30, Y = 510, W = 420, Size = 68, Align = "Center", Weight = "medium", Fit = true })
+	Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 576, W = 420, Size = 120, Align = "Center", Fit = true })
+end
+
+local function empty(f: Frame, w: number, h: number)
+	Ui.text(f, { Text = "FBL", X = 0, Y = 0, W = w, H = h, Size = math.min(h, w) * 0.6, Align = "Center", Color = C.light })
 end
 
 local function refresh()
@@ -51,35 +68,72 @@ local function refresh()
 		return
 	end
 	local slot = state.draft.slots[state.draft.current]
-	for part, frame in tables do
-		local code = state.draft.order[part:GetAttribute("Slot") :: number]
-		local live = code ~= nil and slot ~= nil and slot.team == code and state.draft.phase == "live"
-		fill(frame, code and state.rosters[code].team, 400, 100, live)
+	local function at(section: number): (any?, boolean)
+		local code = state.draft.sections[section]
+		local entry = if code and code ~= "" then state.rosters[code] else nil
+		return entry, entry ~= nil and slot ~= nil and slot.team == code and state.draft.phase == "live"
 	end
-	for part, frame in jerseys do
-		local code = part:GetAttribute("Team")
-		fill(frame, code and state.rosters[code] and state.rosters[code].team, 480, 100, false)
+	for _, s in signs do
+		local entry, live = at(s.slot)
+		local owner = if entry then Who.owner(entry) else nil
+		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{live}{owner and owner.name}` else "none"
+		if s.key ~= key then
+			s.key = key
+			s.frame:ClearAllChildren()
+			if entry then
+				s.draw(s.frame, entry, live)
+			else
+				empty(s.frame, s.frame.Size.X.Offset, s.frame.Size.Y.Offset)
+			end
+		end
+	end
+	for part, section in strips do
+		local entry = at(section)
+		part.Color = if entry then Util.glow(entry.team) else C.light
 	end
 end
 
-function Signs.table(part: BasePart)
-	if not tables[part] then
-		-- Signs face the seats.
-		tables[part] = face(part, Enum.NormalId.Back, 400, 100)
-		refresh()
-	end
-end
+local KINDS: { [string]: any } = {
+	Sign = { w = 400, h = 100, draw = desk, faces = { Enum.NormalId.Back, Enum.NormalId.Front } },
+	Card = { w = 700, h = 400, draw = card, faces = { Enum.NormalId.Back, Enum.NormalId.Front } },
+	Banner = { w = 480, h = 800, draw = banner, faces = { Enum.NormalId.Front } },
+}
 
-function Signs.jersey(part: BasePart)
-	if not jerseys[part] then
-		jerseys[part] = face(part, Enum.NormalId.Front, 480, 100)
-		part:GetAttributeChangedSignal("Team"):Connect(refresh)
-		refresh()
+-- Hand every part of the hall to this; it keeps the ones it knows.
+function Signs.add(part: Instance)
+	local section = part:GetAttribute("Slot")
+	if not part:IsA("BasePart") or type(section) ~= "number" then
+		return
+	end
+	if part.Name == "TeamGlow" then
+		strips[part] = section
+		return
+	end
+	local kind = KINDS[part.Name]
+	if not kind then
+		return
+	end
+	for _, normal in kind.faces do
+		local gui = Ui.new("SurfaceGui", {
+			Name = "DraftSign",
+			Adornee = part,
+			Face = normal,
+			SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+			CanvasSize = Vector2.new(kind.w, kind.h),
+			LightInfluence = 0,
+			ResetOnSpawn = false,
+			MaxDistance = 400,
+		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
+		table.insert(signs, { frame = Ui.box(gui, 0, 0, kind.w, kind.h, C.black), slot = section, draw = kind.draw, key = "" })
 	end
 end
 
 function Signs.set(newState: any)
 	state = newState
+	refresh()
+end
+
+function Signs.refresh()
 	refresh()
 end
 

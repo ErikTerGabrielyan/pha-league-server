@@ -66,14 +66,6 @@ local function world(options)
 		if figure then
 			figure:Clone().Parent = cs
 		end
-		local a = server.workspace.DraftHall:GetDescendants()
-		local signs = {}
-		for _, d in a do
-			if d.Name == "TeamSign" then signs[d:GetAttribute("Slot")] = d:GetAttribute("Team") end
-		end
-		for _, d in client.workspace.DraftHall:GetDescendants() do
-			if d.Name == "TeamSign" then d:SetAttribute("Team", signs[d:GetAttribute("Slot")]) end
-		end
 		Mock.data(cs.Remotes.Action).extra.InvokeServer = function(_, n, arg)
 			Mock.task.wait(0.05)
 			return action.OnServerInvoke(player, n, Mock.remoteCopy(arg, n))
@@ -188,7 +180,10 @@ clean("clients start")
 local main = ec.gui.DraftScreenMain
 check(texts(main):find("FBL DRAFT"), "title screen")
 check(ec.gui.DraftHud:FindFirstChild("Panel"), "the admin has a panel")
-check(not fc.gui.DraftHud.Panel.Visible, "a fan sees no panel")
+check(not fc.gui.DraftHud:FindFirstChild("Panel"), "a fan has no panel")
+check(not fc.gui.DraftHud.DraftRoom.Visible and not oc.gui.DraftHud.DraftRoom.Visible, "nobody's draft room is open yet")
+local room = oc.gui.DraftHud.DraftRoom
+
 snap(ec, "title")
 
 check(not w.act(fan, "start"), "a fan can't start the draft")
@@ -207,10 +202,19 @@ w.frames(40)
 clean("clock scene")
 check(w.screen.main == "clock" and texts(main):find("WINNIPEG"), "Winnipeg is on the clock")
 snap(ec, "clock")
-check(oc.gui.DraftHud.Panel.Visible, "the owner on the clock gets the pick panel")
+check(room.Visible and texts(room):find("YOU'RE ON THE CLOCK"), "the draft room opens for the owner on the clock")
+check(not fc.gui.DraftHud.DraftRoom.Visible, "and for nobody else")
 check(not w.act(fan, "pick", { id = w.prospects[1].id }), "a fan can't pick")
 local first = w.prospects[1]
-check(w.act(owner, "pick", { id = first.id }), "the owner picks")
+w.frames(20)
+check(texts(room):find("ACCOLADES") and texts(room):find("HALL OF FAME"), "the owner sees the best player's history")
+snap(oc, "room")
+press(room, "DRAFT PLAYER")
+w.frames(2)
+snap(oc, "room-confirm")
+check(#w.draft.picks == 0 and not w.draft.pickIn, "one press doesn't make a pick")
+press(room, "YES, DRAFT THEM")
+w.frames(4)
 w.frames(10)
 check(w.draft.pickIn and #w.draft.picks == 0, "the pick is in but not out")
 for k, v in w.draft do
@@ -224,10 +228,109 @@ check(#w.draft.picks == 1 and w.draft.picks[1].team == "WPG", "Winnipeg has the 
 check(w.screen.main == "pick" and texts(main):find(string.upper(first.name), 1, true) or texts(main):find(first.name, 1, true), "the pick card shows the name")
 check((Mock.emitted or 0) > 0, "confetti went off")
 check(w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "the avatar is on stage")
+w.frames(60) -- the numbers finish counting up
 snap(ec, "pick")
 for _ = 1, 14 do w.frames(30) end
 check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
+check(not room.Visible, "the draft room closes after the pick")
+check(w.draft.picks[1].byName == "Voccid" and w.draft.picks[1].stat:find("SAVES"), "the pick knows who made it and the player's career")
 check(not w.act(owner, "pick", { id = w.prospects[1].id }), "the same owner can't pick for the next team")
+
+-- Scouting: search, save a list, watch it change as players go.
+press(fc.gui.DraftHud, "Scouting")
+w.frames(3)
+local fanRoom = fc.gui.DraftHud.DraftRoom
+check(fanRoom.Visible and texts(fanRoom):find("SCOUTING"), "anyone can scout")
+check(not texts(fanRoom):find("DRAFT PLAYER"), "but a fan has no pick button")
+local a, b = w.prospects[1], w.prospects[2]
+press(fc.gui.DraftHud, "Scouting")
+press(oc.gui.DraftHud, "Scouting")
+w.frames(3)
+press(room, "All")
+press(room, "☆")
+press(room, "☆")
+w.frames(3)
+press(room, "My list")
+w.frames(3)
+check(texts(room):find(a.name, 1, true) and texts(room):find(b.name, 1, true), "saved players are on the list")
+check(select(2, texts(room):gsub("★\n", "")) >= 2, "and starred")
+press(room, "▲")
+w.frames(60)
+local box
+for _, d in room:GetDescendants() do
+	if d:IsA("TextBox") then box = d end
+end
+press(room, "All")
+box.Text = string.sub(b.name, 1, 5)
+w.frames(2)
+check(texts(room):find(b.name, 1, true), "search finds a player")
+box.Text = ""
+press(room, "My list")
+snap(oc, "room-list")
+check(w.act(erik, "pick", { id = a.id, override = true }), "someone on the list is picked by another team")
+Mock.advance(6)
+w.frames(3)
+check(texts(room):find("Drafted 2nd by the Elders"), "the list says who took them")
+snap(oc, "room-taken")
+press(oc.gui.DraftHud, "Scouting")
+-- The list survives leaving, and nobody else gets it.
+Mock.advance(10)
+local kept, list = w.act(owner, "list")
+check(kept and #list == 2 and list[1].id == b.id, "the list is kept in their order")
+check(#select(2, w.act(fan, "list")) == 0, "lists are private")
+check(store.data["fbl-draft-1/list/" .. OWNER], "the list is saved")
+check(w.act(fan, "saveList", { { id = "1", name = "<made up>" }, "junk" }) and #select(2, w.act(fan, "list")) == 0, "made-up names are thrown away")
+Mock.advance(20)
+check(w.act(erik, "undo") and w.draft.current == 2, "back to pick 2")
+w.frames(3)
+
+-- Sections: seats, jerseys and the newly drafted player.
+local hallModel = w.server.workspace.DraftHall
+check(w.draft.sections[1] == "WPG", "Winnipeg has a section")
+local section = hallModel.Sections.Section1
+check(#section.JerseySpot:GetChildren() >= 3, "both jerseys and the prompt are on the plinth")
+check(not w.act(fan, "section"), "a fan has no section")
+check(w.act(owner, "section"), "the owner is seated")
+local desk = Mock.data(owner.Character:FindFirstChildOfClass("Humanoid")).seat
+check(desk and desk:GetAttribute("Desk") and desk.Parent == section, "at their own desk")
+local function sit(who, seat)
+	Mock.task.spawn(function() seat:Sit(who.Character:FindFirstChildOfClass("Humanoid")) end)
+	Mock.advance(0.5)
+end
+local other
+for _, c in section:GetChildren() do
+	if c.Name == "TeamSeat" and not c:GetAttribute("Desk") then other = c end
+end
+sit(fan, other)
+check(other.Occupant == nil, "a fan can't take a team seat")
+local rookie, rc = w.join(tonumber(first.id), first.name)
+w.frames(5)
+check(w.act(rookie, "section"), "the drafted player sits with the team")
+check(Mock.data(rookie.Character:FindFirstChildOfClass("Humanoid")).seat.Parent == section, "in the right section")
+local prompt = section.JerseySpot:FindFirstChildOfClass("ProximityPrompt")
+prompt.Triggered:fire(fan)
+check(not fan.Backpack:FindFirstChildOfClass("Tool"), "a fan can't take a jersey")
+prompt.Triggered:fire(owner)
+local tool = owner.Backpack:FindFirstChildOfClass("Tool")
+check(tool, "the owner takes a jersey")
+rookie.Character:PivotTo(owner.Character:GetPivot())
+tool.Activated:fire()
+w.frames(3)
+check(not owner.Backpack:FindFirstChildOfClass("Tool") and rookie.Character:FindFirstChildOfClass("Shirt"), "and the player is wearing it")
+clean("sections")
+local np, nc = w.join(tonumber(w.prospects[1].id), w.prospects[1].name)
+check(w.act(np, "position", "Defense") and not w.act(np, "position", "King"), "a prospect sets their position")
+check(w.prospects[1].position == "Defense", "and teams see it")
+check(not w.act(np, "stage"), "nobody walks on stage before they're picked")
+check(w.act(erik, "pick", { id = w.prospects[1].id, override = true }), "pick them")
+Mock.advance(5.6)
+w.frames(20)
+check(nc.gui.DraftHud:FindFirstChild("Drafted"), "they get their own welcome")
+snap(nc, "drafted")
+check(w.act(np, "stage"), "and can walk on stage")
+Mock.advance(20)
+clean("drafted player")
+w.act(erik, "undo")
 
 -- Everything on the panel's buttons.
 for _, s in { "order", "board", "available", "team", "message", "image", "off", "title", "clock" } do
@@ -357,7 +460,10 @@ local erik3 = w3.join(ERIK, "GoatedErik")
 local newOwner = w3.join(42, "NewOwner")
 clean("league server")
 check(w3.draft.league.online and #w3.rosters.WPG.players == 1, "rosters come from the league server")
-check(w3.act(erik3, "start") and w3.act(newOwner, "pick", { id = "9001" }), "the league's owner can pick")
+check(w3.act(erik3, "start"), "start")
+w3.frames(3)
+check(w3.clients[newOwner].gui.DraftHud.DraftRoom.Visible, "an owner from the league database gets the draft room")
+check(w3.act(newOwner, "pick", { id = "9001" }), "the league's owner can pick")
 Mock.advance(8)
 local sent = calls[#calls]
 check(sent.Url:find("/v1/draft/pick$") and w3.draft.picks[1].sync == "saved", "the pick is saved to the league server")

@@ -85,6 +85,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	Ui.text(root, { Text = line, X = x, Y = 50, W = rw, Size = 40, Color = C.text, Weight = "medium", Fit = true })
 	Ui.text(root, { Text = player.name, X = x, Y = 84, W = rw, Size = 132, Fit = true })
 	Ui.stars(root, x, 212, 34, player.stars, bright)
+	local plays = Util.position({ position = player.position, plays = profile.plays })
 	local seasons = career.seasons or 0
 	local from = {}
 	for i, code in profile.teams or {} do
@@ -93,8 +94,8 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 		end
 	end
 	Ui.text(root, {
-		Text = if seasons == 0 then "FIRST FBL SEASON" else `{seasons} SEASON{if seasons == 1 then "" else "S"}  ·  {table.concat(from, "  ")}`,
-		X = x + 330, Y = 212, W = rw - 330, Size = 34, Color = C.muted, Weight = "medium", Align = "Right", Fit = true,
+		Text = if seasons == 0 then `{string.upper(plays)}  ·  FIRST FBL SEASON` else `{string.upper(plays)}  ·  {seasons} SEASON{if seasons == 1 then "" else "S"}  ·  {table.concat(from, "  ")}`,
+		X = x + 270, Y = 212, W = rw - 270, Size = 34, Color = C.muted, Weight = "medium", Align = "Right", Fit = true,
 	})
 
 	-- All-time numbers.
@@ -107,7 +108,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 		local value = Ui.text(t, { Text = Util.commas(s.value), X = 14, Y = 6, W = tw - 28, Size = 68, Color = if i == 1 then bright else C.text })
 		Ui.text(t, { Text = s.label, X = 14, Y = 70, W = tw - 28, Size = 26, Color = C.muted, Weight = "medium" })
 		if s.rank and s.rank <= 100 then
-			Ui.text(t, { Text = `#{s.rank} ALL-TIME`, X = 14, Y = 12, W = tw - 28, Size = 24, Color = C.text, Align = "Right" })
+			Ui.text(t, { Text = `#{s.rank} EVER`, X = 14, Y = 12, W = tw - 28, Size = 24, Color = C.text, Align = "Right" })
 		end
 		numbers[i] = { label = value, value = s.value }
 	end

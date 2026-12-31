@@ -62,10 +62,11 @@ local function pieces()
 	data.Name = "Data"
 	data.Parent = server
 	modules("src/server/Data", data)
-	return buildHall(12, 12), shared, server
+	return shared, server
 end
 
-local hall, shared, server = pieces()
+local shared, server = pieces()
+local hall, seats = buildHall(12)
 fs.writeFile(`{out}/FBL Draft Hall.rbxm`, roblox.serializeModel((function()
 	-- Told apart by name, since all three are called DraftHall.
 	hall.Name, shared.Name, server.Name = "DraftHall (Workspace)", "DraftHall (ReplicatedStorage)", "DraftHall (ServerScriptService)"
@@ -94,4 +95,4 @@ local bloom = Instance.new("BloomEffect")
 bloom.Intensity, bloom.Size, bloom.Threshold = 0.35, 24, 1.6
 bloom.Parent = L
 fs.writeFile(`{out}/FBL Draft Hall.rbxl`, roblox.serializePlace(game))
-print(`built {#hall:GetDescendants()} hall pieces into {out}`)
+print(`built {#hall:GetDescendants()} hall pieces, {seats} seats, into {out}`)

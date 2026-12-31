@@ -226,7 +226,8 @@ export function createLeague(db, opts = {}) {
       let s = validStars(stars);
       if (s === null) s = await lastStars(season, player, trx);
       if (s === null && config.defaultStars) s = config.defaultStars;
-      if (s === null) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
+      // A draft can't stop for a missing rating: the player joins unrated and staff can /rate them later.
+      if (s === null && !draft) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
 
       const used = await capUsed(season, t.code, trx);
       if (used + s > cap && !override) {
@@ -244,7 +245,7 @@ export function createLeague(db, opts = {}) {
       }).returning('id');
       const type = draft ? 'DRAFT' : role === 'P' ? 'SIGN' : 'HIRE';
       const note = draft
-        ? `Round ${draft.round}, pick ${draft.overall} · ${s}★${used + s > cap ? ' · cap override' : ''}`
+        ? `Round ${draft.round}, pick ${draft.overall} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
         : role === 'P'
           ? `Signed from free agency · ${s}★${used + s > cap ? ' · cap override' : ''}`
           : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'} · ${s}★`;

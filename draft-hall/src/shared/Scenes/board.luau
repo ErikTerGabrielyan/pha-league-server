@@ -48,7 +48,17 @@ return {
 						Ui.head(cell, 14, ch - face - 8, face, pick.id, bright)
 					end
 					local nx = if wide then 22 + face else 14
-					Ui.text(cell, { Text = pick.name, X = nx, Y = ch - face - 8, W = cw - nx - 8, H = face, Size = 38, Color = ink, Fit = true })
+					-- With room for it: their name, their career, and who picked them.
+					local lines = ch - small - 14
+					if lines >= 64 then
+						local top = ch - lines - 6
+						local nameH = lines - 44
+						Ui.text(cell, { Text = pick.name, X = nx, Y = top, W = cw - nx - 8, H = nameH, Size = math.min(36, nameH), Color = ink, Fit = true })
+						Ui.text(cell, { Text = pick.stat or "", X = nx, Y = top + nameH, W = cw - nx - 8, Size = 22, Color = ink, Weight = "medium", Fit = true })
+						Ui.text(cell, { Text = if pick.byName then `by {pick.byName}` else "", X = nx, Y = top + nameH + 21, W = cw - nx - 8, Size = 21, Color = ink, Clear = 0.25, Weight = "regular", Fit = true })
+					else
+						Ui.text(cell, { Text = pick.name, X = nx, Y = ch - face - 8, W = cw - nx - 8, H = face, Size = 38, Color = ink, Fit = true })
+					end
 				elseif live then
 					Ui.text(cell, { Text = if d.pickIn then "PICK IS IN" else "ON THE CLOCK", X = 14, Y = ch - 46, W = cw - 24, H = 38, Size = 32, Color = ctx.accent, Fit = true })
 				elseif s.skipped then

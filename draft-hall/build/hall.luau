@@ -8,9 +8,10 @@ local M = Enum.Material
 local rgb = Color3.fromRGB
 local DARK, FLOOR, PANEL, SEAT, STEEL = rgb(30, 35, 46), rgb(44, 49, 62), rgb(48, 55, 72), rgb(58, 67, 90), rgb(84, 92, 108)
 local YELLOW = rgb(251, 227, 12)
-local X, Z0, Z1, TOP = 112, -100, 118, 84 -- half width, stage wall, far wall, ceiling
+local X, Z0, Z1, TOP = 172, -110, 226, 120 -- half width, stage wall, far wall, ceiling
 
-return function(tables: number, jerseySpots: number)
+-- sections: how many team sections (two rows). Returns the hall and how many seats it has.
+return function(sections: number)
 	local hall = Instance.new("Model")
 	hall.Name = "DraftHall"
 	local function folder(name)
@@ -20,7 +21,7 @@ return function(tables: number, jerseySpots: number)
 		return f
 	end
 	local room, stage, seats, lights = folder("Room"), folder("Stage"), folder("Seats"), folder("Lights")
-	local tableFolder, jerseys, screens = folder("Tables"), folder("Jerseys"), folder("Screens")
+	local sectionFolder, banners, screens = folder("Sections"), folder("Banners"), folder("Screens")
 
 	local function part(parent, name, size, cf, color, material, class)
 		local p = Instance.new(class or "Part")
@@ -48,61 +49,61 @@ return function(tables: number, jerseySpots: number)
 	-- ------------------------------------------------------------ room
 	local depth, midZ = Z1 - Z0, (Z0 + Z1) / 2
 	part(room, "Floor", V(X * 2, 2, depth), V(0, -1, midZ), FLOOR, M.Slate)
-	part(room, "Carpet", V(30, 0.2, 74), V(0, 0.05, -10), rgb(62, 70, 92), M.Fabric)
+	part(room, "Carpet", V(16, 0.2, 90), V(0, 0.05, 5), rgb(62, 70, 92), M.Fabric)
 	part(room, "Ceiling", V(X * 2 + 4, 2, depth + 4), V(0, TOP + 1, midZ), rgb(10, 12, 16))
 	part(room, "StageWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z0 - 1), DARK)
 	part(room, "FarWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z1 + 1), DARK)
 	for _, side in { -1, 1 } do
 		part(room, "SideWall", V(2, TOP, depth), V(side * (X + 1), TOP / 2, midZ), DARK)
-		for z = Z0 + 14, Z1 - 6, 22 do
+		for z = -37, Z1 - 6, 34 do
 			part(room, "Rib", V(2.5, TOP, 3), V(side * (X - 1.2), TOP / 2, z), PANEL)
-			glow(room, V(0.4, TOP - 34, 0.6), V(side * (X - 2.7), 34 + (TOP - 34) / 2, z))
+			glow(room, V(0.4, 70, 0.6), V(side * (X - 2.7), 75, z))
 		end
 		glow(room, V(0.4, 0.5, depth), V(side * (X - 0.4), 0.6, midZ))
 	end
 
 	-- ------------------------------------------------------------ stage
-	part(stage, "Deck", V(176, 5, 46), V(0, 2.5, -77), rgb(16, 18, 24), M.SmoothPlastic)
-	part(stage, "DeckTop", V(174, 0.3, 44), V(0, 5.1, -77), rgb(12, 13, 18), M.Glass).Reflectance = 0.08
-	glow(stage, V(176, 0.6, 0.5), V(0, 4.6, -53.8))
-	glow(stage, V(176, 0.3, 0.5), V(0, 0.8, -53.8))
-	for _, side in { -1, 1 } do
+	part(stage, "Deck", V(250, 5, 58), V(0, 2.5, -81), rgb(16, 18, 24), M.SmoothPlastic)
+	part(stage, "DeckTop", V(248, 0.3, 56), V(0, 5.1, -81), rgb(12, 13, 18), M.Glass).Reflectance = 0.08
+	glow(stage, V(250, 0.6, 0.5), V(0, 4.6, -51.8))
+	glow(stage, V(250, 0.3, 0.5), V(0, 0.8, -51.8))
+	for _, x in { -104, 0, 104 } do
 		for i = 1, 5 do
-			part(stage, "Step", V(16, i, 2.4), V(side * 62, i / 2, -54 + (6 - i) * 2.4 - 1.2), PANEL)
+			part(stage, "Step", V(18, i, 2.4), V(x, i / 2, -52 + (6 - i) * 2.4 - 1.2), PANEL)
 		end
 	end
 	-- Where the drafted player appears.
-	local pad = part(stage, "AvatarPad", V(1, 14, 14), CFrame.new(0, 5.7, -64) * CFrame.Angles(0, 0, math.pi / 2), rgb(20, 23, 30), M.Metal)
+	local pad = part(stage, "AvatarPad", V(1, 14, 14), CFrame.new(0, 5.7, -70) * CFrame.Angles(0, 0, math.pi / 2), rgb(20, 23, 30), M.Metal)
 	pad.Shape = Enum.PartType.Cylinder
-	local ring = glow(stage, V(0.6, 15.4, 15.4), CFrame.new(0, 5.5, -64) * CFrame.Angles(0, 0, math.pi / 2))
+	local ring = glow(stage, V(0.6, 15.4, 15.4), CFrame.new(0, 5.5, -70) * CFrame.Angles(0, 0, math.pi / 2))
 	ring.Shape = Enum.PartType.Cylinder
 	-- Podium.
 	local pz = -60
-	part(stage, "Podium", V(6, 4.4, 3), V(-34, 7.4, pz), DARK, M.Metal)
-	part(stage, "PodiumTop", V(7, 0.4, 4), CFrame.new(-34, 9.8, pz) * CFrame.Angles(math.rad(-12), 0, 0), STEEL, M.Metal)
-	glow(stage, V(5.2, 0.3, 0.2), V(-34, 8.8, pz + 1.55))
-	part(stage, "Mic", V(0.2, 1.6, 0.2), CFrame.new(-34, 10.8, pz - 0.6) * CFrame.Angles(math.rad(20), 0, 0), rgb(10, 10, 12), M.Metal)
+	part(stage, "Podium", V(6, 4.4, 3), V(-44, 7.4, pz), DARK, M.Metal)
+	part(stage, "PodiumTop", V(7, 0.4, 4), CFrame.new(-44, 9.8, pz) * CFrame.Angles(math.rad(-12), 0, 0), STEEL, M.Metal)
+	glow(stage, V(5.2, 0.3, 0.2), V(-44, 8.8, pz + 1.55))
+	part(stage, "Mic", V(0.2, 1.6, 0.2), CFrame.new(-44, 10.8, pz - 0.6) * CFrame.Angles(math.rad(20), 0, 0), rgb(10, 10, 12), M.Metal)
 	-- A hosts' desk on the other side.
-	part(stage, "HostDesk", V(18, 3, 4), V(38, 6.7, pz), DARK, M.Metal)
-	part(stage, "HostDeskTop", V(19, 0.4, 5), V(38, 8.4, pz), STEEL, M.Metal)
-	glow(stage, V(18, 0.3, 0.2), V(38, 7.6, pz + 2.1))
+	part(stage, "HostDesk", V(18, 3, 4), V(48, 6.7, pz), DARK, M.Metal)
+	part(stage, "HostDeskTop", V(19, 0.4, 5), V(48, 8.4, pz), STEEL, M.Metal)
+	glow(stage, V(18, 0.3, 0.2), V(48, 7.6, pz + 2.1))
 	for i = -1, 1 do
-		local seat = part(stage, "HostSeat", V(2.6, 0.6, 2.6), CFrame.new(38 + i * 6, 7, pz - 4) * CFrame.Angles(0, math.pi, 0), SEAT, M.Fabric, "Seat")
-		part(stage, "SeatBack", V(2.6, 3, 0.5), V(38 + i * 6, 8.6, pz - 5.4), SEAT, M.Fabric)
-		part(stage, "SeatPost", V(0.6, 1.6, 0.6), V(38 + i * 6, 6, pz - 4), STEEL, M.Metal)
+		local seat = part(stage, "HostSeat", V(2.6, 0.6, 2.6), CFrame.new(48 + i * 6, 7, pz - 4) * CFrame.Angles(0, math.pi, 0), SEAT, M.Fabric, "Seat")
+		part(stage, "SeatBack", V(2.6, 3, 0.5), V(48 + i * 6, 8.6, pz - 5.4), SEAT, M.Fabric)
+		part(stage, "SeatPost", V(0.6, 1.6, 0.6), V(48 + i * 6, 6, pz - 4), STEEL, M.Metal)
 		seat.CanTouch = true
 	end
 	-- Smoke jets along the front edge.
 	for i = -4, 4 do
 		if i ~= 0 then
-			local jet = part(stage, "Jet", V(1.6, 0.6, 1.6), V(i * 18, 5.5, -56.5), rgb(8, 8, 10), M.Metal)
+			local jet = part(stage, "Jet", V(1.6, 0.6, 1.6), V(i * 28, 5.5, -54), rgb(8, 8, 10), M.Metal)
 			local e = Instance.new("ParticleEmitter")
 			e.Name = "Jet"
 			e.Enabled = false
 			e.Rate = 0
 			e.Texture = "rbxasset://textures/particles/smoke_main.dds"
 			e.EmissionDirection = Enum.NormalId.Top
-			e.Speed = NumberRange.new(34, 46)
+			e.Speed = NumberRange.new(48, 64)
 			e.Lifetime = NumberRange.new(0.5, 0.9)
 			e.SpreadAngle = Vector2.new(5, 5)
 			e.Drag = 3
@@ -134,108 +135,174 @@ return function(tables: number, jerseySpots: number)
 		l.Parent = p
 		return p
 	end
-	screen("Main", 140, 60, CFrame.new(0, 47, -96))
-	screen("Left", 35, 60, CFrame.new(-90.5, 47, -87.5) * CFrame.Angles(0, math.rad(24), 0))
-	screen("Right", 35, 60, CFrame.new(90.5, 47, -87.5) * CFrame.Angles(0, math.rad(-24), 0))
+	screen("Main", 182, 78, CFrame.new(0, 66, -106))
+	screen("Left", 45.5, 78, CFrame.new(-116, 66, -95.5) * CFrame.Angles(0, math.rad(24), 0))
+	screen("Right", 45.5, 78, CFrame.new(116, 66, -95.5) * CFrame.Angles(0, math.rad(-24), 0))
 
-	-- ------------------------------------------------------------ team tables
-	for i = 1, tables do
+	-- ------------------------------------------------------------ team sections
+	local seatCount = 0
+	local function seat(parent, name, cf)
+		seatCount += 1
+		return part(parent, name, V(3, 0.5, 2.4), cf, SEAT, M.Fabric, "Seat")
+	end
+	-- These strips always wear the color of the section's own team.
+	local function teamGlow(parent, slot, size, cf)
+		local p = part(parent, "TeamGlow", size, cf, STEEL, M.Neon)
+		p.CanCollide = false
+		p.CastShadow = false
+		p:SetAttribute("Slot", slot)
+		return p
+	end
+	for i = 1, sections do
 		local row, col = (i - 1) // 6, (i - 1) % 6
-		local x, z = (col - 2.5) * 25 + (if col >= 3 then 8 else -8), -34 + row * 22
-		local t = Instance.new("Model")
-		t.Name = `Table{i}`
-		t.Parent = tableFolder
-		part(t, "Top", V(17, 0.5, 5), V(x, 3, z), rgb(22, 25, 33), M.Metal)
-		part(t, "Front", V(17, 2.6, 0.5), V(x, 1.4, z - 2.2), DARK, M.Metal)
-		glow(t, V(17, 0.25, 0.2), V(x, 2.6, z - 2.5))
-		-- The sign stands on the far edge, facing the seats.
-		local sign = part(t, "Sign", V(10, 2.5, 0.3), V(x, 4.6, z - 1.9), rgb(6, 8, 12), M.SmoothPlastic)
+		local x, z = (col - 2.5) * 49 + (if col >= 3 then 9 else -9), -18 + row * 48
+		local h = if row == 0 then 1 else 3.5
+		local s = Instance.new("Model")
+		s.Name = `Section{i}`
+		s:SetAttribute("Slot", i)
+		s.Parent = sectionFolder
+		part(s, "Platform", V(46, h, 40), V(x, h / 2, z), PANEL, M.SmoothPlastic)
+		part(s, "SectionCarpet", V(44, 0.1, 38), V(x, h + 0.05, z), rgb(54, 61, 80), M.Fabric)
+		for _, e in { -1, 1 } do
+			teamGlow(s, i, V(46, 0.4, 0.3), V(x, h - 0.3, z + e * 20.1))
+			teamGlow(s, i, V(0.3, 0.4, 40), V(x + e * 23.1, h - 0.3, z))
+		end
+		if h > 1.5 then
+			for k = 1, 2 do
+				for _, e in { -1, 1 } do
+					part(s, "Step", V(14, h * k / 3, 1.6), V(x, h * k / 6, z + e * (20 + (3 - k) * 1.6 - 0.8)), PANEL)
+				end
+			end
+		end
+		-- The owner's desk, with the team's name on it.
+		local dx, dz = x - 11, z - 14
+		part(s, "Desk", V(20, 0.5, 5), V(dx, h + 3, dz), rgb(22, 25, 33), M.Metal)
+		part(s, "DeskFront", V(20, 2.8, 0.5), V(dx, h + 1.4, dz - 2.2), DARK, M.Metal)
+		local sign = part(s, "Sign", V(10, 2.5, 0.3), V(dx, h + 4.5, dz - 1.9), rgb(6, 8, 12))
 		sign:SetAttribute("Slot", i)
-		for s = -1, 1 do
-			part(t, "Chair", V(2.6, 0.6, 2.6), CFrame.new(x + s * 5, 1.8, z + 4.4), SEAT, M.Fabric, "Seat")
-			part(t, "ChairBack", V(2.6, 2.6, 0.5), V(x + s * 5, 3.3, z + 5.7), SEAT, M.Fabric)
-			part(t, "ChairPost", V(0.6, 1.5, 0.6), V(x + s * 5, 0.75, z + 4.4), STEEL, M.Metal)
+		for k = -1, 1 do
+			seat(s, "TeamSeat", V(dx + k * 6, h + 1.8, dz + 4.6)):SetAttribute("Desk", true)
+			part(s, "SeatBack", V(3, 2.6, 0.5), V(dx + k * 6, h + 3.2, dz + 6), SEAT, M.Fabric)
+			part(s, "SeatPost", V(0.6, 1.6, 0.6), V(dx + k * 6, h + 0.8, dz + 4.6), STEEL, M.Metal)
+		end
+		-- Both jerseys on a plinth, turned to the team, and the business card above them.
+		local spot = part(s, "JerseySpot", V(15, 1.4, 6), CFrame.new(x + 13, h + 0.7, z - 14) * CFrame.Angles(0, math.pi, 0), DARK, M.Metal)
+		spot:SetAttribute("Slot", i)
+		teamGlow(s, i, V(15, 0.25, 0.2), V(x + 13, h + 1.1, z - 10.9))
+		part(s, "Backdrop", V(15, 7, 0.4), V(x + 13, h + 4.9, z - 17.4), rgb(26, 30, 40))
+		local card = part(s, "Card", V(10.5, 6, 0.4), V(x + 13, h + 11.5, z - 17.4), rgb(6, 8, 12))
+		card:SetAttribute("Slot", i)
+		part(s, "CardFrame", V(11.1, 6.6, 0.3), V(x + 13, h + 11.5, z - 17.4), STEEL, M.Metal)
+		for _, e in { -4, 4 } do
+			part(s, "CardPost", V(0.4, 2, 0.4), V(x + 13 + e, h + 8, z - 17.4), STEEL, M.Metal)
+		end
+		-- Seats for the team and everyone they draft.
+		for k = 0, 1 do
+			local sz, sy = z + 2 + k * 9, h + k * 1.2
+			if k > 0 then
+				part(s, "Riser", V(42, 1.2, 9), V(x, h + 0.6, sz + 1), rgb(46, 52, 68), M.Fabric)
+			end
+			for n = 1, 10 do
+				seat(s, "TeamSeat", V(x + (n - 5.5) * 4, sy + 1.4, sz))
+			end
+			part(s, "SeatBack", V(39, 2.6, 0.5), V(x, sy + 2.8, sz + 1.4), SEAT, M.Fabric)
+			part(s, "SeatRail", V(39, 1.1, 1), V(x, sy + 0.55, sz + 0.2), STEEL, M.Metal)
 		end
 	end
 
 	-- ------------------------------------------------------------ audience
-	local firstZ, rowDepth, rise = 36, 5.4, 2
-	for r = 1, 13 do
-		local z, y = firstZ + (r - 1) * rowDepth, r * rise
-		part(seats, "Row", V(156, y, rowDepth), V(0, y / 2, z), rgb(38, 43, 56), M.Concrete)
-		for _, s in { { -52, 40 }, { 0, 52 }, { 52, 40 } } do
-			local n = s[2] // 4
-			for k = 1, n do
-				local x = s[1] + (k - (n + 1) / 2) * 4
-				part(seats, "Seat", V(3, 0.5, 2.4), V(x, y + 1.3, z + 0.6), SEAT, M.Fabric, "Seat")
-				part(seats, "SeatBack", V(3, 2.6, 0.5), V(x, y + 2.7, z + 2), SEAT, M.Fabric)
-			end
-			part(seats, "SeatRail", V(s[2] - 1, 1, 1), V(s[1], y + 0.5, z + 0.8), STEEL, M.Metal)
-		end
-		-- Half steps up the two aisles.
-		for _, x in { -29, 29 } do
-			part(seats, "AisleStep", V(5.4, 1, rowDepth / 2), V(x, y - rise + 0.5, z - rowDepth * 0.75), rgb(40, 45, 58), M.Concrete)
-			glow(seats, V(5.4, 0.12, 0.2), V(x, y + 0.02, z - rowDepth / 2 + 0.2))
+	-- A terrace looks out over the sections; the lower bowl climbs behind it, with a balcony above.
+	part(seats, "Terrace", V(X * 2, 8, 18), V(0, 4, 71), rgb(38, 43, 56), M.Concrete)
+	glow(seats, V(X * 2, 0.4, 0.3), V(0, 7.6, 61.9))
+	for _, x in { -150, 0, 150 } do
+		for k = 1, 7 do
+			part(seats, "Step", V(20, k, 1.4), V(x, k / 2, 62 - (8 - k) * 1.4 + 0.7), PANEL, M.Concrete)
 		end
 	end
+	for _, s in { { -76, 124 }, { 76, 124 } } do
+		part(seats, "Rail", V(s[2], 0.3, 0.3), V(s[1], 11, 62.6), STEEL, M.Metal)
+		part(seats, "RailGlass", V(s[2], 2.6, 0.2), V(s[1], 9.5, 62.6), rgb(170, 190, 220), M.Glass).Transparency = 0.7
+	end
+	local BLOCKS = { { 0, 100 }, { -82, 48 }, { 82, 48 }, { -138, 48 }, { 138, 48 } } -- center, width
+	local AISLES = { -110, -54, 54, 110 }
+	local function bowl(rows, z0, y0, rise, solid)
+		for r = 1, rows do
+			local z, y = z0 + (r - 0.5) * 5, y0 + r * rise
+			local tall = if solid then y else rise + 1.5
+			part(seats, "Row", V(X * 2, tall, 5), V(0, y - tall / 2, z), rgb(38, 43, 56), M.Concrete)
+			for _, b in BLOCKS do
+				local n = b[2] // 4
+				for k = 1, n do
+					seat(seats, "Seat", V(b[1] + (k - (n + 1) / 2) * 4, y + 1.4, z + 0.4))
+				end
+				-- One long back per block keeps the part count down.
+				part(seats, "SeatBack", V(b[2] - 1, 2.6, 0.5), V(b[1], y + 2.8, z + 1.8), SEAT, M.Fabric)
+				part(seats, "SeatRail", V(b[2] - 1, 1.1, 1), V(b[1], y + 0.55, z + 0.6), STEEL, M.Metal)
+			end
+			for _, x in AISLES do
+				part(seats, "AisleStep", V(5.4, rise / 2, 2.5), V(x, y - rise * 0.75, z - 3.75), rgb(62, 69, 88), M.Concrete)
+				glow(seats, V(5.4, 0.12, 0.2), V(x, y + 0.02, z - 2.3))
+			end
+		end
+	end
+	bowl(16, 80, 8, 2, true) -- up to y 40 at z 160
+	part(seats, "Concourse", V(X * 2, 40, 4), V(0, 20, 162), rgb(38, 43, 56), M.Concrete)
+	for _, x in AISLES do
+		for k = 1, 12 do
+			part(seats, "Stair", V(5.4, 1, 1), V(x, 40 + k - 0.5, 164 + k - 0.5), rgb(62, 69, 88), M.Concrete)
+		end
+	end
+	part(seats, "ConcourseFloor", V(X * 2, 1, 62), V(0, 39.5, 195), rgb(30, 34, 45), M.Concrete)
+	bowl(9, 176, 50, 2.4, false)
+	for _, s in { { 0, 102 }, { -82, 50 }, { 82, 50 }, { -141.5, 57 }, { 141.5, 57 } } do
+		part(seats, "BalconyFront", V(s[2], 5, 1), V(s[1], 52, 175.5), DARK, M.Metal)
+		glow(seats, V(s[2], 0.4, 0.3), V(s[1], 50, 174.9))
+	end
 
-	-- ------------------------------------------------------------ jersey walls
-	for i = 1, jerseySpots do
+	-- ------------------------------------------------------------ team banners along the side walls
+	for i = 1, sections do
 		local side = if i % 2 == 1 then -1 else 1
-		local z = -36 + ((i - 1) // 2) * 22 - 0 -- between the wall ribs
-		local cf = CFrame.new(side * (X - 6), 0, z + 5) * CFrame.Angles(0, if side == -1 then -math.pi / 2 else math.pi / 2, 0)
-		local spot = part(jerseys, "JerseySpot", V(17, 2.4, 7), cf * CFrame.new(0, 1.2, 0), PANEL, M.Metal)
-		spot:SetAttribute("Slot", i)
-		glow(jerseys, V(17, 0.25, 0.2), cf * CFrame.new(0, 2.2, -3.6))
-		part(jerseys, "Backdrop", V(17, 18, 0.6), cf * CFrame.new(0, 11.4, 4.2), rgb(26, 30, 40), M.SmoothPlastic)
-		local sign = part(spot, "TeamSign", V(16.8, 3.5, 0.5), cf * CFrame.new(0, 17.4, 3), rgb(6, 8, 12), M.SmoothPlastic)
-		sign:SetAttribute("Slot", i)
-		local lamp = part(jerseys, "Lamp", V(12, 0.4, 0.8), cf * CFrame.new(0, 20.6, -1), STEEL, M.Metal)
-		lamp.CanCollide = false
-		local l = Instance.new("SpotLight")
-		l.Face = Enum.NormalId.Bottom
-		l.Range = 26
-		l.Angle = 100
-		l.Brightness = 2.2
-		l.Color = rgb(255, 250, 240)
-		l.Parent = lamp
+		local z = -20 + ((i - 1) // 2) * 34
+		local b = part(banners, "Banner", V(24, 40, 0.5), CFrame.new(side * (X - 1.6), 72, z) * CFrame.Angles(0, if side == -1 then -math.pi / 2 else math.pi / 2, 0), rgb(6, 8, 12), M.Fabric)
+		b.CanCollide = false
+		b:SetAttribute("Slot", i)
 	end
 
 	-- ------------------------------------------------------------ rig and lights
-	for _, z in { -44, 4, 54 } do
-		part(lights, "Truss", V(200, 1.6, 1.6), V(0, 80, z), STEEL, M.DiamondPlate)
-		for _, x in { -96, 96 } do
-			part(lights, "TrussDrop", V(0.6, TOP - 80, 0.6), V(x, 80 + (TOP - 80) / 2, z), STEEL, M.Metal)
+	for _, z in { -40, 40, 130 } do
+		part(lights, "Truss", V(330, 1.6, 1.6), V(0, 115, z), STEEL, M.DiamondPlate)
+		for _, x in { -150, 150 } do
+			part(lights, "TrussDrop", V(0.6, TOP - 115, 0.6), V(x, 115 + (TOP - 115) / 2, z), STEEL, M.Metal)
 		end
 		for i = -4, 4 do
-			local x = i * 21
+			local x = i * 34
 			-- Stage lights aim at the pad; the rest wash the floor.
-			local target = if z == -44 then V(i * 9, 5, -66) else V(x * 0.8, 0, z - 16)
-			local cf = CFrame.lookAt(V(x, 78, z), target)
+			local target = if z == -40 then V(i * 12, 5, -72) elseif z == 40 then V(x, 3, 6) else V(x, 20, 110)
+			local cf = CFrame.lookAt(V(x, 113, z), target)
 			local can = part(lights, "Fixture", V(2, 2, 3), cf, rgb(12, 13, 17), M.Metal)
 			can.CanCollide = false
 			local spot = Instance.new("SpotLight")
 			spot.Face = Enum.NormalId.Front
 			spot.Range = 60
-			spot.Angle = 58
-			spot.Brightness = if z == -44 then 7 else 4
+			spot.Angle = 70
+			spot.Brightness = if z == -40 then 7 else 4
 			spot.Color = rgb(255, 246, 214)
-			spot.Shadows = z == -44 and i % 2 == 0
+			spot.Shadows = z == -40 and i % 2 == 0
 			spot:AddTag("DraftLight")
 			-- Roblox lights reach 60 studs at most and the rig is higher than that, so the light itself comes from an
 			-- invisible part further down the same line.
-			local source = part(lights, "Source", V(1, 1, 1), CFrame.lookAt(target + (V(x, 78, z) - target).Unit * 46, target), rgb(255, 255, 255))
+			local source = part(lights, "Source", V(1, 1, 1), CFrame.lookAt(target + (V(x, 113, z) - target).Unit * 46, target), rgb(255, 255, 255))
 			source.Transparency = 1
 			source.CanCollide, source.CanQuery, source.CanTouch, source.CastShadow = false, false, false, false
 			spot.Parent = source
-			if z == -44 then
+			if z == -40 then
 				local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 				a0.Position = V(0, 0, -1.6)
-				a1.Position = V(0, 0, -62)
+				a1.Position = V(0, 0, -90)
 				a0.Parent, a1.Parent = can, can
 				local beam = Instance.new("Beam")
 				beam.Attachment0, beam.Attachment1 = a0, a1
-				beam.Width0, beam.Width1 = 1.4, 13
+				beam.Width0, beam.Width1 = 1.4, 18
 				beam.FaceCamera = true
 				beam.LightEmission = 1
 				beam.LightInfluence = 0
@@ -246,9 +313,9 @@ return function(tables: number, jerseySpots: number)
 			end
 		end
 	end
-	for i, x in { -60, -36, -12, 12, 36, 60 } do
-		for _, z in { -36, 6 } do
-			local c = part(lights, "ConfettiCannon", V(3, 1, 3), V(x, 76, z), rgb(12, 13, 17), M.Metal)
+	for _, x in { -110, -66, -22, 22, 66, 110 } do
+		for _, z in { -30, 30, 110 } do
+			local c = part(lights, "ConfettiCannon", V(3, 1, 3), V(x, 110, z), rgb(12, 13, 17), M.Metal)
 			c.CanCollide = false
 			local e = Instance.new("ParticleEmitter")
 			e.Name = "Confetti"
@@ -256,13 +323,13 @@ return function(tables: number, jerseySpots: number)
 			e.Rate = 0
 			e.EmissionDirection = Enum.NormalId.Bottom
 			e.Speed = NumberRange.new(8, 22)
-			e.Acceleration = V(0, -9, 0)
+			e.Acceleration = V(0, -20, 0)
 			e.Drag = 1.2
-			e.Lifetime = NumberRange.new(5, 8)
+			e.Lifetime = NumberRange.new(6, 9)
 			e.SpreadAngle = Vector2.new(70, 70)
 			e.Rotation = NumberRange.new(0, 360)
 			e.RotSpeed = NumberRange.new(-220, 220)
-			e.Size = NumberSequence.new(0.9)
+			e.Size = NumberSequence.new(1.2)
 			e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0), NumberSequenceKeypoint.new(1, 1) })
 			e.LightInfluence = 0
 			e.LightEmission = 0.3
@@ -270,7 +337,11 @@ return function(tables: number, jerseySpots: number)
 		end
 	end
 	-- Soft fill so nobody is in the dark.
-	for _, p in { V(-60, 40, 20), V(60, 40, 20), V(0, 44, 80), V(0, 40, -20) } do
+	for _, p in {
+		V(-115, 32, -10), V(-40, 32, -10), V(40, 32, -10), V(115, 32, -10), V(-115, 34, 36), V(-40, 34, 36), V(40, 34, 36), V(115, 34, 36),
+		V(-115, 44, 100), V(0, 44, 100), V(115, 44, 100), V(-115, 62, 145), V(0, 62, 145), V(115, 62, 145),
+		V(-115, 88, 196), V(0, 88, 196), V(115, 88, 196),
+	} do
 		local bulb = part(lights, "Fill", V(1, 1, 1), p, rgb(255, 255, 255))
 		bulb.Transparency = 1
 		bulb.CanCollide = false
@@ -282,11 +353,11 @@ return function(tables: number, jerseySpots: number)
 		l.Parent = bulb
 	end
 
-	-- Where players arrive: the cross aisle behind the tables, facing the stage.
-	for _, x in { -14, 0, 14 } do
-		local s = part(room, "Spawn", V(8, 0.3, 8), V(x, 0.15, 24), rgb(30, 34, 45), M.SmoothPlastic, "SpawnLocation")
+	-- Where players arrive: the terrace, looking over the team sections to the stage.
+	for _, x in { -24, 0, 24 } do
+		local s = part(room, "Spawn", V(8, 0.3, 8), V(x, 8.15, 72), rgb(30, 34, 45), M.SmoothPlastic, "SpawnLocation")
 		s.Neutral = true
 		s.Duration = 0
 	end
-	return hall
+	return hall, seatCount
 end

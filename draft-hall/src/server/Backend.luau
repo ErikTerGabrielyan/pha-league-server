@@ -117,6 +117,23 @@ function Backend.waiting(): number
 	return #queue
 end
 
+-- A player's preferred position. Small enough to skip if the server is away; they can set it again.
+function Backend.savePosition(id: string, position: string)
+	if Backend.enabled() then
+		task.spawn(Backend.request, "POST", "/v1/draft/position", { playerId = id, position = position })
+	end
+end
+
+local fetch: (() -> ())? = nil
+local lastFetch = -math.huge
+
+-- Gets the newest league data now instead of waiting for the next round. At most every five seconds.
+function Backend.refresh()
+	if fetch and os.clock() - lastFetch > 5 then
+		task.spawn(fetch)
+	end
+end
+
 -- Asks for teams, rosters and free agents every RefreshSeconds and hands them to onData.
 function Backend.start(settings: any, onData: (any) -> ())
 	config = settings
@@ -124,20 +141,26 @@ function Backend.start(settings: any, onData: (any) -> ())
 		setStatus(false, "Not connected")
 		return
 	end
+	local function get()
+		-- With picks still on their way the server's rosters are behind this game's, so skip that round.
+		if #queue > 0 then
+			return
+		end
+		lastFetch = os.clock()
+		local res = Backend.request("GET", "/v1/draft")
+		if res.ok then
+			setStatus(true, "Connected")
+			if #queue == 0 then
+				onData(res.data)
+			end
+		else
+			setStatus(false, res.message)
+		end
+	end
+	fetch = get
 	task.spawn(function()
 		while true do
-			-- With picks still on their way the server's rosters are behind this game's, so skip that round.
-			if #queue == 0 then
-				local res = Backend.request("GET", "/v1/draft")
-				if res.ok then
-					setStatus(true, "Connected")
-					if #queue == 0 then
-						onData(res.data)
-					end
-				else
-					setStatus(false, res.message)
-				end
-			end
+			get()
 			task.wait(config.RefreshSeconds)
 		end
 	end)

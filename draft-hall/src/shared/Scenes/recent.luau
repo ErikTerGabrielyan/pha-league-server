@@ -25,7 +25,7 @@ return {
 			Ui.box(row, 0, 0, 5, 74, Util.bright(team))
 			Ui.head(row, 14, 9, 56, p.id, Util.color(team.Primary))
 			Ui.text(row, { Text = p.name, X = 82, Y = 6, W = ctx.w - 36 - 92, Size = 38, Fit = true })
-			Ui.text(row, { Text = `{Util.ordinal(p.overall)}  ·  {string.upper(team.Nick)}`, X = 82, Y = 41, W = ctx.w - 36 - 92, Size = 25, Color = Util.bright(team), Weight = "medium", Fit = true })
+			Ui.text(row, { Text = `{Util.ordinal(p.overall)}  ·  {string.upper(team.Nick)}{if p.byName then `  ·  {p.byName}` else ""}`, X = 82, Y = 41, W = ctx.w - 36 - 92, Size = 25, Color = Util.bright(team), Weight = "medium", Fit = true })
 			y += 81
 		end
 		return nil

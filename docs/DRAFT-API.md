@@ -10,22 +10,26 @@ What the FBL draft hall (`draft-hall/`) calls. Every call needs the header `X-FB
   "teams": [{ "id": "WPG", "name": "Winnipeg Snowpiercers", "city": "Winnipeg", "nick": "Snowpiercers",
               "color": "#0C3D7D", "color2": "#00A6FF", "ownerId": "123", "capUsed": 5,
               "players": [{ "id": "456", "name": "Someone", "role": "P", "stars": 3.5 }] }],
-  "prospects": [{ "id": "789", "name": "FreeAgent", "stars": null }],   // free agents
+  "prospects": [{ "id": "789", "name": "FreeAgent", "stars": null, "position": "Defense" }],   // free agents; position is null until they choose
   "picks": [{ "overall": 1, "round": 1, "teamId": "WPG", "playerId": "789", "name": "FreeAgent", "stars": 4, "at": 1767225600000 }]
 }
 ```
 
 ## GET /v1/draft/profile?id=&lt;robloxUserId&gt;&amp;name=&lt;username&gt;
 
-One player's all-time totals, ranks, awards, titles and seasons. `404 no_player` if the league has no history for them. Test seasons are listed but not counted in totals.
+One player's preferred `position`, what they usually play (`plays`: `Goalkeeper`, `Field` or `Both`), all-time totals, ranks, awards, titles and seasons. `404 no_player` if the league has no history for them. Test seasons are listed but not counted in totals.
 
 ## POST /v1/draft/pick
 
 `{ "user", "staff", "overall", "round", "teamId", "playerId", "name", "stars", "override" }`
 
-Puts the player on the roster, logs a DRAFT transaction, and has the bot post it and give the team role. `stars` and `override` (go over the cap) only count for staff. Answers `{ ok, pick, already, season, cap, capUsed }`.
+Puts the player on the roster, logs a DRAFT transaction, and has the bot post it and give the team role. `stars` is the rating on the hall's board, which only admins can change; without one the player joins unrated. `override` (go over the cap) only counts for staff. Answers `{ ok, pick, already, season, cap, capUsed }`.
 
 Sending the same pick twice is safe: the second answer has `already: true` and nothing changes. `409 pick_taken` means that pick number is saved as someone else; `409 on_team` means the player is already on a roster.
+
+## POST /v1/draft/position
+
+`{ "playerId", "position" }`. Saves the position a player prefers. The hall only sends a player's own choice. Answers `{ ok, position }`.
 
 ## POST /v1/draft/undo
 

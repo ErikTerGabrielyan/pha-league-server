@@ -279,6 +279,15 @@ export async function migrate(knex) {
     });
   }
 
+  // The position a player says they prefer, set in the draft hall.
+  if (!(await s.hasTable('player_positions'))) {
+    await s.createTable('player_positions', (t) => {
+      t.string('roblox_user_id', 20).primary();
+      t.string('position', 24).notNullable();
+      t.bigInteger('updated_at').notNullable();
+    });
+  }
+
   // The name a stat line was posted under, when it differs from the player's current name.
   if (!(await knex.schema.hasColumn('stat_lines', 'as_name'))) {
     await knex.schema.alterTable('stat_lines', (t) => {

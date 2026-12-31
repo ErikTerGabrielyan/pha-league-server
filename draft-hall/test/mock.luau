@@ -127,7 +127,7 @@ local db = roblox.getReflectionDatabase()
 local proxies = setmetatable({}, { __mode = "k" })
 local Methods = {}
 local Special = {} -- class name -> { method = function }
-local SIGNALS = { Activated = true, FocusLost = true, DescendantAdded = true, ChildAdded = true, InputBegan = true, OnClientEvent = true, OnServerEvent = true, PlayerRemoving = true, PlayerAdded = true, RenderStepped = true, Heartbeat = true, PreRender = true, Completed = true }
+local SIGNALS = { Activated = true, FocusLost = true, DescendantAdded = true, ChildAdded = true, InputBegan = true, OnClientEvent = true, OnServerEvent = true, PlayerRemoving = true, PlayerAdded = true, RenderStepped = true, Heartbeat = true, PreRender = true, Completed = true, Triggered = true, CharacterAppearanceLoaded = true, CharacterAdded = true }
 
 local known = {}
 local function lookUp(class: string, prop: string): any
@@ -218,6 +218,7 @@ mt.__newindex = function(p, k, v)
 	if not info then error(`{k} is not a valid member of {class}`, 2) end
 	if type(v) == "table" and proxies[v] or (v == nil and d.refs[k] ~= nil) then
 		d.refs[k] = v
+		if d.changed[k] then d.changed[k]:fire() end
 		return
 	end
 	if k == "CFrame" and d.real:IsA("BasePart") then
@@ -226,6 +227,11 @@ mt.__newindex = function(p, k, v)
 		-- Roblox accepts a number where the property is a sequence; Lune wants the exact type.
 		local ok, err = pcall(function() d.real[k] = v end)
 		if not ok then error(`{class}.{k} = {typeof(v)}: {err}`, 2) end
+	end
+	if k == "Sit" and v == false and d.seat then -- standing up empties the seat
+		local s = d.seat
+		d.seat = nil
+		s.Occupant = nil
 	end
 	if d.changed[k] then d.changed[k]:fire() end
 end
@@ -331,6 +337,11 @@ Special.Sound = {
 	Play = function(self) D(self).playing = true; Mock.played = Mock.played or {}; table.insert(Mock.played, self.Name) end,
 	Stop = function(self) D(self).playing = false end,
 }
+Special.Seat = { Sit = function(self, humanoid)
+	humanoid.Sit = true
+	D(humanoid).seat = self
+	self.Occupant = humanoid
+end }
 Special.Animator = { LoadAnimation = function(_, a) assert(a.AnimationId ~= ""); return { Play = function() end, Looped = false } end }
 
 local function lerp(a, b, t)
@@ -392,6 +403,10 @@ function Mock.side(place: any, options: any)
 	service("RunService", { IsStudio = function() return options.studio == true end, IsClient = function() return options.client ~= nil end })
 	service("Players", {
 		GetPlayers = function() return table.clone(side.players) end,
+		GetPlayerFromCharacter = function(_, c)
+			for _, p in side.players do if p.Character == c then return p end end
+			return nil
+		end,
 		GetUserIdFromNameAsync = function(_, name) return assert(options.names and options.names[name], "no such user") end,
 		GetNameFromUserIdAsync = function(_, id)
 			for n, i in options.names or {} do if i == id then return n end end
@@ -510,7 +525,11 @@ function Mock.side(place: any, options: any)
 		D(p).extra.UserId = id
 		D(p).extra.GetRankInGroupAsync = function() return options.ranks and options.ranks[id] or 0 end
 		p.Name = name
+		side.new("Backpack").Parent = p
+		p.Character = character(side)
+		p.Character.Parent = workspace
 		table.insert(side.players, p)
+		services.Players.PlayerAdded:fire(p)
 		return p
 	end
 	return side

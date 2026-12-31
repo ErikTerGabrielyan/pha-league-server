@@ -135,6 +135,7 @@ export function createApi({ linking, league, hub = null, draft = null, gameApiKe
     v1.get('/draft', route(() => draft.view()));
     v1.get('/draft/profile', route((req) => draft.profile({ id: req.query.id && String(req.query.id), name: req.query.name && String(req.query.name) })));
     v1.post('/draft/pick', route(async (req) => ({ ok: true, ...(await draft.pick(req.body ?? {})) })));
+    v1.post('/draft/position', route(async (req) => ({ ok: true, ...(await draft.setPosition(req.body ?? {})) })));
     v1.post('/draft/undo', route(async (req) => ({ ok: true, ...(await draft.undo(req.body ?? {})) })));
   }
 

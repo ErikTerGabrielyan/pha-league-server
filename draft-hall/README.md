@@ -1,6 +1,6 @@
 # FBL draft hall
 
-A draft night place for Roblox: a hall with a 140-stud main screen and two side screens, a control panel for admins, and every pick revealed with the player's avatar, all-time stats and awards. It runs on its own, and can save picks to the league server.
+A draft night place for Roblox: a hall with a 182-stud main screen, 2,100 seats and a floor section for each of up to 12 teams. Owners scout and pick from their own screen, admins run the show from a control panel, and every pick is revealed with the player's avatar, all-time stats and awards. It runs on its own, and can save picks to the league server.
 
 ## Open it
 
@@ -24,7 +24,17 @@ Change `SaveName` in Config for each new draft.
 |---|---|
 | Admin | Everything |
 | Host | Change the screens and reveal picks |
-| Team owner | Pick, only while their team is on the clock |
+| Team owner or coach | Pick while their team is on the clock, and hand out jerseys |
+| Anyone | Scout players and save a private list; prospects can set the position they prefer |
+
+## On draft night
+
+- **Scouting** is on everyone's button bar. It searches the players still on the board and updates as picks are made. Starred players go on a private list that is saved between visits. Anyone who gets taken stays on the list, marked with who took them.
+- When a team is on the clock, the same window opens by itself for its owner and coaches, starting on their list. Picking takes two presses.
+- Owners come from the league server once it's connected. Until then they come from `Owners` in Teams and the last league rosters.
+- Each team gets a section with its business card, both jerseys, a desk and 20 seats. Only the team can sit there (`Sections.TeamSeatsOnly`).
+- Owners hold the prompt on their jerseys to take one, then click next to one of their players to hand it over. That player wears it, also after respawning.
+- A drafted player who is in the server gets a welcome with buttons to go on stage or sit with their team.
 
 Changing the order, rounds or snake setting before the draft starts clears any traded picks.
 
