@@ -55,7 +55,9 @@ end
 -- The team's color for solid blocks: the main color, or the second for teams in black, which would vanish on charcoal.
 function Util.block(team: any): Color3
 	local a, b = Util.color(team.Primary), Util.color(team.Secondary)
-	local c = if Util.luma(a) < 0.13 and Util.luma(b) > 0.25 then b else a
+	local _, gray = a:ToHSV()
+	local dark = Util.luma(a) < 0.13 or (gray < 0.2 and Util.luma(a) < 0.2) -- black, or the grays the screens are made of
+	local c = if dark and Util.luma(b) > 0.25 then b else a
 	local h, s, v = c:ToHSV()
 	if h > 0.25 and h < 0.45 and s > 0.9 and v > 0.9 then
 		c = c:Lerp(Color3.new(), 0.25) -- a whole wall of pure green glares

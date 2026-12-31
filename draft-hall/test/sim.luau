@@ -28,6 +28,9 @@ local function world(options)
 	if options.config then
 		options.config(server.require(shared.Config))
 	end
+	for _, t in server.require(shared.Teams) do
+		if t.Code == "TOR" then t.Home, t.Away = nil, nil end -- every team in the league has a jersey picture, so one goes without here
+	end
 	local function deliver(client, channel, data)
 		client.game:GetService("ReplicatedStorage").DraftHall.Remotes.State.OnClientEvent:fire(channel, data)
 	end

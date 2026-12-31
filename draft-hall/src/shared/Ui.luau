@@ -276,12 +276,13 @@ end
 
 -- Puts a team's kit on a character. Teams with no jersey yet get plain team colors.
 function Ui.dress(model: Model, team: any, which: string)
+	local kit = team[which]
+	local ownPants = kit and (not kit.Pants or kit.Pants == 0) -- a jersey without pants goes with whatever they're wearing
 	for _, d in model:GetChildren() do
-		if d:IsA("Shirt") or d:IsA("Pants") or d:IsA("ShirtGraphic") then
+		if d:IsA("Shirt") or (d:IsA("Pants") and not ownPants) or d:IsA("ShirtGraphic") then
 			d:Destroy()
 		end
 	end
-	local kit = team[which]
 	if kit then
 		Ui.new("Shirt", { ShirtTemplate = Util.image(kit.Shirt) }, model)
 		if kit.Pants and kit.Pants ~= 0 then
