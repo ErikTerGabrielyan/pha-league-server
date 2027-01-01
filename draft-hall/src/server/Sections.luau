@@ -225,7 +225,7 @@ function Sections.seat(player: Player): (boolean, string?)
 		end
 	end
 	if not free then
-		return false, "Every seat in your section is taken."
+		return false, "Every seat in your section is taken. The rows behind it are open to everyone."
 	end
 	humanoid.Sit = false
 	character:PivotTo(free.CFrame * CFrame.new(0, 3, 0))

@@ -11,7 +11,7 @@ local WALNUT, WALNUT_DARK = rgb(92, 56, 34), rgb(58, 35, 22)
 local BRASS, CHROME = rgb(196, 156, 84), rgb(176, 182, 192)
 local MARBLE, LEATHER, BLACK = rgb(24, 25, 29), rgb(38, 28, 24), rgb(14, 15, 18)
 
-local GOLD, IVORY, LINEN = rgb(214, 172, 84), rgb(240, 234, 220), rgb(246, 243, 236)
+local GOLD, IVORY = rgb(214, 172, 84), rgb(240, 234, 220)
 local CANDLE, CRYSTAL = rgb(255, 214, 142), rgb(232, 240, 250)
 
 local F = {}
@@ -105,23 +105,26 @@ return function(part, teamTrim, countSeat)
 		return s
 	end
 
+	-- A fluted walnut pedestal on a brass plinth.
+	local function pedestal(parent, at)
+		part(parent, "Plinth", V(3.6, 0.22, 3), at * CFrame.new(0, 0.11, 0), BRASS, M.Metal)
+		part(parent, "Pedestal", V(3, 2.4, 2.4), at * CFrame.new(0, 1.42, 0), WALNUT_DARK, M.Wood)
+		for k = -2, 2 do
+			for _, z in { -1, 1 } do
+				deco(parent, "Flute", V(2.1, 0.34, 0.34), at * CFrame.new(k * 0.6, 1.42, z * 1.2) * UP, WALNUT, M.Wood, "Cylinder")
+			end
+		end
+		for _, y in { 0.32, 2.52 } do
+			deco(parent, "PedestalBand", V(3.12, 0.12, 2.86), at * CFrame.new(0, y, 0), BRASS, M.Metal)
+		end
+	end
+
 	-- The owner's table: a walnut boardroom table with round ends, a brass edge and a black marble inlay carrying the
 	-- team's logo. cf is the middle of the table on the floor.
 	function F.ownerTable(parent, slot, cf)
 		local W, D, top = 19, 5.4, 3.1
-		-- Two fluted pedestals on brass plinths.
-		for _, s in { -1, 1 } do
-			local at = cf * CFrame.new(s * 5.6, 0, 0)
-			part(parent, "Plinth", V(3.6, 0.22, 3), at * CFrame.new(0, 0.11, 0), BRASS, M.Metal)
-			part(parent, "Pedestal", V(3, 2.4, 2.4), at * CFrame.new(0, 1.42, 0), WALNUT_DARK, M.Wood)
-			for k = -2, 2 do
-				for _, z in { -1, 1 } do
-					deco(parent, "Flute", V(2.1, 0.34, 0.34), at * CFrame.new(k * 0.6, 1.42, z * 1.2) * UP, WALNUT, M.Wood, "Cylinder")
-				end
-			end
-			for _, y in { 0.32, 2.52 } do
-				deco(parent, "PedestalBand", V(3.12, 0.12, 2.86), at * CFrame.new(0, y, 0), BRASS, M.Metal)
-			end
+		for _, e in { -1, 1 } do
+			pedestal(parent, cf * CFrame.new(e * 5.6, 0, 0))
 		end
 		-- The front, facing the stage: walnut with framed panels and light under the edge.
 		local front = cf * CFrame.new(0, 1.5, -1.7)
@@ -174,74 +177,63 @@ return function(part, teamTrim, countSeat)
 		lamp(parent, slot, cf * CFrame.new(8.1, y, -0.2) * A(0, math.rad(-35), 0))
 	end
 
-	-- ------------------------------------------------------------ the draft dinner
+	-- ------------------------------------------------------------ the players' table
 	local function round(parent, name, d, h, cf, color, material)
 		return deco(parent, name, V(h, d, d), cf * UP, color, material, "Cylinder")
 	end
 
-	-- A gold banquet chair with ivory upholstery.
-	local function diningChair(parent, slot, cf)
-		local s = part(parent, "TeamSeat", V(2.3, 0.42, 2.2), cf * CFrame.new(0, 1.9, 0), IVORY, M.Fabric, "Seat")
+	-- A walnut armless chair in dark leather, with a stripe in the team's color across the back.
+	local function playerChair(parent, slot, cf)
+		local s = part(parent, "TeamSeat", V(2.5, 0.46, 2.3), cf * CFrame.new(0, 1.87, 0), LEATHER, M.Leather, "Seat")
 		s.CastShadow = false
 		countSeat()
-		local back = cf * CFrame.new(0, 2, 1.12) * A(math.rad(7), 0, 0)
-		deco(parent, "BackFrame", V(2.3, 3, 0.16), back * CFrame.new(0, 1.45, 0.1), GOLD, M.Metal)
-		local pad = part(parent, "BackPad", V(2, 2.6, 0.3), back * CFrame.new(0, 1.5, 0.06), IVORY, M.Fabric)
+		local back = cf * CFrame.new(0, 2, 1.15) * A(math.rad(8), 0, 0)
+		deco(parent, "BackFrame", V(2.5, 3.2, 0.18), back * CFrame.new(0, 1.55, 0.12), WALNUT, M.Wood)
+		local pad = part(parent, "BackPad", V(2.1, 2.7, 0.34), back * CFrame.new(0, 1.55, 0.05), LEATHER, M.Leather)
 		pad.CastShadow = false
-		-- A sash in the team's color around the back.
-		teamTrim(parent, slot, V(2.36, 0.42, 0.4), back * CFrame.new(0, 1.7, 0.08))
+		teamTrim(parent, slot, V(2.54, 0.3, 0.22), back * CFrame.new(0, 2.7, 0.14))
 		for _, x in { -1, 1 } do
-			for _, z in { -0.95, 1 } do
-				deco(parent, "ChairLeg", V(0.17, 1.6, 0.17), cf * CFrame.new(x * 1.06, 0.8, z), GOLD, M.Metal)
+			for _, z in { -0.98, 1.05 } do
+				deco(parent, "ChairLeg", V(0.22, 1.66, 0.22), cf * CFrame.new(x * 1.12, 0.83, z), WALNUT, M.Wood)
 			end
 		end
 	end
 
-	-- A round dinner table. Everyone sits around the back of it, so nobody has their back to the stage.
-	-- Seats are made from the middle out: the best ones fill first. Returns one function per seat.
-	F.tableSeats = 7
-	function F.dinnerTable(parent, slot, cf)
-		local top = 3.1
-		-- White linen to the floor, with a cloth in the team's color over it.
-		local cloth = part(parent, "TableCloth", V(top - 0.1, 7, 7), cf * CFrame.new(0, (top - 0.1) / 2, 0) * UP, LINEN, M.Fabric)
-		cloth.Shape = Enum.PartType.Cylinder
-		cloth.CastShadow = false
-		round(parent, "ClothHem", 7.16, 0.16, cf * CFrame.new(0, 0.1, 0), GOLD, M.Metal)
-		local overlay = teamTrim(parent, slot, V(0.5, 7.14, 7.14), cf * CFrame.new(0, top - 0.24, 0) * UP)
-		overlay.Shape = Enum.PartType.Cylinder
-		overlay.Material = M.Fabric
-		round(parent, "ClothEdge", 7.2, 0.07, cf * CFrame.new(0, top - 0.47, 0), GOLD, M.Metal)
-		round(parent, "ClothTop", 6.5, 0.04, cf * CFrame.new(0, top + 0.02, 0), LINEN, M.Fabric)
-
-		-- The centerpiece: white flowers in a gold bowl with three candles. Low, so it never hides the screen.
-		local y = top + 0.04
-		round(parent, "FlowerBowl", 1.3, 0.4, cf * CFrame.new(0, y + 0.2, 0), GOLD, M.Metal)
-		for k = 0, 4 do
-			local at = cf * A(0, k * math.pi * 2 / 5, 0) * CFrame.new(0, y + 0.52, 0.42)
-			deco(parent, "Flower", V(0.62, 0.62, 0.62), at, if k % 2 == 0 then rgb(250, 248, 244) else rgb(244, 226, 214), M.SmoothPlastic, "Ball")
+	-- The big table for everyone the team drafts: 30 studs of walnut with round ends, a brass edge and a black marble
+	-- inlay, like the owner's. Six chairs along the back and one at each end, so nobody has their back to the stage.
+	function F.playersTable(parent, slot, cf)
+		local W, D, top = 30, 6.6, 3.1
+		for k = -1, 1 do
+			pedestal(parent, cf * CFrame.new(k * 9.4, 0, 0))
 		end
-		deco(parent, "Flower", V(0.8, 0.8, 0.8), cf * CFrame.new(0, y + 0.72, 0), rgb(250, 248, 244), M.SmoothPlastic, "Ball")
-		for k = 0, 2 do
-			local at = cf * A(0, k * math.pi * 2 / 3 + math.pi, 0) * CFrame.new(0, y, 1.25)
-			round(parent, "Candle", 0.2, 1.1, at * CFrame.new(0, 0.55, 0), GOLD, M.Metal)
-			deco(parent, "Flame", V(0.13, 0.24, 0.13), at * CFrame.new(0, 1.2, 0), CANDLE, M.Neon, "Ball")
+		part(parent, "Stretcher", V(19, 0.5, 0.7), cf * CFrame.new(0, 0.75, 0), WALNUT, M.Wood)
+		capsule(parent, "Apron", cf * CFrame.new(0, 2.66, 0), W - 0.9, D - 0.9, 0.34, WALNUT_DARK, M.Wood)
+		capsule(parent, "BrassEdge", cf * CFrame.new(0, 2.88, 0), W + 0.1, D + 0.1, 0.12, BRASS, M.Metal)
+		capsule(parent, "Tabletop", cf * CFrame.new(0, top - 0.08, 0), W, D, 0.3, WALNUT, M.Wood, true).Reflectance = 0.05
+		local y = top + 0.07
+		-- The marble runs down the middle only, so most of what you see is wood.
+		capsule(parent, "InlayLine", cf * CFrame.new(0, y, -0.5), W - 7, 2.9, 0.03, BRASS, M.Metal)
+		capsule(parent, "Inlay", cf * CFrame.new(0, y + 0.012, -0.5), W - 7.2, 2.7, 0.03, MARBLE, M.Marble).Reflectance = 0.08
+		y += 0.03
+		local logo = deco(parent, "TableLogo", V(2.4, 2.4, 0.03), cf * CFrame.new(0, y, -0.5) * A(-math.pi / 2, 0, 0), MARBLE, M.Marble)
+		logo:SetAttribute("Slot", slot)
+		for _, e in { -1, 1 } do
+			lamp(parent, slot, cf * CFrame.new(e * 7.6, y, -0.5))
 		end
-
-		local seats = {}
-		for _, k in { 0, -1, 1, -2, 2, -3, 3 } do
-			table.insert(seats, function()
-				local way = cf * A(0, math.rad(k * 37), 0)
-				diningChair(parent, slot, way * CFrame.new(0, 0, 5.1))
-				-- Their place: a gold charger, a plate, a folded napkin in the team's color and a water goblet.
-				local place = way * CFrame.new(0, y, 2.55)
-				round(parent, "Charger", 1.3, 0.04, place * CFrame.new(0, 0.02, 0), GOLD, M.Metal)
-				round(parent, "Plate", 1.06, 0.05, place * CFrame.new(0, 0.06, 0), rgb(252, 252, 250), M.SmoothPlastic)
-				teamTrim(parent, slot, V(0.3, 0.1, 0.72), place * CFrame.new(0, 0.12, 0))
-				local glass = round(parent, "Goblet", 0.26, 0.55, place * CFrame.new(0.82, 0.3, -0.5), rgb(216, 230, 240), M.SmoothPlastic)
-				glass.Transparency = 0.45
-			end)
+		-- The chairs in the middle come first, so they fill first.
+		local places = {}
+		for _, x in { -0.5, 0.5, -1.5, 1.5, -2.5, 2.5 } do
+			table.insert(places, { cf * CFrame.new(x * 4.15, 0, 0), D / 2 })
 		end
-		return seats
+		for _, e in { -1, 1 } do
+			table.insert(places, { cf * A(0, e * math.pi / 2, 0), W / 2 })
+		end
+		for _, place in places do
+			local way, edge = place[1], place[2]
+			playerChair(parent, slot, way * CFrame.new(0, 0, edge + 1.6))
+			deco(parent, "Blotter", V(2.2, 0.04, 1.3), way * CFrame.new(0, top + 0.09, edge - 0.95), LEATHER, M.Leather)
+			water(parent, way * CFrame.new(1.5, top + 0.07, edge - 1.1))
+		end
 	end
 
 	-- A gold beam on two slim posts, with chandeliers under it. cf is the floor in the middle of it, and each number in
@@ -306,9 +298,7 @@ return function(part, teamTrim, countSeat)
 		end
 		local ball = deco(parent, "Crystal", V(2, 2, 2), cf * CFrame.new(0, -0.9, 0), CRYSTAL, M.SmoothPlastic, "Ball")
 		ball.Transparency, ball.Reflectance = 0.2, 0.25
-		local light = Instance.new("PointLight")
-		light.Range, light.Brightness, light.Color = 50, 1, rgb(255, 224, 170)
-		light.Parent = ball
+		-- No light of its own: this close to the roof it would only paint a bright circle on it.
 	end
 
 	-- The hosts' desk on stage: a sweeping curve facing the hall (+Z), with seats behind it.

@@ -215,20 +215,11 @@ return function(sections: number)
 		end
 		local spot = part(s, "JerseySpot", V(1, 1, 1), V(cx, h + 3, cz), DARK)
 		spot.Transparency, spot.CanCollide, spot.CastShadow = 1, false, false
-		-- Dinner tables for the team and everyone they draft, behind the owner's table. The middle one sits further back.
-		local places = {}
-		for _, t in { { 0, 10.4 }, { -14.6, 3.6 }, { 14.6, 3.6 } } do
-			local at = CFrame.new(x + t[1], h + 0.1, z + t[2])
-			table.insert(places, furniture.dinnerTable(s, i, at))
-		end
-		furniture.chandelierBeam(s, CFrame.new(x, h + 0.1, z + 10.4), 44, { 0 })
-		furniture.chandelierBeam(s, CFrame.new(x, h + 0.1, z + 3.6), 44, { -14.6, 14.6 })
-		-- The tables fill up evenly, best seats first.
-		for n = 1, furniture.tableSeats do
-			for _, seats_ in places do
-				seats_[n]()
-			end
-		end
+		-- One big table for the players they draft, behind the owner's table, with two chandeliers over it. The middle
+		-- stays open, so the screen is clear from the best seats.
+		local big = CFrame.new(x, h + 0.1, z + 4.5)
+		furniture.playersTable(s, i, big)
+		furniture.chandelierBeam(s, big, 44, { -7.6, 7.6 })
 	end
 
 	-- ------------------------------------------------------------ audience
