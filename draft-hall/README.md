@@ -45,7 +45,7 @@ Change `SaveName` in Config for each new draft.
 - **Call the pick**: while a team is on the clock, anyone else can choose a player in Scouting and press **Call this pick**. The clock screen shows who the crowd expects, as percentages. Nobody sees who called what. Right calls count up on the **Top callers** side screen, and an undone pick doesn't count.
 - A trade (panel, Order tab) takes over the big screen for a few seconds, stays in the ticker, and the board marks the pick with the team it came from.
 - After the last pick of a round, the round's picks are shown for `Reveal.ShowRoundSeconds` before the next clock.
-- **At 0:00** (panel, Order tab) sets what happens when a team runs out of time: wait, skip them, or pick for them. Picking for them takes the top player left on the owner's saved list who fits the cap, then a coach's list, then the best rated player. The card says it was an auto pick.
+- **At 0:00** (panel, Order tab) sets what happens when a team runs out of time: wait, skip them, or pick for them. Picking for them takes the top player left on the owner's saved list who fits the cap, then a coach's list, then the best rated player. It also works on a clock an admin has taken down to 0:00. The card says it was an auto pick.
 - On a phone the scouting window has bigger buttons, with the list and the player on separate pages.
 - When the last pick is in, the screen shows a recap with every team's picks, the highest rated player and the steal of the draft.
 - If Roblox opens a second server, it shows the same draft a second or two behind. Admins, hosts, teams and players on the board are moved to the main one, and the second takes over if the main one closes.

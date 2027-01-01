@@ -925,7 +925,7 @@ local fan2 = w.join(6, "FanTwo")
 local main = ec.gui.DraftScreenMain
 w.frames(3)
 while w.draft.order[1] ~= "NOR" do w.act(erik, "moveTeam", { team = "NOR", by = -1 }) end
-check(#w.draft.slots == 9, "three rounds of three")
+clean("night clients") check(#w.draft.slots == 9, "three rounds of three")
 local a, b, c = w.prospects[1], w.prospects[2], w.prospects[3]
 check(not w.act(fan, "call", a.id), "no calls before the draft starts")
 check(w.act(erik, "set", { key = "left", value = "callers" }) and w.act(erik, "start"), "start")
@@ -1045,6 +1045,37 @@ check(#w.draft.picks == n + 1 and auto.team == "NOR" and auto.id == wanted.id, "
 check(texts(main):find("AUTO PICK"), `and the screen says so ({w.screen.main} {texts(main):sub(1, 300)})`)
 snap(ec, "pick-auto")
 clean("auto pick")
+
+-- An admin taking the time down to 0:00 counts as running out of it too.
+local function until4(what, test)
+	for _ = 1, 40 do
+		if test() then return end
+		Mock.advance(0.5)
+	end
+	check(false, what)
+end
+until4("the next clock", function() return not w.draft.pickIn and w.draft.current > auto.overall end)
+n = #w.draft.picks
+check(w.act(erik, "setTime", 10) and w.act(erik, "addTime", -15), "the clock is taken to 0:00 by hand")
+until4("picks for them", function() return #w.draft.picks == n + 1 end)
+local here = w.draft.current
+check(w.act(erik, "setTimeUp", "wait") and w.act(erik, "setTime", 0), "waiting at 0:00")
+Mock.advance(5)
+check(w.draft.current == here and not w.draft.pickIn, "the team stays up")
+check(w.act(erik, "setTimeUp", "skip"), "changed to skip")
+Mock.advance(1)
+check(w.draft.slots[here].skipped and w.draft.current ~= here, "a clock already at 0:00 skips them right away")
+w.act(erik, "setTimeUp", "auto")
+clean("time taken to zero")
+
+-- The row of buttons on a phone stays clear of the jump button.
+ec.resize(750, 390)
+local wide, count = -8, 0
+for _, b in ec.gui.DraftHud.Bar:GetChildren() do
+	if b:IsA("TextButton") and b.Visible then wide += b.Size.X.Offset + 8 count += 1 end
+end
+check(count >= 3 and 375 + wide / 2 <= 645, `{count} buttons end left of the jump button ({wide} wide)`)
+ec.resize(1920, 1080)
 
 -- Someone with no Roblox account linked still gets a picture.
 local Ui = ec.require(ec.game:GetService("ReplicatedStorage").DraftHall.Ui)

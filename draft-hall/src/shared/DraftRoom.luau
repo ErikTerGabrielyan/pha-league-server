@@ -466,7 +466,7 @@ local function infoText(entry: any?, up: boolean, p: any?): string
 		if top then
 			return `{math.round(top.n / calls.total * 100)}% of the crowd says {top.name}`
 		end
-		return "Who will they take? Choose a player and make your call."
+		return if compact then "Who will they take?" else "Who will they take? Choose a player and make your call."
 	elseif not entry then
 		return `{#saved} on your list. Only owners and coaches can pick.`
 	elseif p and not fits(p, entry) then

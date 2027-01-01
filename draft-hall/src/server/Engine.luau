@@ -119,7 +119,7 @@ end
 
 function Engine:setTime(seconds: number, now: number): (boolean, string?)
 	seconds = math.clamp(math.floor(seconds), 0, 3600)
-	self.expired = seconds == 0
+	self.expired = false -- also at zero, so tick() still says the time is up
 	self.remaining = seconds
 	if self.phase == "live" and not self.pending then
 		self.deadline = now + seconds

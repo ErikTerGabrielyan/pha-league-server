@@ -175,7 +175,9 @@ mt.__index = function(p, k)
 		return d.signals[k]
 	end
 	if d.refs[k] ~= nil then return d.refs[k] end
-	if k == "TextBounds" then
+	if k == "AbsoluteSize" then
+		return roblox.Vector2.new(0, 0) -- never laid out here, like the first frame in Roblox
+	elseif k == "TextBounds" then
 		return roblox.Vector2.new(#d.real.Text * d.real.TextSize * 0.4, d.real.TextSize)
 	elseif k == "IsPlaying" then
 		return d.playing == true

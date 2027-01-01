@@ -757,6 +757,9 @@ admin("setTimeUp", function(_, what)
 		return false, "That isn't a choice."
 	end
 	draft.whenTimeRunsOut = what
+	if what ~= "wait" then
+		draft.expired = false -- a clock already sitting at 0:00 does it now
+	end
 	send("draft")
 	return true
 end)
@@ -1403,6 +1406,12 @@ task.spawn(function()
 					local best = fromTheirList(slot.team) or draft:bestFor(slot.team) -- may wait on the saved lists
 					if best and draft:slot() == slot and draft.phase == "live" and not draft.pending and draft.expired then
 						submit(best.id, nil, true, false)
+					elseif not best then
+						for _, player in Players:GetPlayers() do
+							if Access.role(player, Config) == "admin" then
+								tell(player, `Nobody left fits the {teams[slot.team].Nick}' star cap. Pick for them or skip them.`)
+							end
+						end
 					end
 				end)
 			end

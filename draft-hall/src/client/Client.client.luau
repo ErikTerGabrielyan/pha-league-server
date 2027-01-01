@@ -28,13 +28,33 @@ local hud = Ui.new("ScreenGui", { Name = "DraftHud", ResetOnSpawn = false, Displ
 local bar = Ui.new("Frame", { Name = "Bar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, 0, 0, 36) }, hud)
 Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, bar)
 local barCount = 0
+-- On a phone or tablet the row gets narrower instead of running under the jump button.
+local function fitBar()
+	local view = workspace.CurrentCamera.ViewportSize
+	local width = if hud.AbsoluteSize.X > 0 then math.min(hud.AbsoluteSize.X, view.X) else view.X -- without the phone's notch
+	local jump = if math.min(view.X, view.Y) <= 500 then 105 else 180
+	local shown = {}
+	for _, b in bar:GetChildren() do
+		if b:IsA("TextButton") and b.Visible then
+			table.insert(shown, b)
+		end
+	end
+	for _, b in shown do
+		b.Size = UDim2.fromOffset(math.clamp((width - 2 * jump - (#shown - 1) * 8) / #shown, 60, 150), 36)
+	end
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitBar)
 local function addButton(text: string, click: () -> ()): TextButton
 	barCount += 1
 	local b = Ui.new("TextButton", {
 		Text = text, Size = UDim2.fromOffset(150, 36), BackgroundColor3 = Ui.color.dark, TextColor3 = Ui.color.white, BorderSizePixel = 0,
-		FontFace = Ui.fonts.medium, TextSize = 18, LayoutOrder = barCount,
+		FontFace = Ui.fonts.medium, TextScaled = true, LayoutOrder = barCount,
 	}, bar)
+	Ui.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 9 }, b)
+	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, b)
 	b.Activated:Connect(click)
+	b:GetPropertyChangedSignal("Visible"):Connect(fitBar)
+	fitBar()
 	return b
 end
 
