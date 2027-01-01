@@ -1,6 +1,7 @@
 // The picture bars on #transactions posts: words first, then the bar on the same message. Off until staff turn them on.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { Collection } from 'discord.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
