@@ -48,9 +48,6 @@ deleted past `MEDIA_CACHE_MB` (default 100).
     node scripts/render-media.js <gameId> ...     # one or more games
     node scripts/render-media.js week standings   # the weekly images
 
-Teams with a `logoUrl` in `server/media/config/teams.json` show that logo as their badge (files in `server/media/assets/logos/`). Every
-other team shows its jersey. The player in a draft card always holds the jersey.
-
 The templates, fonts and jerseys live in `server/media/` (the same templates as the fbl-graphics project).
 Posed 3D renders in `server/media/assets/renders/<username>/` are used instead of the flat avatar when present.
 
