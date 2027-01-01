@@ -203,6 +203,10 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return venues.setStatus({ user, staff: actor.staff, team: body.teamId, status: body.status });
       case 'facility_invite':
         return venues.invite({ user, staff: actor.staff, team: body.teamId, guest: body.guestId, name: body.name });
+      case 'facility_challenge':
+        return venues.challenge({ user, staff: actor.staff, team: body.teamId, other: body.otherTeamId });
+      case 'facility_answer':
+        return venues.answer({ user, staff: actor.staff, team: body.teamId, other: body.otherTeamId, accept: body.accept === true });
       case 'facility_uninvite':
         return venues.uninvite({ user, staff: actor.staff, team: body.teamId, guest: body.guestId });
       default:

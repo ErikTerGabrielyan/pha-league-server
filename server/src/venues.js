@@ -9,6 +9,9 @@ const GONE_MS = 65_000; // three missed reports
 const PASS_MS = 5 * 60_000; // from pressing Join to arriving: a big place can load slowly
 const GUEST_MS = 12 * 3600_000; // an invite lasts an evening
 const GUESTS_MAX = 40;
+const ASK_MS = 15 * 60_000; // a challenge waits this long for an answer
+const SCRIM_MS = 2 * 3600_000; // after a yes, the visiting team can come in this long
+const ASKS_MAX = 5;
 const SERVERS_MAX = 200;
 
 const isId = (v) => /^[1-9]\d{0,19}$/.test(String(v ?? ''));
@@ -18,6 +21,14 @@ const num = (v, max) => (Number.isFinite(Number(v)) ? Math.min(Math.max(Math.rou
 export function createVenues({ db, league, now = () => Date.now() }) {
   const servers = new Map(); // job -> the last report of a server that is open now
   const passes = new Map(); // roblox id -> Map(team -> until): pressed Join on a facility in the hub and hasn't arrived yet
+
+  const asks = new Map(); // "DCP>NYH" -> until: DCP challenged NYH, who hasn't answered
+  const scrims = new Map(); // "DCP>NYH" -> until: NYH said yes, so DCP may visit NYH's facility
+  const pairs = (map) => {
+    for (const [pair, until] of map) if (until <= now()) map.delete(pair);
+    return [...map.keys()].map((pair) => pair.split('>'));
+  };
+  const visits = (from, to) => scrims.get(`${from}>${to}`) > now();
 
   const waiting = (user) => {
     const mine = passes.get(String(user));
@@ -77,6 +88,8 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     const theirs = Object.keys(teams)[0] ?? null;
     const guest = { role: 'guest', team: theirs };
     if (f.status === 'open' || (f.status === 'scrim' && theirs)) return guest;
+    const visiting = Object.keys(teams).find((t) => visits(t, f.team)); // their challenge was accepted
+    if (visiting) return { role: 'guest', team: visiting };
     const invited = await db('facility_guests').where({ team: f.team, roblox_user_id: String(user) }).where('until', '>', now()).first();
     return invited ? guest : { role: null, team: theirs };
   }
@@ -159,7 +172,50 @@ export function createVenues({ db, league, now = () => Date.now() }) {
       const a = await access(team, p.id, { staff: p.staff });
       roles[p.id] = { role: a.role, team: a.team };
     }
-    return { ok: true, status: team.status, roles, message: NO_ENTRY(team) };
+    return { ok: true, status: team.status, roles, message: NO_ENTRY(team), ...(await board(team.team)) };
+  }
+
+  /** What a facility's own panel shows: its guests, and the other teams with any challenge between them. */
+  async function board(code) {
+    const guests = (await db('facility_guests').where({ team: code }).where('until', '>', now()).orderBy('until')).map((g) => ({ id: g.roblox_user_id, name: g.player_name, minutes: Math.ceil((g.until - now()) / 60_000) }));
+    const settings = Object.fromEntries((await db('facilities')).map((f) => [f.team, f.status]));
+    const asked = pairs(asks);
+    const agreed = pairs(scrims);
+    const has = (list, a, b) => list.some(([from, to]) => from === a && to === b);
+    const teams = (await db('teams').where({ active: true }).whereNot({ code }).orderBy('name')).map((t) => ({
+      id: t.code,
+      name: t.name,
+      status: settings[t.code] ?? 'private',
+      online: open().filter((s) => s.team === t.code).reduce((n, s) => n + s.people.length, 0),
+      // what there is between the two teams, seen from this one
+      scrim: has(asked, t.code, code) ? 'asked_you' : has(agreed, code, t.code) ? 'go' : has(agreed, t.code, code) ? 'coming' : has(asked, code, t.code) ? 'waiting' : null,
+    }));
+    return { guests, teams };
+  }
+
+  /** One team asks another for a scrimmage. A yes lets the team that asked into the other's facility for two hours. */
+  async function challenge({ user, team, staff, other }) {
+    const from = await mine(user, team, staff);
+    const to = await facility(other);
+    if (from.team === to.team) throw new LeagueError('bad_request', "That's your own team.");
+    if (visits(from.team, to.team)) return `The ${to.name} already said yes. Head over to their facility.`;
+    if (asks.get(`${to.team}>${from.team}`) > now()) return answer({ user, team: from.team, staff, other: to.team, accept: true }); // both want it
+    const sent = pairs(asks).filter(([a]) => a === from.team);
+    if (!sent.some(([, b]) => b === to.team) && sent.length >= ASKS_MAX) throw new LeagueError('bad_request', `You can challenge ${ASKS_MAX} teams at a time.`);
+    asks.set(`${from.team}>${to.team}`, now() + ASK_MS);
+    const there = open().some((s) => s.team === to.team && s.people.length);
+    return there ? `The ${to.name} have been challenged. They have 15 minutes to answer.` : `The ${to.name} have been challenged, but nobody is at their facility right now. It waits for 15 minutes.`;
+  }
+  async function answer({ user, team, staff, other, accept }) {
+    const to = await mine(user, team, staff);
+    const from = await facility(other);
+    const pair = `${from.team}>${to.team}`;
+    if (!(asks.get(pair) > now())) throw new LeagueError('bad_request', `The ${from.name} have no challenge waiting.`);
+    asks.delete(pair);
+    if (!accept) return `You turned down the ${from.name}.`;
+    asks.delete(`${to.team}>${from.team}`);
+    scrims.set(pair, now() + SCRIM_MS);
+    return `Scrimmage on. The ${from.name} can join you here for the next 2 hours.`;
   }
 
   /** Who may change a facility: everyone on the team. Taking back invites and the rest follow the same rule. */
@@ -215,12 +271,12 @@ export function createVenues({ db, league, now = () => Date.now() }) {
           teamId: t.code,
           status,
           mine: !!teams[t.code],
-          canJoin: staff || !!teams[t.code] || invited.has(t.code) || status === 'open' || (status === 'scrim' && Object.keys(teams).length > 0),
+          canJoin: staff || !!teams[t.code] || invited.has(t.code) || status === 'open' || (status === 'scrim' && Object.keys(teams).length > 0) || Object.keys(teams).some((m) => visits(m, t.code)),
           ...(busy ? { ...out(busy), online: here.reduce((n, s) => n + s.people.length, 0), players: here.flatMap((s) => s.people.map((p) => p.name)) } : { online: 0, max: 0, players: [], since: null, game: null }),
         };
       }),
     };
   }
 
-  return { enter, claim, beat, setStatus, invite, uninvite, view };
+  return { enter, claim, beat, setStatus, invite, uninvite, challenge, answer, view };
 }
