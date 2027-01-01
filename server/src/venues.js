@@ -17,7 +17,14 @@ const num = (v, max) => (Number.isFinite(Number(v)) ? Math.min(Math.max(Math.rou
 
 export function createVenues({ db, league, now = () => Date.now() }) {
   const servers = new Map(); // job -> the last report of a server that is open now
-  const passes = new Map(); // roblox id -> { team, until }: pressed Join on a facility in the hub
+  const passes = new Map(); // roblox id -> Map(team -> until): pressed Join on a facility in the hub and hasn't arrived yet
+
+  const waiting = (user) => {
+    const mine = passes.get(String(user));
+    for (const [team, until] of mine ?? []) if (until < now()) mine.delete(team);
+    if (mine && !mine.size) passes.delete(String(user));
+    return [...(passes.get(String(user))?.keys() ?? [])];
+  };
 
   const open = () => {
     for (const [job, s] of servers) if (now() - s.seen > GONE_MS) servers.delete(job);
@@ -81,8 +88,9 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     const f = await facility(team);
     const a = await access(f, user, { staff });
     if (!a.role) throw new LeagueError('forbidden', NO_ENTRY(f));
-    for (const [id, p] of passes) if (p.until < now()) passes.delete(id);
-    passes.set(String(user), { team: f.team, until: now() + PASS_MS });
+    for (const id of [...passes.keys()]) waiting(id);
+    if (!passes.has(String(user))) passes.set(String(user), new Map());
+    passes.get(String(user)).set(f.team, now() + PASS_MS);
     return { serverId: f.server_id, team: f.team, name: f.name };
   }
 
@@ -95,12 +103,18 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     if (!key) throw new LeagueError('bad_request', 'This is not a team server.');
     let f = await db('facilities').where({ private_server_id: key }).orWhere({ server_id: key }).first();
     if (!f) {
-      const pass = passes.get(String(user));
-      if (!pass || pass.until < now()) throw new LeagueError('forbidden', 'Open a team facility from the FBL Hub.');
-      f = await facility(pass.team);
+      const teams = waiting(user);
+      if (!teams.length) throw new LeagueError('forbidden', 'Open a team facility from the FBL Hub.');
+      if (teams.length > 1) {
+        // They pressed Join on two teams, so this server could be either one's. A wrong answer would stick: start over.
+        passes.delete(String(user));
+        throw new LeagueError('forbidden', 'You pressed Join on two facilities. Pick one again in the FBL Hub.');
+      }
+      f = await facility(teams[0]);
       // Consoles with cross-play off get their own server with the same ID, so the newest one may take over.
       await db('facilities').where({ team: f.team }).update({ private_server_id: key });
     }
+    passes.get(String(user))?.delete(f.team); // they have arrived
     const t = await teamRow(f.team);
     return { id: t.code, name: t.name, color: t.primary_color ?? null, color2: t.secondary_color ?? null };
   }
@@ -141,6 +155,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     if (!team) return { ok: true };
     const roles = {};
     for (const p of people) {
+      passes.get(p.id)?.delete(team.team); // they have arrived
       const a = await access(team, p.id, { staff: p.staff });
       roles[p.id] = { role: a.role, team: a.team };
     }

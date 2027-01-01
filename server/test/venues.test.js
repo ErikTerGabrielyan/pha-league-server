@@ -146,3 +146,18 @@ test('bad reports are refused', async () => {
   assert.equal((await post('/v1/venues/beat', { job: 'x', kind: 'zoo' })).status, 400);
   assert.equal((await post('/v1/venues/beat', { job: 'x', kind: 'arena', players: 'many', game: 'yes' })).status, 200);
 });
+
+test('pressing Join on two teams never gives a new server to the wrong one', async () => {
+  clock += 10 * 60_000;
+  const staff = { staff: true };
+  await enter('999', 'DCP', staff);
+  await enter('999', 'NYH', staff);
+  assert.equal((await post('/v1/venues/claim', { psid: 'either', user: '999' })).status, 403);
+  await enter('999', 'NYH', staff);
+  assert.equal((await post('/v1/venues/claim', { psid: 'either', user: '999' })).id, 'NYH', 'joining once more settles it');
+  // somebody who already arrived at one facility can go on to a new one right away
+  await enter('999', 'DCP', staff);
+  await beat(['999']);
+  await enter('999', 'NYH', staff);
+  assert.equal((await post('/v1/venues/claim', { psid: 'newer', user: '999' })).id, 'NYH');
+});
