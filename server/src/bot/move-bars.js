@@ -3,9 +3,10 @@
 // /move-bars: staff turn them on, switch the background and preview them. Off until staff turn them on.
 import fs from 'node:fs';
 import path from 'node:path';
-import { EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { EmbedBuilder, MessageFlags, PermissionFlagsBits, escapeMarkdown } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
+import { BACKGROUNDS_DIR } from '../media.js';
 import { lacking } from './post-commands.js';
 import { isStaff } from './office-bot.js';
 import { theme } from './theme.js';
@@ -19,11 +20,11 @@ const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'we
 
 /** A roster move as the bar template wants it. tx is the saved transaction, team the team object it names. */
 export function moveOf(tx, team, robloxUserId = null, extra = {}) {
-  return { type: tx.type.toLowerCase(), player: tx.player, robloxUserId, team, role: ROLES[tx.role] ?? null, ...extra };
+  return { type: tx.type.toLowerCase(), player: tx.player, robloxUserId, team, role: ROLES[tx.role] ?? null, stars: tx.stars ?? null, ...extra };
 }
 export const tradeMoves = (moved, teams) => moved.map((m) => ({ type: 'trade', player: m.player, robloxUserId: m.robloxUserId, from: teams[m.from], team: teams[m.to] }));
 
-/** What a screen reader says, and what shows when someone opens the picture. */
+/** The move in words: the picture's description for screen readers, and the small line above it. */
 const wordsFor = (m) =>
   ({
     signup: `${m.player} signed up for ${m.season}`,
@@ -35,7 +36,10 @@ const wordsFor = (m) =>
     fire: `${m.player} let go by ${m.team?.name}`,
   })[m.type];
 
-const savedDir = (media) => path.join(media.dir, 'bar-backgrounds');
+/** Small grey text above the bar, so a move can still be found by searching Discord, with the rating the bar leaves out. */
+const lineFor = (moves) => moves.map((m) => `-# ${escapeMarkdown(wordsFor(m))}${m.stars === null || m.stars === undefined ? '' : ` · ${m.stars}★`}`).join('\n').slice(0, 2000);
+
+const savedDir = (media) => path.join(media.dir, BACKGROUNDS_DIR);
 function lookFor(media, bars, type) {
   const look = bars.looks[SAME_LOOK[type] ?? type] ?? bars.look;
   if (LOOKS[look]) return look;
@@ -66,7 +70,7 @@ export async function postMove(client, embed, moves, { media = null, settings = 
       if (client.user && channel.permissionsFor && !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.AttachFiles)) throw new Error('I need Attach Files in #transactions');
       const { file, files } = await barFiles(media, moves, bars);
       try {
-        await message.edit({ embeds: [], files, allowedMentions: { parse: [] } });
+        await message.edit({ content: lineFor(moves), embeds: [], files, allowedMentions: { parse: [] } });
       } finally {
         fs.rmSync(file, { force: true });
       }

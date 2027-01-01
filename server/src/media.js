@@ -67,6 +67,9 @@ export function mediaDir() {
   return path.resolve('data', 'media');
 }
 
+/** Staff's own bar backgrounds. They live beside the cache but can't be drawn again, so pruning leaves them alone. */
+export const BACKGROUNDS_DIR = 'bar-backgrounds';
+
 /** Delete the oldest cached folders/files until the cache is under the cap (default 100 MB). */
 export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) {
   if (!fs.existsSync(dir)) return 0;
@@ -77,6 +80,7 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
     return fs.readdirSync(p).reduce((s, f) => s + sizeOf(path.join(p, f)), 0);
   };
   for (const name of fs.readdirSync(dir)) {
+    if (name === BACKGROUNDS_DIR) continue;
     const p = path.join(dir, name);
     const st = fs.statSync(p);
     entries.push({ p, size: sizeOf(p), at: st.mtimeMs });

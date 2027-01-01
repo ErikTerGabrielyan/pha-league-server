@@ -14,7 +14,7 @@ import { createOffice } from '../src/office.js';
 import { createDraft } from '../src/draft.js';
 import { createHub } from '../src/hub.js';
 import { createSignups } from '../src/signups.js';
-import { createMedia, wireMedia } from '../src/media.js';
+import { createMedia, pruneCache, wireMedia } from '../src/media.js';
 import { createSettings } from '../src/settings.js';
 import { config } from '../src/config.js';
 import { checkSetup } from '../src/bot/check-setup.js';
@@ -115,6 +115,7 @@ test('signing, trade and release: words first, then the bar on the same message'
   await until(() => sent[0].edits.length);
   const [edit] = sent[0].edits;
   assert.deepEqual(edit.embeds, []);
+  assert.equal(edit.content, '-# BarTest2 signed by Phoenix Prophecy · 1★'); // still searchable, with the rating
   assert.deepEqual(edit.allowedMentions, { parse: [] });
   assert.match(edit.files[0].description, /BarTest2 signed by Phoenix Prophecy/);
   assert.equal(fs.existsSync(edit.files[0].attachment), false); // tidied up after sending
@@ -204,6 +205,13 @@ test('backgrounds: a built-in look, one per kind of move, or your own picture', 
   assert.match((await bars({ sub: 'background', image: { url, size: 9e6, contentType: 'image/png' } })).said, /4 MB/);
   await bars({ sub: 'background', image: { url, size: 7, contentType: 'image/png' } });
   assert.equal(await look('trade'), `data:image/png;base64,${Buffer.from('PICTURE').toString('base64')}`); // for all moves, so the trade choice went
+  // Clearing out the cache never takes staff's picture with it.
+  const old = path.join(media.dir, 'games');
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(path.join(old, 'x.png'), 'x');
+  pruneCache(media.dir, 0);
+  assert.equal(fs.existsSync(old), false);
+  assert.match(await look('trade'), /^data:/);
   await bars({ sub: 'background', look: 'breakaway' });
   srv.close();
   assert.deepEqual(fs.readdirSync(path.join(media.dir, 'bar-backgrounds')), []);
