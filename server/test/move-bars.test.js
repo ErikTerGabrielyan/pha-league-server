@@ -14,7 +14,7 @@ import { createOffice } from '../src/office.js';
 import { createDraft } from '../src/draft.js';
 import { createHub } from '../src/hub.js';
 import { createSignups } from '../src/signups.js';
-import { PICTURES, createMedia, memoryDetail, pruneCache, wireMedia } from '../src/media.js';
+import { PICTURES, createMedia, memoryDetail, memoryLimitMb, pruneCache, wireMedia } from '../src/media.js';
 import { createSettings } from '../src/settings.js';
 import { config } from '../src/config.js';
 import { checkSetup } from '../src/bot/check-setup.js';
@@ -283,6 +283,12 @@ test('FBL starts with bars on, once: only if it can post and draw, and never ove
   assert.deepEqual(await settings.get('move_bars'), { on: true, signups: true });
   await go();
   assert.equal(barsStatus(), 'on');
+  fail = true;
+  await go();
+  assert.equal(barsStatus(), "on, but it can't draw");
+  fail = false;
+  await go();
+  assert.equal(barsStatus(), 'on');
   await settings.setMoveBars({ on: false });
   await go();
   assert.equal(barsStatus(), 'off');
@@ -305,5 +311,9 @@ test('the memory report reads what the host gives and never breaks /health', () 
   const { server, ...m } = memoryDetail(dir);
   assert.deepEqual(m, { max: 954, high: null, used: null, peak: null });
   assert.ok(server > 0);
+  // Railway's soft limit is lower than what the plan gives. Only the hard one decides if there's room for pictures.
+  fs.writeFileSync(path.join(dir, 'memory.high'), '456130560\n');
+  assert.equal(memoryDetail(dir).high, 435);
+  assert.equal(memoryLimitMb(memoryDetail(dir)), 954);
   fs.rmSync(dir, { recursive: true });
 });

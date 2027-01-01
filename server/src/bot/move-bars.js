@@ -239,7 +239,7 @@ export async function handleMoveBars(interaction, { settings, media, league, lin
 // How FBL's bars start out. Erik asked for them to be set up without running the commands.
 const FBL_START = { on: true, signups: true };
 let setup = null;
-/** For /health: 'on', 'off', or why the first setup left them off. */
+/** For /health: 'on', 'off', why the first setup left them off, or that they're on but this server can't draw. */
 export const barsStatus = () => setup;
 
 /**
@@ -263,9 +263,17 @@ export async function setUpBars(client, { settings, media, league, cfg = config,
         }
       }
     }
-    if (await settings.get('move_bars')) setup = `${(await settings.moveBars()).on ? 'on' : 'off'}${fresh ? ', just set up' : ''}`;
+    if (!(await settings.get('move_bars'))) return;
+    setup = `${(await settings.moveBars()).on ? 'on' : 'off'}${fresh ? ', just set up' : ''}`;
+    if (setup === 'on') {
+      // Draw one on every start, so a server that can't is noticed before a move goes out without its bar.
+      setup = "on, but it can't draw";
+      const { file } = await barFiles(media, [{ ...(await sample({ league, user: client.user })), type: 'trade' }], await settings.moveBars());
+      fs.rmSync(file, { force: true });
+      setup = 'on';
+    }
   } catch (err) {
-    setup = "off: couldn't draw a bar";
+    setup = setup?.startsWith('on') ? "on, but it can't draw" : "off: couldn't draw a bar";
     logger.warn(`[bars] not set up: ${err.message}`);
   }
   logger.log(`[bars] ${setup}`);

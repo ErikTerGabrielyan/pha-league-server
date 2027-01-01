@@ -25,7 +25,10 @@ const WEEK_MS = 7 * 24 * 3600 * 1000;
 // Chromium needs a few hundred MB. On a host with less than this in all, images are refused rather than risk the
 // host stopping the whole server for running out of memory.
 const MIN_MEMORY_MB = 700;
-export function memoryLimitMb() {
+export function memoryLimitMb(detail = memoryDetail()) {
+  // Node reports whichever is lower, the hard limit or the soft one. Passing the soft one only slows things down for a
+  // moment, and Railway can set it well under what the plan gives, so the hard limit decides.
+  if (detail.max) return detail.max;
   const limit = process.constrainedMemory?.() ?? 0;
   return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
 }
