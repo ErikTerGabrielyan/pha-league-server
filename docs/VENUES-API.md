@@ -48,7 +48,7 @@ Answers `{ "ok": true }`. A facility also hears `status`, `roles` (`{ "<user id>
 `scrim` is what there is between the two teams, seen from this one: `asked_you`, `waiting` (this team asked), `go` (they said yes, this team may visit), `coming` (this team said yes) or null.
 
 ## Challenges
-Through `POST /v1/hub/action`, by anyone on the team: `facility_challenge` `{ "otherTeamId" }` and `facility_answer` `{ "otherTeamId", "accept" }`. A challenge waits 15 minutes. A yes lets the team that asked into the other's facility as guests for 2 hours, even while it's private. Two challenges that cross count as a yes. They are kept in memory, so a restart forgets them.
+Through `POST /v1/hub/action`, by anyone on the team: `facility_challenge` `{ "otherTeamId" }` and `facility_answer` `{ "otherTeamId", "accept" }`. A challenge waits 15 minutes. After a no, the same team can ask again 5 minutes later. A yes lets the team that asked into the other's facility as guests for 2 hours, even while it's private. Two challenges that cross count as a yes. They are kept in memory, so a restart forgets them.
 
 ## In GET /v1/hub
 ```jsonc

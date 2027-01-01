@@ -12,6 +12,7 @@ const GUESTS_MAX = 40;
 const ASK_MS = 15 * 60_000; // a challenge waits this long for an answer
 const SCRIM_MS = 2 * 3600_000; // after a yes, the visiting team can come in this long
 const ASKS_MAX = 5;
+const NO_MS = 5 * 60_000; // after a no, before the same team can ask again
 const SERVERS_MAX = 200;
 
 const isId = (v) => /^[1-9]\d{0,19}$/.test(String(v ?? ''));
@@ -24,6 +25,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
 
   const asks = new Map(); // "DCP>NYH" -> until: DCP challenged NYH, who hasn't answered
   const scrims = new Map(); // "DCP>NYH" -> until: NYH said yes, so DCP may visit NYH's facility
+  const refused = new Map(); // "DCP>NYH" -> until: NYH said no to DCP
   const pairs = (map) => {
     for (const [pair, until] of map) if (until <= now()) map.delete(pair);
     return [...map.keys()].map((pair) => pair.split('>'));
@@ -200,6 +202,8 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     if (from.team === to.team) throw new LeagueError('bad_request', "That's your own team.");
     if (visits(from.team, to.team)) return `The ${to.name} already said yes. Head over to their facility.`;
     if (asks.get(`${to.team}>${from.team}`) > now()) return answer({ user, team: from.team, staff, other: to.team, accept: true }); // both want it
+    pairs(refused); // drops the old ones
+    if (refused.has(`${from.team}>${to.team}`)) throw new LeagueError('bad_request', `The ${to.name} just said no. You can ask again in a few minutes.`);
     const sent = pairs(asks).filter(([a]) => a === from.team);
     if (!sent.some(([, b]) => b === to.team) && sent.length >= ASKS_MAX) throw new LeagueError('bad_request', `You can challenge ${ASKS_MAX} teams at a time.`);
     asks.set(`${from.team}>${to.team}`, now() + ASK_MS);
@@ -212,7 +216,10 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     const pair = `${from.team}>${to.team}`;
     if (!(asks.get(pair) > now())) throw new LeagueError('bad_request', `The ${from.name} have no challenge waiting.`);
     asks.delete(pair);
-    if (!accept) return `You turned down the ${from.name}.`;
+    if (!accept) {
+      refused.set(pair, now() + NO_MS);
+      return `You turned down the ${from.name}.`;
+    }
     asks.delete(`${to.team}>${from.team}`);
     scrims.set(pair, now() + SCRIM_MS);
     return `Scrimmage on. The ${from.name} can join you here for the next 2 hours.`;

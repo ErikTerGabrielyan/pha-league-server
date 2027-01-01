@@ -179,6 +179,8 @@ test('teams challenge each other, and a yes lets the visitors in for two hours',
   assert.equal((await act('400', 'facility_answer', { teamId: 'DCP', otherTeamId: 'NYH', accept: true })).status, 403, "a team can't answer for the other");
   assert.equal((await act('100', 'facility_answer', { otherTeamId: 'NYH', accept: false })).status, 200);
   assert.equal((await enter('400')).status, 403, 'a no changes nothing');
+  assert.equal((await act('400', 'facility_challenge', { otherTeamId: 'DCP' })).status, 400, 'not again right after a no');
+  clock += 5 * 60_000;
   await act('400', 'facility_challenge', { otherTeamId: 'DCP' });
   assert.match((await act('100', 'facility_answer', { otherTeamId: 'NYH', accept: true })).message, /Scrimmage on/);
   assert.equal(await between('DCP', 'NYH'), 'coming');
