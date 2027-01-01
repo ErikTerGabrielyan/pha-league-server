@@ -168,7 +168,7 @@ export function createReminders({ db, league, linking, settings, logger = consol
     if (g.status !== 'scheduled' || now() > Number(g.starts_at) + LATE_MS) throw new LeagueError('game_started', 'Check-in for that game is closed.');
     if (Number(g.starts_at) !== Number(at)) throw new LeagueError('game_moved', `That game moved to ${ts(Number(g.starts_at), 'F')}. You'll get a new check-in for it.`);
     const links = await linking.getLinksByDiscord(discordUserId);
-    if (!links.length) throw new LeagueError('not_linked', 'Link your Roblox account first: join the game, get your code, then use /link here.');
+    if (!links.length) throw new LeagueError('not_linked', 'Link your Roblox account first: join the game, get your code, then use /link in Discord.');
     const wanted = new Set(links.flatMap((l) => [String(l.robloxUserId), l.robloxUsername.toLowerCase()]));
     for (const team of [g.away, g.home]) {
       for (const p of await league.activeRoster(Number(g.season), team)) {

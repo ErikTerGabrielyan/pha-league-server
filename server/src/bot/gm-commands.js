@@ -20,7 +20,7 @@ async function myTeam(interaction, office, actor) {
     if (!mine.includes(asked.toUpperCase())) throw new LeagueError('forbidden', "You don't run that team.");
     return asked.toUpperCase();
   }
-  if (!mine.length) throw new LeagueError('forbidden', actor.robloxUserId ? "You don't run a team. League staff set owners with /team-owner." : 'Link your Roblox account first: join the game, get your code, then use /link here.');
+  if (!mine.length) throw new LeagueError('forbidden', actor.robloxUserId ? "You don't run a team. League staff set owners with /team-owner." : 'Link your Roblox account first: join the game, get your code, then use /link in Discord.');
   if (mine.length > 1) throw new LeagueError('bad_request', `You run ${mine.join(' and ')}. Fill in my_team to say which one this is for.`);
   return mine[0];
 }

@@ -3,6 +3,7 @@ import { memoryLimitMb } from '../media.js';
 import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
+import { linkChannels } from './link-channel.js';
 import { POST_KINDS } from '../settings.js';
 
 export const CHANNEL_NEEDS = [
@@ -80,6 +81,10 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
     const lacks = needs.filter(([, bit]) => !ch.permissionsFor(me)?.has(bit)).map(([n]) => n);
     add(!lacks.length, lacks.length ? `${label} <#${id}>: I need ${lacks.join(', ')}` : `${label}: <#${id}>`);
   }
+
+  const linkIn = linkChannels(guild, cfg);
+  if (linkIn.length) add(true, `/link only works in ${linkIn.map((c) => `<#${c.id}>`).join(' and ')}`);
+  else if (cfg.linkChannelId || cfg.linkChannelName) add(false, `I can't find ${cfg.linkChannelId ? 'the link channel' : `#${cfg.linkChannelName}`}, so /link works in every channel`);
 
   const intents = guild.client?.options?.intents;
   if (cfg.resultsChannelIds.length && intents) {

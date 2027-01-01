@@ -45,6 +45,8 @@ export const config = {
   createTeamRoles: (process.env.CREATE_TEAM_ROLES ?? 'true') !== 'false',
   setNickname: (process.env.SET_NICKNAME ?? 'true') !== 'false',
   linkChannelId: process.env.LINK_CHANNEL_ID || '', // optional: only allow /link in this channel
+  // Used when LINK_CHANNEL_ID is empty: /link is kept to the channel with this name. Empty, or no such channel = anywhere.
+  linkChannelName: process.env.LINK_CHANNEL_NAME ?? 'bot-commands',
   staffChannelId: process.env.STAFF_CHANNEL_ID || '', // optional: owners' team name, colour and logo requests go here
   logChannelId: process.env.LINK_LOG_CHANNEL_ID || '', // optional: staff log of links/unlinks
 

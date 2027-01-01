@@ -10,6 +10,7 @@ import { handleNewSeason, handleExportHistory } from './season-commands.js';
 import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
+import { linkElsewhere } from './link-channel.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
@@ -101,9 +102,10 @@ async function staffLog(client, text) {
 }
 
 async function handleLink(interaction, linking, league, logger) {
-  if (config.linkChannelId && interaction.channelId !== config.linkChannelId) {
+  const go = linkElsewhere(interaction);
+  if (go) {
     return interaction.reply({
-      content: `Use this command in <#${config.linkChannelId}>.`,
+      content: `Use \`/link\` in <#${go.id}>. Your code still works there.`,
       flags: MessageFlags.Ephemeral,
     });
   }

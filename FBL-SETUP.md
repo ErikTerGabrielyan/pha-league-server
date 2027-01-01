@@ -54,7 +54,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | To... | Use |
 |---|---|
 | See what's still missing | `/check-setup` |
-| Link an account | `/link code` with the code shown in the game |
+| Link an account | `/link code` in #bot-commands, with the code shown in the game |
 | Undo a bad link | `/unlink` |
 | Sign, release, trade | `/sign`, `/release`, `/trade` |
 | Set a team's owner | `/team-owner team:TOR member:@someone` |

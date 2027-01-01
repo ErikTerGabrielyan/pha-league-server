@@ -11,7 +11,7 @@ const channelRef = (id, fallback) => (id ? `<#${id}>` : fallback);
 export function buildWelcomeEmbed(cfg = config) {
   const short = cfg.leagueShort;
   const game = cfg.gameName || `${short} game`;
-  const linkChannel = channelRef(cfg.linkChannelId, '#link-account');
+  const linkChannel = channelRef(cfg.linkChannelId, cfg.linkChannelName ? `#${cfg.linkChannelName}` : 'any channel');
   const help = cfg.helpChannelId ? `Ask in <#${cfg.helpChannelId}>` : 'Ask staff';
   const ttl = Math.round(cfg.codeTtlSeconds / 60);
   const alts = cfg.maxAltsPerDiscord;
