@@ -45,6 +45,11 @@ return {
 		-- Once the league server is connected, folded teams are taken out and new teams are added at the end.
 		Order = { "EDM", "NOR", "PHX", "PHI", "KYO", "TOR" },
 
+		-- Players can rank the three teams they'd most like to be drafted by. Owners, coaches and admins see that in
+		-- Scouting; nobody else is sent it. While practising, and only until the league has real answers, true makes some
+		-- up so there's something to look at. They are marked SAMPLE. Never used in live mode.
+		SampleChoices = true,
+
 		-- The live lottery on stage. How many balls each team has is set on the panel's Lottery tab; it starts at one each,
 		-- so every team has the same chance.
 		Lottery = {

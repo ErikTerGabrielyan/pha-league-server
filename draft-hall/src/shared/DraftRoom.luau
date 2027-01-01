@@ -24,6 +24,7 @@ local LIST = 430 -- width of the player list
 local ROW = 58
 local SAVE = 38 -- width of the star that saves a player
 local compact = false
+local choiceChip = false -- the "Want us" filter is there: only for whoever runs a team
 local reading = false -- on a phone: a player's page is open instead of the list
 
 local state: any = nil
@@ -98,6 +99,13 @@ local function field(p: any): boolean
 	return p.position == "Anywhere" or p.plays ~= "Goalkeeper"
 end
 
+-- Where a team is on a player's list of favorites: 1, 2 or 3. Only owners, coaches and admins are ever sent these.
+local function choiceOf(id: string, entry: any?): number?
+	local list = state.choices and state.choices.list[id]
+	return if list and entry then table.find(list, entry.team.Code) else nil
+end
+local CHOICE = { "1ST CHOICE", "2ND CHOICE", "3RD CHOICE" }
+
 local function savedAt(id: string): number?
 	for i, s in saved do
 		if s.id == id then
@@ -158,12 +166,21 @@ local function results(entry: any?): { any }
 			ok = ok and goalie(p)
 		elseif filter == "field" then
 			ok = ok and field(p)
+		elseif filter == "wants" then
+			ok = ok and choiceOf(p.id, entry) ~= nil
 		end
 		if ok then
 			table.insert(out, p)
 		end
 	end
 	table.sort(out, function(a, b)
+		if filter == "wants" then
+			-- Whoever has them first comes first.
+			local x, y = choiceOf(a.id, entry) or 9, choiceOf(b.id, entry) or 9
+			if x ~= y then
+				return x < y
+			end
+		end
 		if sort ~= "name" then
 			local x = if sort == "awards" then (a.awards or 0) + (a.titles or 0) else a[sort] or 0
 			local y = if sort == "awards" then (b.awards or 0) + (b.titles or 0) else b[sort] or 0
@@ -178,6 +195,7 @@ end
 
 -- ---------------------------------------------------------------- drawing
 local render: () -> ()
+local refit: () -> () -- lays the window out again when the screen, or what this person may see, changes
 
 local function choose(id: string)
 	selected = id
@@ -253,7 +271,7 @@ local function drawList(entry: any?)
 	local found = results(entry)
 	local key = table.concat({ tostring(compact), filter, sort, search.Text, selected or "", if entry then tostring(entry.used) .. entry.team.Code else "" }, "|")
 	for _, p in found do
-		key ..= `{p.id}{p.stars}{p.position}{savedAt(p.id)}{p.takenBy and p.takenBy.Code}`
+		key ..= `{p.id}{p.stars}{p.position}{choiceOf(p.id, entry)}{savedAt(p.id)}{p.takenBy and p.takenBy.Code}`
 	end
 	if key == listKey then
 		return
@@ -282,7 +300,13 @@ local function drawList(entry: any?)
 		local ok = fits(p, entry)
 		Ui.head(row, 12, 6, 41, p.id)
 		Ui.text(row, { Text = p.name, X = 64, Y = 3, W = R - 202 - SAVE - (if filter == "saved" then 34 else 0), Size = 28, Fit = true, Color = if ok then C.text else C.muted })
-		Ui.text(row, { Text = Util.position(p), X = 64, Y = 29, W = R - 202 - SAVE, Size = 19, Color = C.muted, Weight = "regular" })
+		-- They want to play for this team.
+		local choice = choiceOf(p.id, entry)
+		if choice then
+			Ui.tag(row, 64, 30, 88, 20, CHOICE[choice], if choice == 1 then C.accent else C.dark)
+		end
+		local px = if choice then 160 else 64
+		Ui.text(row, { Text = Util.position(p), X = px, Y = 29, W = R - 138 - SAVE - px - (if filter == "saved" then 34 else 0), Size = 19, Color = C.muted, Weight = "regular", Fit = true })
 		Ui.text(row, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = R - 134 - SAVE, Y = 3, W = 116, Size = 28, Align = "Right", Color = if not ok then C.bad elseif p.stars then C.text else C.muted })
 		local stat = if not ok then "Over your cap"
 			elseif p.rookie then "First season"
@@ -350,6 +374,26 @@ local function drawDetail(entry: any?, p: any?)
 	local place = Ui.box(detail, 208, 66, 200, 32, C.dark)
 	Ui.text(place, { Text = string.upper(Util.position(p)), X = 10, Y = 0, W = 180, H = 32, Size = 24, Align = "Center", Color = C.white, Fit = true })
 	Ui.stars(detail, 424, 67, 30, p.stars)
+	-- The teams they'd most like to be drafted by.
+	local wants = state.choices and state.choices.list[p.id]
+	local down = 0
+	if wants and #wants > 0 then
+		down = 48
+		Ui.text(detail, { Text = if state.choices.sample then "TOP 3 TEAMS (SAMPLE)" else "TOP 3 TEAMS", X = 0, Y = 200, W = 186, H = 38, Size = 30, Fit = true })
+		local cw = (w - 208 - 16) / 3
+		for i, code in wants do
+			local team = state.rosters[code] and state.rosters[code].team
+			if team then
+				local own = entry ~= nil and entry.team.Code == code
+				local color = if own then Util.block(team) else C.panel
+				local ink = if own then Util.ink(color) else C.text
+				local chip = Ui.box(detail, 208 + (i - 1) * (cw + 8), 198, cw, 40, color)
+				Ui.text(chip, { Text = tostring(i), X = 10, Y = 0, W = 20, H = 40, Size = 34, Color = ink })
+				Ui.crest(chip, 34, 5, 30, team, color)
+				Ui.text(chip, { Text = if own then "YOUR TEAM" else string.upper(team.Nick), X = 72, Y = 0, W = cw - 80, H = 40, Size = 28, Color = ink, Fit = true })
+			end
+		end
+	end
 	if not profile then
 		Ui.text(detail, { Text = if profile == false then "Loading their history..." else "Their history didn't load. Choose them again to retry.", X = 208, Y = 112, W = w - 208, Size = 28, Color = C.muted, Weight = "medium" })
 		return
@@ -381,7 +425,7 @@ local function drawDetail(entry: any?, p: any?)
 	end
 	local tw = (w - 32) / 5
 	for i, k in keys do
-		local t = Ui.box(detail, (i - 1) * (tw + 8), 202, tw, 88, if i == 1 then C.accent else C.panel)
+		local t = Ui.box(detail, (i - 1) * (tw + 8), 202 + down, tw, 88, if i == 1 then C.accent else C.panel)
 		local ink = if i == 1 then Util.ink(C.accent) else C.text
 		Ui.box(t, 0, 0, tw, 3, C.text)
 		Ui.text(t, { Text = Util.commas(career[k[1]] or 0), X = 10, Y = 6, W = tw - 20, Size = 46, Color = ink })
@@ -393,7 +437,7 @@ local function drawDetail(entry: any?, p: any?)
 	end
 
 	-- Everything they've won, and every season they've played. Both scroll.
-	local y = 306
+	local y = 306 + down
 	local half = 290
 	local function scroller(x: number, sw: number, rows: number, size: number): Frame | ScrollingFrame
 		if compact then
@@ -473,7 +517,8 @@ local function infoText(entry: any?, up: boolean, p: any?): string
 		return `{p.name} would put you over the {d.cap} star cap`
 	elseif p then
 		local n, g = #entry.players, entry.goalies or 0
-		return `{Util.stars(entry.used + (p.stars or 0))} of {d.cap} stars after this pick. You have {n} player{if n == 1 then "" else "s"}, {if g == 0 then "no goalkeeper" else `{g} goalkeeper{if g == 1 then "" else "s"}`}.`
+		local choice = choiceOf(p.id, entry)
+		return `{if choice then `You're their {string.lower(CHOICE[choice])}{if state.choices.sample then " (sample)" else ""}. ` else ""}{Util.stars(entry.used + (p.stars or 0))} of {d.cap} stars after this pick. You have {n} player{if n == 1 then "" else "s"}, {if g == 0 then "no goalkeeper" else `{g} goalkeeper{if g == 1 then "" else "s"}`}.`
 	end
 	return ""
 end
@@ -576,7 +621,7 @@ render = function()
 	drawHeader(entry, up)
 	drawList(entry)
 	-- Redrawn only when it changes, so it doesn't jump back to the top while someone is reading.
-	local key = if p then `{compact}{p.id}{p.stars}{p.position}{profiles[p.id] ~= nil and profiles[p.id] ~= false}{profiles[p.id] == nil}{entry and entry.team.Primary}` else "none"
+	local key = if p then `{compact}{p.id}{p.stars}{p.position}{profiles[p.id] ~= nil and profiles[p.id] ~= false}{profiles[p.id] == nil}{entry and entry.team.Code}{entry and entry.team.Primary}{state.choices and state.choices.list[p.id] and table.concat(state.choices.list[p.id], ",")}{state.choices and state.choices.sample}` else "none"
 	if key ~= shownDetail then
 		shownDetail = key
 		drawDetail(entry, p)
@@ -630,6 +675,7 @@ function DraftRoom.set(newState: any)
 	if not window then
 		return
 	end
+	refit()
 	local entry, up = myTeam()
 	if openButton then
 		openButton.Text = if up and canPickNow() then "Make your pick" else "Scouting"
@@ -679,6 +725,15 @@ function DraftRoom.set(newState: any)
 		end
 	end
 	render()
+end
+
+-- Players' favorite teams arrived, or this person became (or stopped being) an owner or coach.
+function DraftRoom.choices(newState: any)
+	state = newState
+	if window then
+		refit()
+		render()
+	end
 end
 
 -- The crowd's calls changed: only the line that quotes them.
@@ -763,7 +818,13 @@ function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextBu
 				chips[`{kind}:{o[1]}`] = b
 			end
 		end
-		chipRow("filter", if compact then 64 else 58, { { "all", "All" }, { "fits", "Fits cap" }, { "field", "Field" }, { "goal", "Goalies" }, { "saved", "My list" } }, function(v)
+		local filters = { { "all", "All" }, { "fits", "Fits cap" }, { "field", "Field" }, { "goal", "Goalies" }, { "saved", "My list" } }
+		if choiceChip then
+			table.insert(filters, { "wants", "Want us" })
+		elseif filter == "wants" then
+			filter = "all"
+		end
+		chipRow("filter", if compact then 64 else 58, filters, function(v)
 			filter = v
 		end)
 		chipRow("sort", if compact then 166 else 91, SORTS, function(v)
@@ -781,11 +842,12 @@ function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextBu
 		foot = Ui.box(frame, 0, H - FOOT, W, FOOT)
 	end
 
-	local function fit()
+	function refit()
 		local v = camera.ViewportSize
 		local small = v.Y < 520 or v.X < 700
-		if small ~= compact or not header then
-			compact = small
+		local chip = state ~= nil and state.choices ~= nil and next(state.choices.list) ~= nil and (myTeam()) ~= nil
+		if small ~= compact or chip ~= choiceChip or not header then
+			compact, choiceChip = small, chip
 			reading = false
 			layout()
 			render()
@@ -793,8 +855,8 @@ function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextBu
 		-- On a phone it covers the row of buttons at the bottom; the bar at the top of the screen stays clear.
 		scale.Scale = math.clamp(math.min((v.Y - (if compact then 64 else 100)) / H, (v.X - 24) / W), 0.3, 1.4)
 	end
-	fit()
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	refit()
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(refit)
 	openButton = addButton("Scouting", DraftRoom.toggle)
 	task.spawn(function()
 		local sent, ok, kept = pcall(function()

@@ -160,6 +160,10 @@ local function onState(channel: string, data: any)
 		DraftRoom.calls()
 		return
 	end
+	if channel == "choices" then
+		DraftRoom.choices(state)
+		return
+	end
 	checkLogos()
 	Effects.on = state.screen.effects
 	Effects.soundOn = state.screen.sounds

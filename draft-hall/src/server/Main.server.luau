@@ -263,6 +263,83 @@ local payloads: { [string]: () -> any } = {
 	screen = screenPayload,
 }
 
+-- ---------------------------------------------------------------- who wants to play where
+local choices: { [string]: { string } } = {} -- user ID -> up to three team codes, favorite first, from the league
+local choicesSent: { [Player]: string } = {}
+
+-- Only teams in this draft, each once, three at most. Whatever the league sends, this is what comes out.
+local function cleanChoices(list: any): { string }
+	local out = {}
+	if type(list) == "table" then
+		for _, code in list do
+			if #out < 3 and type(code) == "string" and teams[code] and not table.find(out, code) and table.find(draft.order, code) then
+				table.insert(out, code)
+			end
+		end
+	end
+	return out
+end
+
+local function choicesPayload(): any
+	local out, real = {}, false
+	for id, list in choices do
+		local good = cleanChoices(list)
+		if #good > 0 then
+			out[id], real = good, true
+		end
+	end
+	if real or not practice or not Config.Draft.SampleChoices or #draft.order < 3 then
+		return { list = out, sample = false }
+	end
+	for _, p in draft.prospects do
+		-- The same made-up answer every time for the same player. One in four hasn't answered.
+		local roll = 7
+		for i = 1, #p.id do
+			roll = (roll * 31 + string.byte(p.id, i)) % 1000003
+		end
+		if roll % 4 > 0 then
+			local left = table.clone(draft.order)
+			table.sort(left)
+			local picked = {}
+			for _ = 1, 3 do
+				roll = (roll * 7919 + 101) % 1000003
+				table.insert(picked, table.remove(left, roll % #left + 1))
+			end
+			out[p.id] = cleanChoices(picked)
+		end
+	end
+	return { list = out, sample = true }
+end
+
+-- Owners and coaches of the teams in the draft, and admins.
+local function mayScoutChoices(player: Player): boolean
+	for _, code in draft.order do
+		if runsTeam(player, code) then
+			return true
+		end
+	end
+	return Access.role(player, Config) == "admin"
+end
+
+-- Sent one by one, so nobody else's game ever has it. Someone who stops being an owner or coach gets an empty list.
+local function sendChoices(only: Player?)
+	local payload = choicesPayload()
+	local lines = {}
+	for id, list in payload.list do
+		table.insert(lines, `{id}:{table.concat(list, ",")}`)
+	end
+	table.sort(lines)
+	local key = `{payload.sample}{table.concat(lines, "|")}`
+	for _, player in if only then { only } else Players:GetPlayers() do
+		local may = mayScoutChoices(player)
+		local mine = if may then key else ""
+		if player.Parent and (only or (choicesSent[player] or "") ~= mine) then
+			choicesSent[player] = mine
+			StateEvent:FireClient(player, "choices", if may then payload else { list = {}, sample = false })
+		end
+	end
+end
+
 local function send(...: string)
 	dirty = true
 	Mirror.touch()
@@ -271,6 +348,9 @@ local function send(...: string)
 	end
 	for _, channel in { ... } do
 		StateEvent:FireAllClients(channel, payloads[channel]())
+	end
+	if Mirror.hosting() and (table.find({ ... }, "rosters") or table.find({ ... }, "prospects")) then
+		task.spawn(sendChoices)
 	end
 end
 
@@ -1088,6 +1168,9 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 		for channel, payload in payloads do
 			StateEvent:FireClient(player, channel, payload())
 		end
+		if Mirror.hosting() then
+			task.spawn(sendChoices, player)
+		end
 		return true, role
 	end
 	if personal[name] then
@@ -1145,6 +1228,7 @@ Players.PlayerRemoving:Connect(function(player)
 	storeList(player)
 	lists[player], unsaved[player] = nil, nil
 	Access.forget(player)
+	choicesSent[player] = nil
 	allowance[player] = nil
 end)
 
@@ -1248,8 +1332,12 @@ function onLeagueData(data: any)
 			table.remove(draft.prospects, i)
 		end
 	end
+	choices = {}
 	for _, p in data.prospects or {} do
 		positions[p.id] = p.position or positions[p.id]
+		if type(p.wants) == "table" then
+			choices[p.id] = p.wants
+		end
 		local known = draft:findProspect(p.id)
 		if known then
 			if not (known :: any).rated then

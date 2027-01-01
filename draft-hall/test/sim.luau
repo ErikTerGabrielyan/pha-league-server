@@ -20,7 +20,7 @@ end
 
 -- One server with any number of clients, joined by the two remotes.
 local function world(options)
-	local w: any = { clients = {} }
+	local w: any = { clients = {}, sent = {} }
 	local server = Mock.side(roblox.deserializePlace(bytes), options)
 	w.server = server
 	local shared = server.game:GetService("ReplicatedStorage"):FindFirstChild("DraftHall")
@@ -43,7 +43,10 @@ local function world(options)
 		w[channel] = data
 	end
 	Mock.data(state).extra.FireClient = function(_, player, channel, data)
-		deliver(w.clients[player], channel, Mock.remoteCopy(data, channel))
+		local copy = Mock.remoteCopy(data, channel)
+		w.sent[player] = w.sent[player] or {}
+		w.sent[player][channel] = copy
+		if w.clients[player] then deliver(w.clients[player], channel, copy) end
 	end
 	local hand = shared.Remotes.Hand
 	w.hands = 0
@@ -967,6 +970,50 @@ for _, t in w.calls.top do check(t.by == nil and t.callers == nil, "nobody sees 
 check(texts(main):find("50%%") and texts(main):find("2 calls"), "the crowd's share is on the clock screen")
 snap(ec, "clock-calls")
 
+-- Players' top three teams: for owners, coaches and admins only.
+check(w.choices == nil, "never sent to everyone")
+local function told(player) -- the last list this player's game was sent
+	return w.sent[player].choices
+end
+check(told(fan) and next(told(fan).list) == nil and not told(fan).sample, "a fan is sent nothing")
+local theirs = told(owner)
+check(theirs.sample and next(theirs.list), "without real answers, practice shows samples")
+local n1, some
+for id, list in theirs.list do
+	check(#list == 3 and list[1] ~= list[2] and list[2] ~= list[3] and list[1] ~= list[3], "three different teams")
+end
+for _, p in w.prospects do
+	check(p.wants == nil and p.choices == nil, "and they aren't in what everyone gets")
+	local list = theirs.list[p.id]
+	if list and list[1] == "NOR" and not n1 then n1 = p end
+	if not list then some = p end
+end
+check(n1 and some, "some players want Northern most, and some haven't said")
+local mine = oc.gui.DraftHud.DraftRoom
+check(mine.Visible and texts(mine):find("1ST CHOICE") and texts(mine):find("Want us"), "the owner sees who wants them")
+press(mine, "Want us")
+w.frames(3)
+do
+	local list = texts(mine)
+	check(not list:find(some.name, 1, true) and list:find(n1.name, 1, true), "the filter keeps only players who want them")
+	local one, two, three = list:find("1ST CHOICE"), list:find("2ND CHOICE"), list:find("3RD CHOICE")
+	check(one and two and three and one < two and two < three, "first choices first")
+	for _, d in mine:GetDescendants() do
+		if d:IsA("TextLabel") and d.Text == n1.name and d.Parent:IsA("TextButton") then d.Parent.Activated:fire() break end
+	end
+end
+w.frames(15)
+check(texts(mine):find("TOP 3 TEAMS (SAMPLE)", 1, true) and texts(mine):find("YOUR TEAM", 1, true) and texts(mine):find("You're their 1st choice"), "all three are on the player's page, with their own team marked")
+snap(oc, "room-wants")
+press(mine, "My list")
+press(mine, "All")
+oc.resize(844, 390)
+w.frames(5)
+check(texts(mine):find("Want us"), "on a phone too")
+snap(oc, "phone-wants")
+oc.resize(1920, 1080)
+w.frames(3)
+
 -- Calling from the window, on a phone.
 fc.resize(844, 390)
 press(fc.gui.DraftHud, "Scouting")
@@ -980,6 +1027,7 @@ for _, d in room:GetDescendants() do
 end
 check(#rows > 20 and rows[1].Size.Y.Offset * room:FindFirstChildOfClass("UIScale").Scale >= 40, "rows are big enough for a finger")
 check(not texts(room):find("BACK"), "the list comes first")
+check(not texts(room):find("Want us") and not texts(room):find("CHOICE") and not texts(room):find("TOP 3"), "a fan sees nothing about favorite teams")
 local players = rows[2].Parent
 rows[2].Activated:fire()
 w.frames(15)
@@ -1130,6 +1178,37 @@ check(w2.act(erik2, "reset", "RESET") and w2.draft.timeUp == "auto", "reset keep
 Mock.advance(1.5)
 check(#w2.calls.best == 0, "and clears the callers")
 clean("night")
+
+-- The league's real answers, and whatever else it might send.
+for _, mode in { "live", "practice" } do
+	local pool = {
+		{ id = "1", name = "One", wants = { "NOR", "EDM", "NOR", "ZZZ", "KYO", "PHX" } }, { id = "2", name = "Two", wants = {} },
+		{ id = "3", name = "Three", wants = "NOR" }, { id = "4", name = "Four" }, { id = "5", name = "Five", wants = { 7, "EDM" } },
+	}
+	local answered = true
+	local lw = world({ store = { data = {} }, http = function(r)
+		if r.Url:find("profile") then return { Success = false, StatusCode = 404, Body = "{}" } end
+		local people = {}
+		for _, p in pool do table.insert(people, { id = p.id, name = p.name, wants = if answered then p.wants else nil }) end
+		return { Success = true, StatusCode = 200, Body = serde.encode("json", { season = { number = 1, name = "Season 1", cap = 25 }, fullPool = true, prospects = people, teams = {
+			{ id = "NOR", name = "Northern Nightmares", ownerId = tostring(OWNER), ownerName = "JT2416", players = { { id = "77", name = "Coach", role = "HC" }, { id = "78", name = "Regular", role = "P" } } },
+			{ id = "EDM", name = "Edmonton Elders", players = {} }, { id = "KYO", name = "Kyoto Kitsune", players = {} } } }) }
+	end, config = function(c) c.Backend.Mode = mode end })
+	Mock.advance(3)
+	local own, coach, regular, guest = lw.join(OWNER, "JT2416"), lw.join(77, "Coach"), lw.join(78, "Regular"), lw.join(5, "Fan")
+	Mock.advance(1)
+	for _, who in { own, coach } do
+		local got = lw.sent[who].choices
+		check(not got.sample and table.concat(got.list["1"], ",") == "NOR,EDM,KYO" and table.concat(got.list["5"], ",") == "EDM" and not got.list["2"] and not got.list["3"] and not got.list["4"], `{mode}: owners and coaches get the league's answers, cleaned up`)
+	end
+	for _, who in { regular, guest } do
+		check(next(lw.sent[who].choices.list) == nil, `{mode}: nobody else does, on a team or not`)
+	end
+	answered = false
+	Mock.advance(65)
+	check((next(lw.sent[own].choices.list) ~= nil) == (mode == "practice") and lw.sent[own].choices.sample == (mode == "practice"), `{mode}: samples only ever show in practice`)
+	clean(`{mode} choices`)
+end
 end
 
 if not only or only == "full" then
