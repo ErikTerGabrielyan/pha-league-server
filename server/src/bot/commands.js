@@ -2,6 +2,8 @@
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
 import { LOOKS, MOVES } from './move-bars.js';
+import { NOTE_MAX, SHOWS } from '../portal.js';
+import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
@@ -11,6 +13,8 @@ const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.Manage
 const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
 const moveOption = (o) => o.setName('move').setDescription('Only for one kind of move').addChoices(...Object.entries(MOVES).map(([value, name]) => ({ name, value })));
 const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
+const spotOption = (name, text, list, required = false) => (o) => o.setName(name).setDescription(text).setRequired(required).addChoices(...list.map((p) => ({ name: p, value: p })));
+const noteOption = (o) => o.setName('message').setDescription('A short message, no links').setMaxLength(NOTE_MAX);
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
@@ -449,4 +453,31 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('status').setDescription('Who may vote, and who still needs votes'))
     .addSubcommand((s) => s.setName('close').setDescription("End the vote: each player's average becomes their rating for the season"))
     .addSubcommand((s) => s.setName('reopen').setDescription('Let the board vote again. Every vote is kept')),
+
+  new SlashCommandBuilder()
+    .setName('lft')
+    .setDescription('Free agents: post that you are looking for a team (once a week)')
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption(spotOption('position', 'The position you play', POSITIONS, true))
+    .addStringOption(spotOption('backup', 'Another position you can play', BACKUPS))
+    .addStringOption((o) => o.setName('show').setDescription('What to show off. Default: career').addChoices(...Object.entries(SHOWS).map(([value, name]) => ({ name, value }))))
+    .addStringOption(noteOption),
+
+  new SlashCommandBuilder()
+    .setName('lfp')
+    .setDescription("Owners and coaches: post that your team is looking for players (once a day)")
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption(spotOption('need', 'A position you need', BACKUPS, true))
+    .addStringOption(spotOption('need2', 'Another position', BACKUPS))
+    .addStringOption(spotOption('need3', 'Another position', BACKUPS))
+    .addStringOption(noteOption)
+    .addStringOption(myTeamOption),
+
+  new SlashCommandBuilder()
+    .setName('portal')
+    .setDescription('Staff: the Transfer Portal')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('Where posts go and how many are up'))
+    .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());

@@ -5,7 +5,7 @@ import { config } from '../config.js';
 const NEEDS = [P.ViewChannel, P.SendMessages, P.UseApplicationCommands];
 const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 /** "🤖│Bot-Commands" and "bot-commands" are the same channel; "staff-bot-commands" is another one. */
-const plain = (name) => String(name ?? '').toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+export const plain = (name) => String(name ?? '').toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 
 /** The channels /link is kept to. Empty when there is none, and then /link works everywhere. */
 export function linkChannels(guild, cfg = config) {

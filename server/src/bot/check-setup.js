@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { theme } from './theme.js';
 import { linkChannels } from './link-channel.js';
 import { POST_KINDS } from '../settings.js';
+import { CHANNELS, portalChannel } from './portal-commands.js';
 
 export const CHANNEL_NEEDS = [
   ['View Channel', P.ViewChannel],
@@ -82,6 +83,11 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
     }
     const lacks = needs.filter(([, bit]) => !ch.permissionsFor(me)?.has(bit)).map(([n]) => n);
     add(!lacks.length, lacks.length ? `${label} <#${id}>: I need ${lacks.join(', ')}` : `${label}: <#${id}>`);
+  }
+
+  for (const [kind, name] of Object.entries(CHANNELS)) {
+    const { channel, problem } = portalChannel(guild, kind);
+    add(!problem, problem ? `/${kind} can't post: ${problem}` : `/${kind} posts in <#${channel.id}>`);
   }
 
   const linkIn = linkChannels(guild, cfg);

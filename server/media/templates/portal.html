@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<!-- One Transfer Portal post, 1200 by 675: a free agent looking for a team (kind "lft") or a team looking for
+     players (kind "lfp"). The background is a texture or a picture from LOOKS, in the team's colors or FBL's.
+     Data: src/media.js renderPortal(). -->
+<style>
+  #card { position: relative; isolation: isolate; width: 1200px; height: 675px; overflow: hidden; background: #141414; font-family: "Barlow"; }
+  .bg, .bg > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .bg { z-index: -1; isolation: isolate; }
+  .bg img { object-fit: cover; filter: contrast(1.15) brightness(1.1); mix-blend-mode: multiply; }
+  .bg i { mix-blend-mode: screen; }
+
+  .plate { position: absolute; left: 404px; top: 26px; right: 26px; bottom: 124px; background: rgba(18,18,18,.88); clip-path: polygon(64px 0, 100% 0, 100% 100%, 0 100%); }
+  .plate::before { content: ""; position: absolute; inset: 0; width: 84px; background: var(--hot); clip-path: polygon(64px 0, 76px 0, 12px 100%, 0 100%); }
+  .in { position: absolute; left: 492px; right: 52px; top: 50px; }
+
+  .tag { display: inline-block; background: var(--hot); color: var(--hotInk); font: 800 34px/1 "Barlow"; letter-spacing: 1px; padding: 9px 34px 10px 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+  .round { position: absolute; right: 44px; top: 44px; width: 66px; height: 66px; }
+  .name { margin-top: 12px; height: 104px; display: flex; align-items: center; font: 900 104px/1 "Shoulders"; color: #fff; white-space: nowrap; }
+  .name span, .big span { transform-origin: left center; }
+  .stars { display: flex; align-items: center; gap: 12px; height: 42px; font: 900 40px/1 "Shoulders"; color: #fff; }
+  .stars svg { width: 38px; height: 38px; }
+  .stars em { font: 700 24px/1 "Barlow"; font-style: normal; color: #b9bdc4; }
+  .spots { display: flex; gap: 10px; margin-top: 16px; height: 60px; }
+  .spot { display: flex; align-items: center; gap: 12px; padding: 0 24px 2px 18px; font: 800 32px/1 "Barlow"; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); background: #f4f4f2; color: #141414; white-space: nowrap; }
+  .spot small { font: 700 20px/1 "Barlow"; opacity: .7; }
+  .spot.more { background: #3a3a3a; color: #f4f4f2; }
+
+  .table { margin-top: 18px; border-top: 4px solid var(--hot); background: rgba(255,255,255,.07); }
+  .cap { display: flex; justify-content: space-between; gap: 20px; padding: 9px 16px 0; font: 700 22px/1.1 "Barlow"; color: #c9ccd2; white-space: nowrap; }
+  .cap b { color: var(--hot); font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
+  .cells { display: flex; padding: 6px 0 12px; }
+  .cells div { flex: 1; text-align: center; border-left: 2px solid rgba(255,255,255,.1); }
+  .cells div:first-child { border: 0; }
+  .cells b { display: block; font: 900 56px/1 "Shoulders"; color: #fff; }
+  .cells small { font: 600 21px/1 "Barlow"; color: #b9bdc4; }
+  .lines { padding: 8px 16px 12px; font: 700 27px/1.28 "Barlow"; color: #fff; }
+
+  .honors { margin-top: 12px; height: 30px; font: 700 25px/30px "Barlow"; color: var(--hot); white-space: nowrap; }
+  .honors span { display: inline-block; transform-origin: left center; }
+
+  .body { position: absolute; left: -24px; bottom: 98px; width: 500px; height: 560px; display: flex; align-items: flex-end; justify-content: center; }
+  .body img { max-width: 440px; max-height: 556px; filter: drop-shadow(6px 10px 12px rgba(0,0,0,.5)); }
+  .body svg { height: 480px; }
+
+  .say { position: absolute; left: 0; right: 0; bottom: 0; height: 98px; background: var(--main); color: var(--mainInk); display: flex; align-items: center; padding: 0 40px 2px; border-top: 6px solid var(--second); }
+  .say p { font: 700 36px/1.08 "Barlow"; overflow: hidden; max-height: 78px; }
+
+  .club { position: absolute; left: 0; top: 26px; width: 470px; height: 525px; color: var(--mainInk); }
+  .club::before { content: ""; position: absolute; left: 0; right: 0; top: 282px; bottom: 0; background: var(--main); clip-path: polygon(0 0, 437px 0, 404px 100%, 0 100%); }
+  .club .mark { position: absolute; left: 0; width: 430px; top: 0; height: 282px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+  .club .mark img { max-width: 290px; max-height: 262px; }
+  .club .mark b { font: 900 200px/1 "Shoulders"; color: #f4f4f2; -webkit-text-stroke: 14px #141414; paint-order: stroke fill; }
+  .club .city { position: absolute; left: 36px; width: 350px; top: 302px; font: 700 32px/1 "Barlow"; }
+  .big { position: absolute; left: 36px; width: 350px; top: 336px; height: 80px; display: flex; align-items: center; font: 900 76px/1 "Shoulders"; white-space: nowrap; }
+  .club .rec { position: absolute; left: 36px; top: 426px; width: 330px; display: flex; gap: 30px; }
+  .club .rec b { display: block; font: 900 58px/1 "Shoulders"; white-space: nowrap; }
+  .club .rec small { font: 700 21px/1 "Barlow"; opacity: .85; }
+  .need { margin-top: 20px; font: 700 25px/1 "Barlow"; color: #c9ccd2; }
+  .need + .spots { margin-top: 10px; }
+  .folks { display: flex; gap: 12px; margin-top: 10px; }
+  .folk { flex: 1; max-width: 176px; min-width: 0; background: rgba(255,255,255,.08); border-bottom: 5px solid var(--hot); }
+  .folk.boss { border-color: #f4f4f2; }
+  .folk div { height: 130px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+  .folk img { height: 128px; }
+  .folk svg { height: 112px; }
+  .folk p { padding: 7px 8px 8px; text-align: center; background: rgba(0,0,0,.45); }
+  .folk b { display: block; height: 27px; font: 800 24px/27px "Barlow"; color: #fff; white-space: nowrap; }
+  .folk b span { display: inline-block; transform-origin: center; }
+  .folk small { font: 700 20px/1 "Barlow"; color: #c9ccd2; }
+</style></head>
+<body><div id="card"></div>
+<script src="lib.js"></script>
+<script>
+"use strict";
+const d = window.__DATA__;
+const E = FBL.esc, INK = "#141414", PAPER = "#F4F4F2", YELLOW = "#FBE40B";
+const t = d.team || { primary: YELLOW, secondary: INK };
+const main = t.primary, second = t.secondary;
+
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, k) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * k).toString(16).padStart(2, "0")).join("");
+const light = (h) => { const c = rgb(h).map((v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const contrast = (a, b) => (Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05);
+const readable = (h) => (contrast(h, INK) >= contrast(h, PAPER) ? INK : PAPER);
+// The livelier of the two colors that can be read on the dark plate.
+const bright = [second, main].filter((c) => contrast(c, INK) >= 4.5);
+const hot = bright.find((c) => Math.max(...rgb(c)) - Math.min(...rgb(c)) > 45) || bright[0] || mix(second, PAPER, .6);
+
+let seed = 7919331;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+const svg = (x) => `<svg viewBox="0 0 1200 675" preserveAspectRatio="none">${x}</svg>`;
+const fill = (c) => `<rect width="1200" height="675" fill="${c}"/>`;
+const LOOKS = {
+  lights: () => svg(fill(mix(main, INK, .8)) + many(7, (i) => `<path d="M${-120 + i * 210} 690L${210 + i * 150} -20h${70 + i * 10}L${30 + i * 210} 690Z" fill="${i % 2 ? PAPER : main}" opacity="${i % 2 ? .35 : .85}"/>`) + many(40, (i) => `<circle cx="${15 + i * 30}" cy="13" r="8" fill="${PAPER}"/>`)),
+  rays: () => svg(fill(main) + many(24, (i) => { const a = i * Math.PI / 12, b = a + Math.PI / 24, at = (x) => `${226 + Math.cos(x) * 1500} ${330 + Math.sin(x) * 1500}`; return `<path d="M226 330L${at(a)}L${at(b)}Z" fill="${i % 4 ? second : PAPER}" opacity="${i % 4 ? .8 : .7}"/>`; }) + `<circle cx="226" cy="330" r="250" fill="none" stroke="${PAPER}" stroke-width="10"/>`),
+  confetti: () => svg(fill(main) + `<path d="M0 675L420 0H640L220 675Z" fill="${second}" opacity=".22"/>` + many(260, (i) => { const s = 14 + rnd() * 24; return `<g transform="translate(${rnd() * 1200} ${rnd() * 675}) rotate(${rnd() * 360})"><path d="${i % 3 ? `M${-s / 2} ${-s / 5}h${s}v${s / 2.5}h${-s}Z` : `M0 ${-s / 2}L${s / 2} ${s / 2}H${-s / 2}Z`}" fill="${[INK, second, PAPER][i % 3]}"/></g>`; })),
+  chevrons: () => svg(fill(main) + many(7, (r) => `<path d="M0 ${60 + r * 120}${many(12, (i) => `L${i * 110 + 55} ${r * 120 - 5}L${i * 110 + 110} ${60 + r * 120}`)}V${104 + r * 120}${many(12, (i) => `L${1265 - i * 110} ${39 + r * 120}L${1210 - i * 110} ${104 + r * 120}`)}Z" fill="${r % 3 ? second : PAPER}" opacity="${r % 3 ? .85 : .6}"/>`)),
+  streaks: () => svg(fill(main) + `<g transform="rotate(-24 600 337)">${many(60, (i) => `<rect x="${rnd() * 1500 - 350}" y="${rnd() * 1100 - 200}" width="${160 + rnd() * 520}" height="${6 + rnd() * 34}" fill="${[second, PAPER, second, INK][i % 4]}" opacity="${.45 + rnd() * .5}"/>`)}</g>`),
+  stripes: () => svg(fill(main) + many(20, (i) => `<path d="M${i * 62 + 14} 0V675" stroke="${i % 4 ? PAPER : second}" stroke-width="${i % 4 ? 4 : 20}" opacity="${i % 4 ? .45 : 1}"/>`) + `<path d="M0 470H1200V540H0Z" fill="${second}"/><path d="M0 456H1200V470H0ZM0 540H1200V554H0Z" fill="${PAPER}"/>`),
+  playbook: () => svg(fill(mix(main, INK, .55)) + many(31, (i) => `<path d="M${i * 40} 0V675M0 ${i * 40}H1200" stroke="${PAPER}" opacity=".14" stroke-width="2"/>`) + `<g fill="none" stroke-width="9"><circle cx="230" cy="300" r="255" stroke="${second}" stroke-width="30"/><circle cx="230" cy="300" r="205" stroke="${PAPER}" stroke-width="4"/><path d="M-20 640Q260 420 560 40" stroke="${PAPER}" stroke-dasharray="26 18"/><path d="M780 0l60 60m0-60l-60 60M1110 590l60 60m0-60l-60 60" stroke="${hot}"/></g>`),
+  slash: () => svg(fill(main) + many(9, (i) => `<path d="M${i * 170 - 260} 675L${i * 170 + 130} 0h${i % 2 ? 44 : 92}L${i * 170 - 260 + (i % 2 ? 44 : 92)} 675Z" fill="${i % 3 === 1 ? PAPER : second}" opacity="${i % 3 === 1 ? .5 : .9}"/>`)),
+};
+// A picture takes two tones: bright parts the livelier color, dark parts the other one.
+const picture = (src) => { const other = hot === main ? second : main; return `<div style="background:${mix(hot, PAPER, .15)}"></div><img src="${E(src)}"><i style="background:${mix(other, INK, .7)}"></i>`; };
+const background = LOOKS[d.background] ? LOOKS[d.background]() : d.background?.src ? picture(d.background.src) : LOOKS.slash();
+
+const STAR = "M19 2l5.2 11.4 12.3 1.4-9.2 8.3 2.6 12.3L19 29.2 8.1 35.4l2.6-12.3-9.2-8.3 12.3-1.4z";
+const star = (part) => `<svg viewBox="0 0 38 38"><path d="${STAR}" fill="#4a4a4a"/><path d="${STAR}" fill="${hot}" style="clip-path:inset(0 ${100 - part * 100}% 0 0)"/></svg>`;
+const rating = (n) => (n == null ? `<div class="stars"><em>Not rated yet</em></div>` : `<div class="stars">${[0, 1, 2, 3, 4].map((i) => star(Math.max(0, Math.min(1, n - i)))).join("")}<span>${Number(n)}</span></div>`);
+const nobody = `<svg viewBox="0 0 200 200"><path d="M30 200v-30q0-36 38-36h64q38 0 38 36v30zM64 34h72q10 0 10 10v66q0 10-10 10H64q-10 0-10-10V44q0-10 10-10z" fill="#8a8e95"/></svg>`;
+const say = d.note ? `<div class="say"><p>${E(d.note)}</p></div>` : `<div class="say"><p>${d.kind === "lfp" ? "Free agents, tell them you're interested" : "Open to offers from every team"}</p></div>`;
+const fitted = (s, cls) => `<div class="${cls}"><span data-fit>${E(s)}</span></div>`;
+const round = d.logo ? `<img class="round" src="../assets/fbl-logo-round.png">` : "";
+
+function player() {
+  const s = d.stats || {};
+  return `<div class="body">${d.avatar ? `<img data-body src="${E(d.avatar)}">` : nobody}</div>
+    <div class="plate"></div>${round}
+    <div class="in">
+      <div class="tag">LOOKING FOR TEAM</div>
+      ${fitted(d.player, "name")}
+      ${rating(d.stars)}
+      <div class="spots"><div class="spot">${E(d.position)}</div>${d.backup ? `<div class="spot more"><small>Backup</small>${E(d.backup)}</div>` : ""}</div>
+      <div class="table"><div class="cap"><b>${E(s.title)}</b><span>${E(s.side || "")}</span></div>
+        ${s.cells?.length ? `<div class="cells">${s.cells.map(([v, l]) => `<div><b>${E(v)}</b><small>${E(l)}</small></div>`).join("")}</div>` : `<div class="lines">${(s.lines || []).map(E).join("<br>")}</div>`}
+      </div>
+      ${d.honors ? fitted(d.honors, "honors") : ""}
+    </div>${say}`;
+}
+function team() {
+  const folk = (p, boss) => `<div class="folk ${boss ? "boss" : ""}"><div>${p.face ? `<img src="${E(p.face)}">` : nobody}</div><p><b><span data-fit>${E(p.name)}</span></b><small>${boss ? E(p.role || "Owner") : p.stars == null ? "Player" : "★ " + p.stars}</small></p></div>`;
+  return `<div class="plate"></div>
+    <div class="club"><div class="mark">${t.logoUrl ? `<img src="${E(t.logoUrl)}">` : `<b>${E(t.code)}</b>`}</div>
+      <div class="city">${E(t.city || "")}</div>${fitted(t.name, "big")}
+      <div class="rec"><div><b>${E(d.record)}</b><small>Record</small></div>${d.place ? `<div><b>${E(d.place)}</b><small>${E(d.placeOf)}</small></div>` : ""}</div></div>${round}
+    <div class="in">
+      <div class="tag">LOOKING FOR PLAYERS</div>
+      <div class="need">Positions needed</div>
+      <div class="spots">${d.positions.map((p) => `<div class="spot">${E(p)}</div>`).join("")}</div>
+      <div class="need">${d.people.length > 1 || !d.owner ? "Owner and key players" : "Owner"}</div>
+      <div class="folks">${d.owner ? folk(d.owner, true) : ""}${d.people.map((p) => folk(p)).join("")}</div>
+    </div>${say}`;
+}
+const card = document.getElementById("card");
+card.style.cssText = `--main:${main};--second:${second};--hot:${hot};--hotInk:${readable(hot)};--mainInk:${readable(main)}`;
+card.innerHTML = `<div class="bg">${background}</div>${d.kind === "lfp" ? team() : player()}`;
+
+function fit() {
+  for (const e of document.querySelectorAll("[data-fit]")) {
+    e.style.transform = "";
+    const room = e.parentElement.clientWidth, w = e.offsetWidth;
+    if (w > room) { e.style.transform = `scaleX(${room / w})`; if (e.closest(".folk")) e.style.marginLeft = `${(room - w) / 2}px`; }
+  }
+  for (const p of document.querySelectorAll(".say p")) for (let s = 36; p.scrollHeight > 80 && s > 22; s--) p.style.fontSize = s + "px";
+  for (const row of document.querySelectorAll(".spots")) {
+    const room = row.clientWidth, w = [...row.children].reduce((a, c) => a + c.offsetWidth + 10, -10);
+    if (w > room) { row.style.transformOrigin = "left center"; row.style.transform = `scale(${room / w})`; }
+  }
+}
+// Cut the empty space off an avatar picture, so everybody stands on the same line.
+function trim(img) {
+  const go = () => {
+    const c = document.createElement("canvas"), x = c.getContext("2d");
+    const w = (c.width = img.naturalWidth), h = (c.height = img.naturalHeight);
+    x.drawImage(img, 0, 0);
+    const px = x.getImageData(0, 0, w, h).data;
+    let l = w, r = 0, a = h, b = 0;
+    for (let y = 0; y < h; y += 2) for (let i = 0; i < w; i += 2) if (px[(y * w + i) * 4 + 3] > 24) { l = Math.min(l, i); r = Math.max(r, i); a = Math.min(a, y); b = Math.max(b, y); }
+    if (r <= l || b <= a) return;
+    const o = document.createElement("canvas");
+    o.width = r - l + 2; o.height = b - a + 2;
+    o.getContext("2d").drawImage(c, l, a, o.width, o.height, 0, 0, o.width, o.height);
+    return new Promise((ok) => { img.onload = img.onerror = ok; img.src = o.toDataURL(); });
+  };
+  return img.decode().then(go).catch(() => {});
+}
+Promise.all([...[700, 800].map((w) => document.fonts.load(`${w} 30px Barlow`)), document.fonts.load("900 90px Shoulders"), ...[...document.querySelectorAll("img[data-body]")].map(trim)])
+  .then(() => document.fonts.ready).then(() => { fit(); window.__RENDERED__ = true; });
+</script></body></html>

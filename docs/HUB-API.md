@@ -76,6 +76,17 @@ Everything one Front Office screen needs, for one player.
     "request": { "oldName": "OtherOld", "status": "pending", "at": 1767225600000 }   // "pending" | "declined", or null
   },
   "venues": { "next": 12, "arenas": [], "facilities": [] },  // open servers and team facilities, see VENUES-API.md
+  "portal": {                   // the Transfer Portal. Missing on older servers
+    "lft": [{ "id": 3, "at": 1767225600000, "until": 1768435200000, "mine": false, "note": "Backup goalie looking to learn",
+      "playerId": "789", "name": "FreeAgentFred", "position": "Goalkeeper", "backup": "Defense", "stars": 3,
+      "stats": { "title": "Career", "side": "4 seasons", "cells": [["48", "Games"], ["210", "Saves"]], "lines": [], "honors": "2x champion" } }],  // cells, or lines when there are no numbers to show
+    "lfp": [{ "id": 4, "at": 1767225600000, "until": 1767830400000, "mine": true, "note": "", "teamId": "DCP", "positions": ["Goalkeeper"],
+      "record": "5-2", "place": "2nd", "placeOf": "of 6 teams",   // place is null before a team's first result
+      "owner": { "id": "123", "name": "OwnerErik" }, "people": [{ "id": "456", "name": "HammerHank", "stars": 3 }],
+      "count": 1, "interested": false,
+      "who": [{ "id": "789", "name": "FreeAgentFred", "stars": 3, "at": 1767225600000 }] }],  // only for the people who run that team
+    "me": { "lft": { "can": false, "why": "You can post once a week. ...", "nextAt": 1767830400000, "postId": 3 }, "lfp": { "can": true, "postId": null } }
+  },
   "stats": true                 // player pages, leaders and award races are at /v1/stats, see STATS-API.md
 }
 ```
@@ -109,6 +120,10 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `signup_withdraw` | | the player | Taken off the list, and any owner application with it. |
 | `facility_status` | `status` (`private`/`scrim`/`open`), `teamId`? | anyone on that team, staff | Who may join the team's facility. |
 | `facility_invite` | `guestId`, `name`, `teamId`? | anyone on that team, staff | That player can join for 12 hours. |
+| `lft_post` | `position`, `backup`?, `show`? (`season`/`career`/`best`/`awards`), `note`? (up to 120 characters, no links) | linked free agents who run no team | Post in the Transfer Portal and in #looking-for-team. Once in 7 days per person, up for 14 days. `409 too_soon` before that. |
+| `lfp_post` | `positions[]` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`), `note`?, `fromTeamId`? | owner/coach | The same for a team, in #looking-for-players. Once in 24 hours per person, up for 7 days. Takes the place of the team's last post. |
+| `portal_close` | `postId` | whoever posted it, the team's owner/coaches, staff | Post taken down. The limit still counts. |
+| `interest`, `interest_withdraw` | `postId` of a team's post | linked free agents who run no team | The team's owner and coaches see who it is and get a DM the first time. To answer, they use `offer_sign`. |
 | `facility_uninvite` | `guestId`, `teamId`? | anyone on that team, staff | Invite taken back. |
 
 `fromTeamId` is only needed when someone manages more than one team, or for staff acting for a team.
@@ -130,6 +145,8 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 - `/history list|approve|decline|undo` decides requests to count an old account's history (staff). Approved links are applied when the feed is built, so `undo` puts everything back.
 - `/signups list|open|close|remove|owners` runs season signups (staff). Closing makes the list the draft pool. `owners` reads the applications to own a team.
 - `/star-votes status|close|reopen` runs the board's star vote (staff). Closing it makes each average, to the nearest half star, that player's rating for the season.
+- `/lft` and `/lfp` show a preview with a random background and post it in the channels named `#looking-for-team` and `#looking-for-players` (the bot needs View Channel, Send Messages, Embed Links and Attach Files there). Posts made in the hub go there too. Notes written in Discord haven't been through Roblox's text filter, so a Roblox place must filter every `note` before showing it. A post comes down by itself when the player joins a team.
+- `/portal status|remove` shows where posts go and takes one down (staff). `/check-setup` checks the two channels.
 - `/cap stars` sets every team's star cap for the current season (staff).
 
 Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.

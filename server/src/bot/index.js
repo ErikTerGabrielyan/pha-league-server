@@ -17,6 +17,7 @@ import { handleMoveBars, setUpBars } from './move-bars.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
 import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
+import { createPortalBot } from './portal-commands.js';
 import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
@@ -233,7 +234,7 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, portal = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
   const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, logger }) : null;
@@ -243,6 +244,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
   if (readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
   const client = new Client({ intents });
   if (league && readMessages) watchResults(client, league, logger, (r) => office?.announceFinal(r, { source: 'post' }));
+
+  let portalBot = null; // set once the bot is logged in
 
   // Keep the slash commands in step with this version on every start (server commands update instantly).
   const registerCommands = async (c) => {
@@ -280,7 +283,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
         if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
         else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && interaction.commandName === 'reminders') await reminderAutocomplete(interaction, { office, league, db });
-        else if (office && (interaction.commandName === 'gm' || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
+        else if (interaction.commandName === 'portal') await portalBot?.autocomplete(interaction);
+        else if (office && (['gm', 'lfp'].includes(interaction.commandName) || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
         else if (league) await leagueAutocomplete(interaction, { league });
       } catch (err) {
         logger.warn('[bot] autocomplete failed', err.message);
@@ -301,6 +305,15 @@ export async function startBot({ linking, league, db, office, backups = null, me
       } catch (err) {
         logger.error('[bot] button failed', err);
         return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('portal:') && portalBot) {
+      try {
+        return await portalBot.buttons(interaction);
+      } catch (err) {
+        logger.error('[bot] portal button failed', err);
+        const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
+        return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
       }
     }
     if (interaction.isButton() && /^(season|checkin):/.test(interaction.customId) && seasonSchedule && reminders) {
@@ -334,6 +347,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
       if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
+      if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
+      if (interaction.commandName === 'portal' && portalBot) return await portalBot.staff(interaction);
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
@@ -372,11 +387,12 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, desk, stars, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, stars, portal, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
+  if (portal && media && office) portalBot = createPortalBot({ client, portal, office, linking, media, logger });
   const barsReady = (c) => setUpBars(c, { settings, media, league, logger });
   if (client.isReady()) barsReady(client);
   else client.once(Events.ClientReady, barsReady);

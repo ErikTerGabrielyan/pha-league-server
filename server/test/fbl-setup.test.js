@@ -65,7 +65,10 @@ test('/check-setup lists what is missing', async () => {
   const guild = (top, roles, can) => ({
     members: { me: { permissions: { has: () => true }, roles: { highest: { position: top } } } },
     roles: { cache: Object.assign([...roles], {}) },
-    channels: { fetch: async (id) => ({ id, permissionsFor: () => ({ has: (b) => can.includes(b) }) }) },
+    channels: {
+      cache: ['looking-for-team', 'looking-for-players'].map((name) => ({ id: name, name, type: 0, permissionsFor: () => ({ has: () => true }) })),
+      fetch: async (id) => ({ id, permissionsFor: () => ({ has: (b) => can.includes(b) }) }),
+    },
   });
   const all = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.ReadMessageHistory];
   const env = { RAILWAY_ENVIRONMENT_ID: 'x', RAILWAY_VOLUME_MOUNT_PATH: '/data' };

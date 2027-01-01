@@ -3,7 +3,7 @@
 //   POST /v1/hub/action  {user, action, ...}        one move; replies {ok, message} or {error, message}
 // "user" is the Roblox ID the Roblox *server* sees (never a value a client sent). "staff" is set by the place
 // when the player holds a staff rank in the group. Full contract: docs/HUB-API.md.
-import { LeagueError, winnerOf } from './league.js';
+import { LeagueError, teamRecords } from './league.js';
 import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
@@ -11,27 +11,11 @@ import { createVenues } from './venues.js';
 import { createSettings } from './settings.js';
 import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
+import { createPortal } from './portal.js';
 import { createSeasonSchedule } from './season-schedule.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }) }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
-
-  async function teamRecords(season) {
-    const rows = await db('games').where({ season, status: 'final' });
-    const rec = {};
-    const add = (code, w) => {
-      rec[code] ??= { wins: 0, losses: 0 };
-      rec[code][w ? 'wins' : 'losses']++;
-    };
-    for (const g of rows) {
-      const won = winnerOf(g);
-      if (!won) continue;
-      const homeWon = won === 'home';
-      add(g.home, homeWon);
-      add(g.away, !homeWon);
-    }
-    return rec;
-  }
 
   function offerText(o, teamName) {
     const from = teamName(o.fromTeam);
@@ -78,7 +62,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
     const { teams } = await office.teamsWithRosters();
     const names = Object.fromEntries(teams.map((t) => [t.code, t.name]));
     const teamName = (c) => names[c] ?? c;
-    const records = await teamRecords(season);
+    const records = await teamRecords(db, season);
 
     const link = rid && linking ? await linking.getLinkByRoblox(rid) : null;
     const owned = teams.find((t) => t.ownerRobloxId === rid);
@@ -159,6 +143,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       ratings: await stars.view(rid), // the board's star vote, null for anyone who may not vote
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
+      portal: await portal.view(rid),
       stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
     };
   }
@@ -239,6 +224,19 @@ export function createHub({ db, league, office, linking, signups = createSignups
         const r = await signups.remove(user);
         return r.removed ? `You're no longer signed up for ${r.season}.` : "You weren't signed up.";
       }
+      case 'lft_post':
+      case 'lfp_post': {
+        const kind = body.action.slice(0, 3);
+        await portal.post(await portal.prepare(kind, { user, team: body.fromTeamId, position: body.position, backup: body.backup, show: body.show, positions: body.positions, note: body.note }));
+        return kind === 'lft' ? "You're in the Transfer Portal. Teams can offer you a contract from your post." : 'Your team is in the Transfer Portal. Free agents can tell you they want to join.';
+      }
+      case 'portal_close':
+        await portal.takeDown({ id: body.postId, user, staff: actor.staff });
+        return 'The post is down.';
+      case 'interest':
+        return `The ${(await portal.interest({ id: body.postId, user })).post.teamName} now know you're interested.`;
+      case 'interest_withdraw':
+        return `The ${(await portal.interest({ id: body.postId, user, off: true })).post.teamName} no longer have you on their list.`;
       case 'facility_status':
         return venues.setStatus({ user, staff: actor.staff, team: body.teamId, status: body.status });
       case 'facility_invite':
@@ -250,5 +248,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, venues, stats, stars };
+  return { view, act, venues, stats, stars, portal };
 }

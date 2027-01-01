@@ -15,6 +15,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { config } from './config.js';
 import { createSettings, cardWanted } from './settings.js';
+import { createLogos } from './logos.js';
 import { createStorylines } from './storylines.js';
 
 const require = createRequire(import.meta.url);
@@ -123,7 +124,7 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
   return removed;
 }
 
-export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null } = {}) {
+export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null, addLogoUrls = createLogos({ logger }) } = {}) {
   const r = () => {
     if (renderer) return renderer;
     const mb = memoryLimitMb();
@@ -427,6 +428,44 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return job;
   }
 
+  function teamLook(t) {
+    const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+    // The league's own name for the team, split where its city ends. A renamed team may have no known city.
+    const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
+    return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+  }
+
+  /** A team's logo as a data URI, or null while Roblox has none to show. */
+  async function logoOf(t) {
+    if (!t.logo || config.robloxLookup === false) return null;
+    try {
+      const { teams: [x] } = await addLogoUrls({ teams: [{ logo: t.logo }] });
+      const res = x.logoUrl && (await fetch(x.logoUrl, { signal: AbortSignal.timeout(5000) }));
+      return res?.ok ? `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The picture for one Transfer Portal post (portal.js): { kind, team, note, background, card }. The caller deletes it. */
+  async function renderPortal({ kind, team, note, background, card }) {
+    const look = (config.robloxLookup !== false && load('avatars.js')) || { headshots: async (list) => list.map(() => null) };
+    const data = { kind, logo: config.leagueShort.toUpperCase() === 'FBL', note, background: background.startsWith('pic:') ? { src: `../assets/post-backgrounds/${background.slice(4)}.jpg` } : background };
+    if (kind === 'lft') {
+      const [avatar] = await look.headshots([{ id: card.playerId, name: card.name }], { body: true });
+      Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors });
+    } else {
+      const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);
+      const faces = await look.headshots([card.owner, ...card.people].filter(Boolean));
+      if (card.owner) data.owner = { ...card.owner, face: faces.shift() };
+      Object.assign(data, { team: { ...teamLook(t), logoUrl: await logoOf(t) }, positions: card.positions, record: card.record, place: card.place, placeOf: card.placeOf, people: card.people.map((p, i) => ({ ...p, face: faces[i] })) });
+    }
+    const file = path.join(dir, 'portal', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('portal', data, file, { avatars: false, scale: 1 });
+    return file;
+  }
+
   /**
    * Bars for #transactions, one per move, stacked in one image. moves: [{ type, player, robloxUserId, team, from,
    * role, round, pick, season, background }] with team objects. background: { look } for a built-in one, or
@@ -437,10 +476,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const teams = {};
     const teamOut = (t) => {
       if (!t) return null;
-      const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
-      // The league's own name for the team, split where its city ends. A renamed team may have no known city.
-      const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
-      teams[t.code] = { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+      teams[t.code] = teamLook(t);
       return t.code;
     };
     const faces = config.robloxLookup === false ? [] : await load('avatars.js').headshots(moves.map((m) => ({ id: m.robloxUserId, name: m.player })));
@@ -458,7 +494,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
-  return { renderBars, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
+  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */

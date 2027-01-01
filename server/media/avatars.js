@@ -59,9 +59,9 @@ async function withAvatars(data) {
   return data;
 }
 
-// Head-and-shoulders pictures for players given as { id, name }. Returns data URIs in the same order, null where
+// Head-and-shoulders pictures (or with body, the whole avatar) for players given as { id, name }. Returns data URIs in the same order, null where
 // there is no picture. Never throws: a move is still worth drawing without a face.
-async function headshots(players, { timeout = 8000 } = {}) {
+async function headshots(players, { timeout = 8000, body = false } = {}) {
   const signal = AbortSignal.timeout(timeout);
   try {
     const ids = players.map((p) => (p.id ? String(p.id) : null));
@@ -73,7 +73,7 @@ async function headshots(players, { timeout = 8000 } = {}) {
     }
     const wanted = [...new Set(ids.filter(Boolean))];
     if (!wanted.length) return players.map(() => null);
-    const t = await fetch(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${wanted.join(",")}&size=420x420&format=Png&isCircular=false`, { signal });
+    const t = await fetch(`https://thumbnails.roblox.com/v1/users/${body ? "avatar" : "avatar-headshot"}?userIds=${wanted.join(",")}&size=${body ? "720x720" : "420x420"}&format=Png&isCircular=false`, { signal });
     const pics = {};
     for (const d of (t.ok && (await t.json()).data) || []) {
       if (d.state !== "Completed" || !d.imageUrl) continue;

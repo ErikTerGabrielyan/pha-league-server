@@ -34,6 +34,24 @@ export function winnerOf(g) {
   return h > a ? 'home' : a > h ? 'away' : null;
 }
 
+/** Wins and losses from a season's finished games: { [team]: { wins, losses } }. */
+export async function teamRecords(db, season) {
+  const rows = await db('games').where({ season, status: 'final' });
+  const rec = {};
+  const add = (code, w) => {
+    rec[code] ??= { wins: 0, losses: 0 };
+    rec[code][w ? 'wins' : 'losses']++;
+  };
+  for (const g of rows) {
+    const won = winnerOf(g);
+    if (!won) continue;
+    const homeWon = won === 'home';
+    add(g.home, homeWon);
+    add(g.away, !homeWon);
+  }
+  return rec;
+}
+
 // A result is stamped when it's posted, at the end of the game. Two teams often play a few games in one night.
 const PLAYED_UP_TO_MS = 5 * 3600_000; // after the scheduled start
 const EARLY_MS = 3600_000;

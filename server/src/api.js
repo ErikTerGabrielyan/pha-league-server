@@ -25,6 +25,7 @@ const STATUS_FOR = {
   no_offer: 404,
   offer_closed: 409,
   duplicate: 409,
+  too_soon: 409,
   no_player: 404,
   pick_taken: 409,
   season_changed: 409,

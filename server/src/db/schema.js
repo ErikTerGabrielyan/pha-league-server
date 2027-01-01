@@ -467,4 +467,34 @@ export async function migrate(knex) {
       t.primary(['round', 'roblox_user_id', 'discord_user_id']);
     });
   }
+
+  // The Transfer Portal: players looking for a team (lft) and teams looking for players (lfp).
+  if (!(await s.hasTable('portal_posts'))) {
+    await s.createTable('portal_posts', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('kind', 4).notNullable(); // lft | lfp
+      t.string('roblox_user_id', 20).notNullable().index(); // who posted it
+      t.string('discord_user_id', 25).notNullable().index();
+      t.string('team', 6); // lfp only
+      t.string('note', 200).notNullable();
+      t.string('background', 24).notNullable();
+      t.text('card').notNullable(); // JSON: what the post shows, as it was then
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('closed_at');
+      t.string('closed_why', 60);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+    });
+  }
+  if (!(await s.hasTable('portal_interest'))) {
+    await s.createTable('portal_interest', (t) => {
+      t.integer('post_id').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('withdrawn_at');
+      t.primary(['post_id', 'roblox_user_id']);
+    });
+  }
 }

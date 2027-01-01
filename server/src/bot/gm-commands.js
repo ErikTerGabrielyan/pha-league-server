@@ -7,13 +7,13 @@ import { isStaff, offerButtons, offerSummary } from './office-bot.js';
 
 const MAX_LISTED = 5; // Discord allows five rows of buttons
 
-async function whoIs(interaction, linking) {
+export async function whoIs(interaction, linking) {
   const links = await linking.getLinksByDiscord(interaction.user.id);
   const main = links.find((l) => l.linkType === 'main') ?? links[0];
   return { robloxUserId: main?.robloxUserId ?? null, discordUserId: interaction.user.id };
 }
 
-async function myTeam(interaction, office, actor) {
+export async function myTeam(interaction, office, actor) {
   const mine = await office.teamsManagedBy(actor);
   const asked = interaction.options.getString('my_team');
   if (asked) {
@@ -126,7 +126,7 @@ export async function handleGmButton(interaction, { office, linking }) {
 export async function gmAutocomplete(interaction, { office, league, linking }) {
   const focused = interaction.options.getFocused(true);
   const q = String(focused.value ?? '').toLowerCase();
-  const inGm = interaction.commandName === 'gm';
+  const inGm = ['gm', 'lfp'].includes(interaction.commandName);
   const mine = inGm ? await office.teamsManagedBy(await whoIs(interaction, linking)) : [];
   const teams = await league.listTeams();
   let choices = [];
