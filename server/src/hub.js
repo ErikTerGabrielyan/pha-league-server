@@ -8,9 +8,11 @@ import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
 import { createVenues } from './venues.js';
+import { createSettings } from './settings.js';
+import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }) }) {
   async function teamRecords(season) {
     const rows = await db('games').where({ season, status: 'final' });
     const rec = {};
@@ -30,7 +32,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
   function offerText(o, teamName) {
     const from = teamName(o.fromTeam);
-    if (o.kind === 'sign') return `${from} offer ${o.name} a contract${o.role && o.role !== 'P' ? ` as ${o.role === 'HC' ? 'head coach' : 'assistant coach'}` : ''}${o.stars ? ` (${o.stars}★)` : ''}`;
+    if (o.kind === 'sign') return `${from} offer ${o.name} a contract${o.role && o.role !== 'P' ? ` as ${o.role === 'HC' ? 'head coach' : 'assistant coach'}` : ''}${o.stars === null || o.stars === undefined ? '' : ` (${o.stars}★)`}`;
     if (o.kind === 'trade') {
       const give = (o.giveNames ?? []).filter(Boolean).join(', ') || 'nothing';
       const get = (o.getNames ?? []).filter(Boolean).join(', ') || 'nothing';
@@ -114,7 +116,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
     return {
       season: { number: season, name: seasonRow?.name ?? `Season ${season}`, cap },
-      me: { id: rid, linked: !!link, discordUsername: link?.discordUsername ?? null, role, teamId, staff: !!staff },
+      me: { id: rid, linked: !!link, discordUsername: link?.discordUsername ?? null, role, teamId, staff: !!staff, rating: rid ? await stars.ratingOf(rid, link?.robloxUsername ?? '') : null },
       teams: teams.map((t) => ({
         id: t.code,
         name: t.name,
@@ -134,6 +136,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       offers,
       transactions,
       signup: await signups.view(rid),
+      ratings: await stars.view(rid), // the board's star vote, null for anyone who may not vote
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
       stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
@@ -188,9 +191,21 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return 'Offer withdrawn.';
       }
       case 'signup': {
-        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note });
-        return r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`;
+        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note, oldNames: body.oldNames });
+        const sent = await history.fromSignup({ user, name: body.name, oldNames: r.oldNames, dropped: r.dropped }).catch((err) => {
+          console.warn(`[signups] old names of ${user}: ${err.message}`); // the signup itself is saved
+          return [];
+        });
+        return `${r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`}${sent.length ? ` League staff will check that ${sent.join(' and ')} ${sent.length > 1 ? 'were' : 'was'} you.` : ''}`;
       }
+      case 'owner_apply': {
+        const r = await signups.apply({ user, name: body.name, picks: body.picks, owned: body.owned, where: body.where, why: body.why, roster: body.roster });
+        return r.changed ? 'Your owner application is updated.' : `Sent. League staff will read your application for ${r.season}.`;
+      }
+      case 'rate':
+        return stars.rate({ user, playerId: body.playerId, stars: body.stars });
+      case 'owner_withdraw':
+        return (await signups.unapply(user)).removed ? 'Your owner application is taken back.' : "You haven't applied to own a team.";
       case 'claim_history':
         return history.claim({ user, name: body.name, oldName: body.oldName });
       case 'claim_withdraw':
@@ -210,5 +225,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, venues, stats };
+  return { view, act, venues, stats, stars };
 }

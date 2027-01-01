@@ -19,6 +19,7 @@ import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
 import { createSettings } from '../settings.js';
+import { handleStarVotes, mayRate } from './star-commands.js';
 import { createSignups } from '../signups.js';
 import { createHistory } from '../history.js';
 import { handleHistory } from './history-commands.js';
@@ -229,8 +230,9 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
+  if (stars && league) stars.connect((id) => mayRate(client, league, id));
   const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
@@ -326,6 +328,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
+      if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
@@ -364,7 +367,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, desk, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, stars, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev) });

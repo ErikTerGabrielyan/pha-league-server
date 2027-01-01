@@ -168,7 +168,10 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     v1.get('/stats/leaders', show((q) => hub.stats.leaders({ season: one(q.season), per: one(q.per) })));
     v1.get('/stats/races', show(() => hub.stats.races()));
     v1.get('/stats/players', show(() => hub.stats.players()));
-    v1.get('/stats/player', show((q) => hub.stats.player({ id: one(q.id), name: one(q.name) })));
+    v1.get('/stats/player', show(async (q) => {
+      const p = await hub.stats.player({ id: one(q.id), name: one(q.name) });
+      return { ...p, rating: (await hub.stars?.ratingOf(p.id, p.name)) ?? null };
+    }));
   }
 
   // ---- Arenas and team facilities (contract in docs/VENUES-API.md) ----

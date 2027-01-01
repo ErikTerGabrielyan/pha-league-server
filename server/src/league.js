@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { mergeAccounts } from './merge-accounts.js';
 import { createNameResolver } from './roblox.js';
+import { applyStars } from './star-votes.js';
 // League office logic: rosters, the star cap, signings, releases and trades, and the data the website reads.
 // Used by the Discord bot (/sign, /release, /trade, /roster), the game API and the public website feeds.
 
@@ -153,7 +154,9 @@ export function createLeague(db, opts = {}) {
         }
       }
     });
-    return { number: n, name: label, cap: starCap, copied, previous: cur.number, test: !!test };
+    // Ratings the board voted on before this season started.
+    const rated = test ? 0 : await applyStars(db, { number: n, name: label }, { onlyNew: true });
+    return { number: n, name: label, cap: starCap, copied, rated, previous: cur.number, test: !!test };
   }
 
   async function listTeams(trx = db, { all = false } = {}) {
@@ -231,8 +234,8 @@ export function createLeague(db, opts = {}) {
   function validStars(stars) {
     if (stars === null || stars === undefined) return null;
     const s = Number(stars);
-    if (!Number.isFinite(s) || s < 0.5 || s > 5 || Math.round(s * 2) !== s * 2) {
-      throw new LeagueError('bad_stars', 'Star ratings go from 0.5 to 5 in half-star steps.');
+    if (!Number.isFinite(s) || s < 0 || s > 5 || Math.round(s * 2) !== s * 2) {
+      throw new LeagueError('bad_stars', 'Star ratings go from 0 to 5 in half-star steps.');
     }
     return s;
   }
@@ -979,7 +982,7 @@ export function createLeague(db, opts = {}) {
     const name = String(player ?? '').trim();
     if (!name) throw new LeagueError('bad_player', 'Pick a player.');
     const s = validStars(stars);
-    if (s === null) throw new LeagueError('bad_stars', 'Give a star rating from 0.5 to 5.');
+    if (s === null) throw new LeagueError('bad_stars', 'Give a star rating from 0 to 5.');
     const { number: season, cap } = await currentSeason();
     const now = Date.now();
     const row = { season, player_key: keyOf(name), player_name: name, stars: s, rated_by: by ?? null, rated_at: now };

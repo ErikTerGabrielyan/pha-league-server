@@ -430,4 +430,37 @@ export async function migrate(knex) {
       t.primary(['game_id', 'starts_at', 'roblox_user_id']);
     });
   }
+
+  // Roblox names a player used before, typed on the signup form (a JSON list).
+  if (!(await knex.schema.hasColumn('signups', 'old_names'))) {
+    await knex.schema.alterTable('signups', (t) => t.text('old_names'));
+  }
+  // Applications to own a team, on top of a player signup. Only staff and the player who sent one can read it.
+  if (!(await s.hasTable('owner_applications'))) {
+    await s.createTable('owner_applications', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.text('picks').notNullable(); // JSON list of 3 team codes, first choice first
+      t.string('owned', 8).notNullable(); // No | FBL | Other | Both
+      t.string('where_owned', 100);
+      t.string('why', 300).notNullable();
+      t.string('roster', 300);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
+    });
+  }
+
+  // Star ratings voted on by the board before a season, one per voter and player. What they come to is in bot_settings.
+  if (!(await s.hasTable('star_votes'))) {
+    await s.createTable('star_votes', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable(); // who is rated
+      t.string('discord_user_id', 25).notNullable(); // who voted
+      t.float('stars').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id', 'discord_user_id']);
+    });
+  }
 }

@@ -21,6 +21,7 @@ export async function handleNewSeason(interaction, { league }) {
       [
         `Season number **${r.number}** · star cap **${r.cap}★**${r.test ? ' · test season (kept out of career totals)' : ''}`,
         copy ? `Copied **${r.copied}** roster spots from Season ${r.previous}.` : 'Rosters start empty. Use /sign and /trade, or the transactions reader, to fill them.',
+        ...(r.rated ? [`The board's star ratings are in for **${r.rated}** players.`] : []),
         `Season ${r.previous} and older stay in the history on the website.`,
       ].join('\n'),
     );

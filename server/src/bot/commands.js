@@ -10,6 +10,8 @@ const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.Manage
 const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
+const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
+
 export const commandDefinitions = [
   new SlashCommandBuilder()
     .setName('link')
@@ -40,7 +42,7 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('roblox').setDescription('Or a Roblox username'))
-    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0.5 to 5').setMinValue(0.5).setMaxValue(5))
+    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0 to 5').setMinValue(0).setMaxValue(5))
     .addStringOption((o) =>
       o
         .setName('role')
@@ -269,7 +271,7 @@ export const commandDefinitions = [
     .setName('rate')
     .setDescription("Staff: set a player's star rating for this season (counts toward the star cap)")
     .setContexts(InteractionContextType.Guild)
-    .addNumberOption((o) => o.setName('stars').setDescription('0.5 to 5, half-star steps').setRequired(true).setMinValue(0.5).setMaxValue(5))
+    .addNumberOption((o) => o.setName('stars').setDescription('0 to 5, half-star steps').setRequired(true).setMinValue(0).setMaxValue(5))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('player').setDescription('Or a Roblox username')),
 
@@ -337,8 +339,8 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addSubcommand((s) => s.setName('list').setDescription('See open requests and what is already combined'))
-    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
-    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
+    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)).addStringOption(oldNameOption))
+    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)).addStringOption(oldNameOption))
     .addSubcommand((s) => s.setName('undo').setDescription('Separate two accounts again').addStringOption((o) => o.setName('old-name').setDescription('The old username').setRequired(true).setMaxLength(20))),
 
   new SlashCommandBuilder()
@@ -353,6 +355,7 @@ export const commandDefinitions = [
         .setDescription('Let players sign up')
         .addStringOption((o) => o.setName('season').setDescription('Season name (default: the last one, or Season 1). A new name starts a new list').setMaxLength(40))
     )
+    .addSubcommand((s) => s.setName('owners').setDescription('Read who applied to own a team').addStringOption((o) => o.setName('player').setDescription('Show one application in full').setMaxLength(20)))
     .addSubcommand((s) => s.setName('close').setDescription('Stop signups and make the list the draft pool'))
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
@@ -376,4 +379,13 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Default: WELCOME_CHANNEL_ID, or this channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('preview').setDescription('Show it only to you, without posting')),
+
+  new SlashCommandBuilder()
+    .setName('star-votes')
+    .setDescription("Staff: the board's vote on every signed-up player's star rating")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('Who may vote, and who still needs votes'))
+    .addSubcommand((s) => s.setName('close').setDescription("End the vote: each player's average becomes their rating for the season"))
+    .addSubcommand((s) => s.setName('reopen').setDescription('Let the board vote again. Every vote is kept')),
 ].map((c) => c.toJSON());

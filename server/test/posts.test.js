@@ -211,6 +211,9 @@ test('signups: closed until staff open them, one per account, and closing makes 
   const join = (user, name, more = {}) => hub.act({ user, action: 'signup', name, position: 'Offense', experience: 'New', ...more });
   const rosters = await db('roster').count({ c: '*' }).first();
 
+  const link = (id, name, type = 'main') => db('account_links').insert({ roblox_user_id: id, roblox_username: name, discord_user_id: `d${id}`, link_type: type, linked_at: 1 }).onConflict('roblox_user_id').merge();
+  for (const [id, name] of [['910001', 'Brand_New'], ['910002', 'Someone'], ['910003', 'Leaving_Soon'], ['26400141', 'GoatedErik']]) await link(id, name);
+  await link('910004', 'An_Alt', 'alt');
   await assert.rejects(join('910001', 'Brand_New'), (e) => e.code === 'signups_closed');
   assert.match((await staff({ sub: 'open' }, { staff: false })).content, /^Only /);
   await staff({ sub: 'open' });
@@ -219,9 +222,14 @@ test('signups: closed until staff open them, one per account, and closing makes 
   await assert.rejects(join('910002', 'Someone', { position: 'Striker' }), (e) => e.code === 'bad_request');
   await assert.rejects(join('910002', 'Someone', { experience: undefined }), (e) => e.code === 'bad_request');
   await assert.rejects(join('910002', 'Someone', { note: 'x'.repeat(101) }), (e) => e.code === 'bad_request');
-  await assert.rejects(join('26400141', 'GoatedErik'), /You own the/);
+  await assert.rejects(join('910005', 'Not_Linked'), (e) => e.code === 'not_linked');
+  await assert.rejects(join('910004', 'An_Alt'), /alt account/);
+  // Owning a team now, in the test season, doesn't keep anyone out of the next one.
+  assert.match(await join('26400141', 'GoatedErik', { position: 'Fielder' }), /signed up/);
+  assert.match(await hub.act({ user: '26400141', action: 'signup_withdraw' }), /no longer/);
 
   const spot = await db('roster').where({ season: 0 }).whereNull('left_at').whereNotNull('roblox_user_id').whereNotIn('roblox_user_id', db('teams').whereNotNull('owner_roblox_id').select('owner_roblox_id')).first();
+  await link(String(spot.roblox_user_id), spot.player_name);
   await join(spot.roblox_user_id, spot.player_name);
   await join('910003', 'Leaving_Soon');
   assert.match(await hub.act({ user: '910003', action: 'signup_withdraw' }), /no longer/);
@@ -229,7 +237,8 @@ test('signups: closed until staff open them, one per account, and closing makes 
   const { signup } = await hub.view('910001');
   assert.deepEqual([signup.open, signup.season, signup.count, signup.blocked, signup.mine.position, signup.mine.note], [true, 'Season 1', 2, null, 'Goalkeeper', null]);
   assert.ok(signup.players.every((p) => !('note' in p)));
-  assert.match((await hub.view('26400141')).signup.blocked, /You own the/);
+  assert.equal((await hub.view('26400141')).signup.blocked, null);
+  assert.match((await hub.view('910004')).signup.blocked, /alt account/);
   assert.equal((await draft.view()).pool, 'any');
 
   assert.match((await staff({ sub: 'list' })).content, /2 players\. 1 can't be drafted yet/);

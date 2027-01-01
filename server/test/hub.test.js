@@ -64,7 +64,7 @@ test('hub needs the game key and returns the contract shape', async () => {
   assert.equal(r.status, 200);
   const h = await r.json();
   assert.equal(h.season.name, 'PHA Test Season 0');
-  assert.deepEqual(h.me, { id: '100', linked: true, discordUsername: 'ownererik', role: 'owner', teamId: 'DCP', staff: false });
+  assert.deepEqual(h.me, { id: '100', linked: true, discordUsername: 'ownererik', rating: null, role: 'owner', teamId: 'DCP', staff: false });
   const dcp = h.teams.find((t) => t.id === 'DCP');
   assert.equal(dcp.ownerName, 'OwnerErik');
   assert.equal(dcp.color, '#6A2BE0');

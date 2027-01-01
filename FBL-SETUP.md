@@ -80,13 +80,24 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Stop either one | `/posts off` |
 | Open season signups | `/signups open` |
 | See who signed up | `/signups list` |
+| Read who applied to own a team | `/signups owners`, and `/signups owners player:` for one in full |
+| See how the board's star vote is going | `/star-votes status` |
+| End the star vote | `/star-votes close` (see below) |
 | Close signups and draft from that list | `/signups close` |
-| Check requests to count an old Roblox account's stats | `/history list`, then `/history approve` or `/history decline` |
+| Check requests to count an old Roblox account's stats | `/history list`, then `/history approve` or `/history decline` (add `old-name` if they named more than one) |
 | Separate two accounts again | `/history undo` |
 | Choose who can be drafted | `/draft-pool` |
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 
 Score graphics, recaps, draft cards and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post.
+
+## Star ratings
+The Board of Directors role and every role above it, plus server admins, rate everyone who signed up in the Front Office game, from 0 to 5 in half stars. `/star-votes status` lists the roles that count, so check it once.
+
+- Votes can be changed until `/star-votes close`. Nobody can rate themselves, and nobody sees who voted what.
+- Closing takes each player's average to the nearest half star. It shows staff the exact average too.
+- Those become the ratings for the season with the same name as the signups. Start it with `/new-season name:Season 1`, spelled the same, and rosters, free agents, trades and the draft use them from the first minute. The test season keeps its own.
+- `/rate` changes one afterwards. `/star-votes reopen` lets the board vote again.
 
 ## Building a season
 `/schedule build` makes a draft only you can see. Nothing is added or posted until you press a button, and you can shuffle it or build again as often as you like.

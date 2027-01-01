@@ -62,7 +62,7 @@ export function offerSummary(o, teams = {}) {
   const list = (a) => (a ?? []).filter(Boolean).join(', ') || 'nothing';
   switch (o.kind) {
     case 'sign':
-      return `${name(o.fromTeam)} offer **${o.name}** a contract${o.role === 'HC' ? ' as head coach' : o.role === 'AHC' ? ' as assistant coach' : ''}${o.stars ?? o.rating ? ` (${o.stars ?? o.rating}★)` : ''}.`;
+      return `${name(o.fromTeam)} offer **${o.name}** a contract${o.role === 'HC' ? ' as head coach' : o.role === 'AHC' ? ' as assistant coach' : ''}${(o.stars ?? o.rating ?? null) === null ? '' : ` (${o.stars ?? o.rating}★)`}.`;
     case 'trade':
       return `${name(o.fromTeam)} give ${list(o.giveNames)} to ${name(o.toTeam)} and get ${list(o.getNames)}.`;
     case 'move':
@@ -196,7 +196,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
             .setColor(hex(ev.team?.primary))
             .setAuthor({ name: `${theme.brand}  ·  CONTRACT OFFER` })
             .setTitle(`${ev.team?.name ?? o.fromTeam} want to sign you`)
-            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${o.stars ?? o.rating ? `Rating: **${o.stars ?? o.rating}★**\n` : ''}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
+            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${(o.stars ?? o.rating ?? null) === null ? '' : `Rating: **${o.stars ?? o.rating}★**\n`}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
             .setFooter({ text: theme.footer }),
         ],
         components: [offerButtons(o.id)],
