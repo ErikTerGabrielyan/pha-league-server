@@ -287,5 +287,22 @@ export function createStats({ league, now = () => Date.now() }) {
     };
   }
 
-  return { leaders: leadersView, races: racesView, players: playersView, player: playerView };
+  /** Star ratings in the league's archive, and how to find the names one account has played under. */
+  async function starBook() {
+    const b = await book();
+    return ({
+      rows: [
+        ...Object.entries(b.data.draft ?? {}).flatMap(([s, list]) => list.map((p) => ({ season: Number(s), name: p.player, stars: p.stars }))),
+        ...Object.entries(b.data.rosters ?? {}).flatMap(([s, teams]) => Object.values(teams).flat().map((p) => ({ season: Number(s), name: p.name, stars: p.stars }))),
+      ].filter((r) => r.stars !== null && r.stars !== undefined),
+      season: (s) => ({ name: b.byN.get(Number(s))?.name ?? `Season ${s}`, test: !b.counts(s) }),
+      names: (id, name) => {
+        const p = b.profiles.find({ id, name });
+        if (!p) return [name];
+        return p.id && id && String(p.id) !== String(id) ? [] : [name, p.name, ...p.aka]; // a reused name brings nobody else's rating
+      },
+    });
+  }
+
+  return { starBook, leaders: leadersView, races: racesView, players: playersView, player: playerView };
 }

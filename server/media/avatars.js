@@ -59,4 +59,32 @@ async function withAvatars(data) {
   return data;
 }
 
-module.exports = { fetchAvatars, withAvatars };
+// Head-and-shoulders pictures for players given as { id, name }. Returns data URIs in the same order, null where
+// there is no picture. Never throws: a move is still worth drawing without a face.
+async function headshots(players, { timeout = 8000 } = {}) {
+  const signal = AbortSignal.timeout(timeout);
+  try {
+    const ids = players.map((p) => (p.id ? String(p.id) : null));
+    const unknown = players.filter((p) => !p.id && p.name).map((p) => p.name);
+    if (unknown.length) {
+      const r = await fetch("https://users.roblox.com/v1/usernames/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ usernames: [...new Set(unknown)], excludeBannedUsers: false }), signal });
+      const found = new Map(((r.ok && (await r.json()).data) || []).map((u) => [String(u.requestedUsername).toLowerCase(), String(u.id)]));
+      players.forEach((p, i) => (ids[i] ??= found.get(String(p.name).toLowerCase()) ?? null));
+    }
+    const wanted = [...new Set(ids.filter(Boolean))];
+    if (!wanted.length) return players.map(() => null);
+    const t = await fetch(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${wanted.join(",")}&size=420x420&format=Png&isCircular=false`, { signal });
+    const pics = {};
+    for (const d of (t.ok && (await t.json()).data) || []) {
+      if (d.state !== "Completed" || !d.imageUrl) continue;
+      const r = await fetch(d.imageUrl, { signal });
+      if (r.ok) pics[d.targetId] = "data:image/png;base64," + Buffer.from(await r.arrayBuffer()).toString("base64");
+    }
+    return ids.map((id) => pics[id] ?? null);
+  } catch (e) {
+    console.warn(`[media] headshot lookup failed: ${e.message}`);
+    return players.map(() => null);
+  }
+}
+
+module.exports = { fetchAvatars, withAvatars, headshots };

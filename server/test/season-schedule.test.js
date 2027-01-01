@@ -139,25 +139,26 @@ test('teams by code or name, groups, and clear messages for mistakes', async () 
 
 test('shuffle replaces the draft, discard drops it, and an old one cannot be used', async () => {
   const i = await build({});
-  const [add, , shuffle] = buttonsOf(i);
+  const of = (x, what) => buttonsOf(x).find((b) => b.startsWith(`season:${what}`));
+  const add = of(i, 'add'), shuffle = of(i, 'shuffle');
   const again = await press(shuffle);
-  assert.notEqual(buttonsOf(again)[0], add);
+  assert.notEqual(of(again, 'add'), add);
   assert.match((await press(add)).last.content, /replaced or already used/);
-  await press(buttonsOf(again)[3]);
+  await press(of(again, 'discard'));
   const open = interaction({ sub: 'draft' });
   await handleSeasonBuild(open, { seasonSchedule: maker, league });
   assert.match(open.last.content, /no draft/);
 });
 
 test('a draft from before /new-season is refused, and a test season is pointed out', async () => {
-  const add = buttonsOf(await build({}))[0];
+  const add = buttonsOf(await build({})).find((b) => b.startsWith('season:add'));
   await league.startSeason({ name: 'Test', number: 32, test: true });
   assert.match((await press(add)).last.content, /season is now Test/);
   assert.match((await build({})).last.embeds[0].data.fields[0].value, /test season/);
 });
 
 test('clear asks first, and keeps played games and games added by hand', async () => {
-  await press(buttonsOf(await build({}))[0]);
+  await press(buttonsOf(await build({})).find((b) => b.startsWith('season:add')));
   const hand = await office.scheduleGame({ home: 'PHI', away: 'TOR', startsAt: '2027-02-10 20:00', actor: { staff: true } });
   await settle(); posts = [];
   const first = await db('games').whereNot({ id: hand.id }).orderBy('starts_at').first();

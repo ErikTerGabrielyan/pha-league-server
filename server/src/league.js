@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { mergeAccounts } from './merge-accounts.js';
 import { createNameResolver } from './roblox.js';
+import { applyStars } from './star-votes.js';
 // League office logic: rosters, the star cap, signings, releases and trades, and the data the website reads.
 // Used by the Discord bot (/sign, /release, /trade, /roster), the game API and the public website feeds.
 
@@ -40,19 +41,33 @@ const EARLY_MS = 3600_000;
 /**
  * The /schedule entry a result was played for, or null: same two teams (either one at home), around that time.
  * An entry nobody has played yet comes first, so two entries on one night each get their game.
+ * A week that isn't released yet counts too: playing one of its games early settles it.
  * Null for a result sent under the entry's own ID: that row is the game, and pointing at itself would hide it.
  */
 export async function scheduleEntryFor(db, { id, season, home, away, at }) {
   const rows = await db('games')
-    .where({ season, status: 'scheduled' })
+    .where({ season })
+    .whereIn('status', ['scheduled', 'planned'])
     .whereIn('home', [home, away])
     .whereIn('away', [home, away])
     .whereBetween('starts_at', [at - PLAYED_UP_TO_MS, at + EARLY_MS])
     .orderBy('starts_at');
-  if (!rows.length || rows.some((r) => r.id === id)) return null;
+  if (!rows.length) {
+    // The two teams played a postponed game without setting its new time first. A result from before it was
+    // postponed (updated_at) is another game, also when that result is read again.
+    const late = await db('games').where({ season, status: 'postponed' }).where('updated_at', '<=', at).whereIn('home', [home, away]).whereIn('away', [home, away]).where(notPlayedYet(db)).orderBy('starts_at').first();
+    return late && late.id !== id ? late.id : null;
+  }
+  if (rows.some((r) => r.id === id)) return null;
   const played = new Set((await db('games').whereIn('schedule_id', rows.map((r) => r.id)).select('schedule_id')).map((r) => r.schedule_id));
   return (rows.find((r) => !played.has(r.id)) ?? rows.at(-1)).id;
 }
+
+/**
+ * A game not played yet is 'scheduled' (everyone sees it), 'planned' (built, but its week isn't released, so only
+ * staff see it) or 'postponed' (waiting for a new time; starts_at is the old one). Anything public reads 'scheduled'.
+ */
+export const TO_PLAY = ['scheduled', 'planned', 'postponed'];
 
 /** Leaves out /schedule entries that already have a result. */
 export const notPlayedYet = (db) => (q) => q.whereNotIn('id', db('games').whereNotNull('schedule_id').select('schedule_id'));
@@ -153,7 +168,9 @@ export function createLeague(db, opts = {}) {
         }
       }
     });
-    return { number: n, name: label, cap: starCap, copied, previous: cur.number, test: !!test };
+    // Ratings the board voted on before this season started.
+    const rated = test ? 0 : await applyStars(db, { number: n, name: label }, { onlyNew: true });
+    return { number: n, name: label, cap: starCap, copied, rated, previous: cur.number, test: !!test };
   }
 
   async function listTeams(trx = db, { all = false } = {}) {
@@ -231,8 +248,8 @@ export function createLeague(db, opts = {}) {
   function validStars(stars) {
     if (stars === null || stars === undefined) return null;
     const s = Number(stars);
-    if (!Number.isFinite(s) || s < 0.5 || s > 5 || Math.round(s * 2) !== s * 2) {
-      throw new LeagueError('bad_stars', 'Star ratings go from 0.5 to 5 in half-star steps.');
+    if (!Number.isFinite(s) || s < 0 || s > 5 || Math.round(s * 2) !== s * 2) {
+      throw new LeagueError('bad_stars', 'Star ratings go from 0 to 5 in half-star steps.');
     }
     return s;
   }
@@ -696,6 +713,7 @@ export function createLeague(db, opts = {}) {
     // The current season's games, and anything live right now.
     const games = await db('games')
       .where((q) => q.where('season', season).orWhere({ status: 'live' }))
+      .whereNotIn('status', ['planned', 'postponed'])
       .where(notPlayedYet(db))
       .orderBy('starts_at', 'asc');
     const box = await boxFor(games.filter((g) => g.status !== 'scheduled').map((g) => g.id));
@@ -968,8 +986,8 @@ export function createLeague(db, opts = {}) {
     const { number: season } = await currentSeason();
     const left = await db('roster').where({ season, team: t.code }).whereNull('left_at').count({ c: '*' }).first();
     if (Number(left?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} still has ${left.c} player(s). Release or trade them first.`);
-    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', ['scheduled', 'live']).where(notPlayedYet(db)).count({ c: '*' }).first();
-    if (Number(games?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} has ${games.c} upcoming game(s). Cancel them with /schedule cancel first.`);
+    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', [...TO_PLAY, 'live']).where(notPlayedYet(db)).count({ c: '*' }).first();
+    if (Number(games?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} has ${games.c} upcoming game(s). Cancel them with /schedule cancel, or take back a built season with /schedule clear, first.`);
     await db('teams').where({ code: t.code }).update({ active: false, owner_roblox_id: null });
     return t;
   }
@@ -979,7 +997,7 @@ export function createLeague(db, opts = {}) {
     const name = String(player ?? '').trim();
     if (!name) throw new LeagueError('bad_player', 'Pick a player.');
     const s = validStars(stars);
-    if (s === null) throw new LeagueError('bad_stars', 'Give a star rating from 0.5 to 5.');
+    if (s === null) throw new LeagueError('bad_stars', 'Give a star rating from 0 to 5.');
     const { number: season, cap } = await currentSeason();
     const now = Date.now();
     const row = { season, player_key: keyOf(name), player_name: name, stars: s, rated_by: by ?? null, rated_at: now };

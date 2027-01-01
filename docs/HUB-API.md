@@ -19,7 +19,8 @@ Everything one Front Office screen needs, for one player.
     "discordUsername": "erik",
     "role": "owner",             // "owner" | "coach" | "player" | "staff" | null
     "teamId": "DCP",             // team they own, coach or play for, else null
-    "staff": false
+    "staff": false,
+    "rating": { "stars": 3.5, "season": "Season 30", "final": false }  // or null. final: true once the board's vote for the signup season has closed
   },
   "teams": [{
     "id": "DCP", "name": "DC Phantoms", "short": "DCP", "color": "#6A2BE0",
@@ -31,23 +32,43 @@ Everything one Front Office screen needs, for one player.
   "schedule": [{                 // next 30 upcoming games, then the last 10 finals
     "id": 12, "at": 1767225600000,   // epoch ms
     "homeId": "DCP", "awayId": "NYH",
+    "week": 3,                   // the season week, or null for a game added by hand
     "status": "scheduled",       // "scheduled" | "live" | "final"
     "homeScore": null, "awayScore": null, "venue": null,
-    "move": null                 // or { "id": 7, "at": 1767312000000, "byTeamId": "NYH" } when a move request is pending
+    "move": null                 // or { "id": 7, "at": 1767312000000, "byTeamId": "NYH" } when a move request is pending.
+                                 // The move also has "postpone" (true: no new time wanted, "at" is the old time) and
+                                 // "instead" (the time this one answers, or null for a first request)
   }],
+  "postponed": [],               // games without a time, same shape, "at" is the old time. Missing on older servers
+  "nextRelease": { "week": 4, "at": 1767830400000 },   // when the next hidden week comes out by itself, or null
   "offers": [{                   // pending offers this player can see
-    "id": 7, "kind": "sign",     // "sign" | "trade" | "move"
+    "id": 7, "kind": "sign",     // "sign" | "trade" | "move" | "game"
     "text": "DC Phantoms offer FreeAgentFred a contract (1★)",
     "fromTeamId": "DCP", "toTeamId": null, "toPlayerId": "789",
     "canAnswer": true, "canWithdraw": false,
+    "gameId": null, "at": null,  // for "move" and "game"
+    "canCounter": false,         // true when `counter` may answer it with another time
     "expiresAt": 1767484800000
   }],
   "transactions": [{ "at": 1767225600000, "text": "DC Phantoms signed HammerHank (3★)" }],
   "signup": {
+    "form": 2,                   // oldNames, Fielder and owner applications work. Missing on older servers
     "open": true, "season": "Season 1", "count": 2,
-    "blocked": null,             // or a sentence saying why this person can't sign up (an alt, or a team owner)
-    "mine": { "position": "Defense", "experience": "New", "note": null, "at": 1767225600000 },   // or null
-    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New" }]   // newest first, up to 200
+    "blocked": null,             // or a sentence saying why this person can't sign up (an alt)
+    "mine": { "position": "Defense", "experience": "New", "note": null, "oldNames": ["OldName"], "at": 1767225600000 },   // or null
+    "teams": ["DCP", "NYH"],     // the teams an owner application can name: every team but folded ones, whether or not it plays now
+    "owner": { "mine": { "picks": ["DCP", "NYH", "BOS"], "owned": "FBL", "where": null, "why": "...", "roster": null, "at": 1767225600000 } },   // mine is null without an application. Only ever this person's own
+    "rated": false,              // true once the board's star ratings for this season are final
+    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New", "stars": null }]   // newest first, up to 200. stars is the final rating
+  },
+  "ratings": {                   // the board's star vote, or null for anyone who may not vote
+    "season": "Season 1", "open": true,
+    "voters": 3,                 // how many people have voted
+    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New",
+      "votes": 2, "mine": 3.5,   // this person's own vote, or null
+      "self": false,             // true for their own row, which they can't rate
+      "average": 3.25,           // null until they have voted or the vote has closed
+      "last": 3 }]               // most recent past rating, or null
   },
   "history": {                  // stats from an old Roblox account
     "aka": ["OldName"],         // old names already counted for this account
@@ -72,15 +93,19 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `offer_sign` | `playerId`, `stars`? (staff only; owners' offers use the player's rating), `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
 | `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
 | `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. |
-| `offer_move` | `gameId`, `at`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. |
+| `offer_move` | `gameId`, `at` or `postpone: true`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. `postpone` asks to put the game off without a new time. For a postponed game, `at` offers its new time. If the other team already asked, this answers them with another time. |
+| `counter` | `offerId`, `at` or `postpone: true` | whoever has `canAnswer` on a move or game request | Answers with another time. The old request closes and a new one goes the other way, as many rounds as it takes. |
 | `offer_game` | `teamId`, `at`, `venue`?, `fromTeamId`? | owner/coach, staff | Pending request for the other team. Accepting puts the game on the schedule with the asking team at home. |
 | `team_edit` | any of `name`, `color`, `color2` (`#RRGGBB`), `logo` (Roblox image ID or link), `fromTeamId`? | owner/coach, staff | Pending request that only league staff can answer. Accepting changes the team everywhere and renames its Discord role. |
-| `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or #schedule for moves). |
+| `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or for moves #game-times, or #schedule while no game times channel is set). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
-| `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Offense`/`Defense`/`Anywhere`), `experience` (`New`/`Some`/`Veteran`), `note`? (up to 100 characters, already filtered by the game) | anyone but alts and team owners, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed. Rosters aren't touched. |
+| `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`/`Anywhere`), `experience` (`New`/`Some`/`Veteran`), `oldNames`? (up to 5 usernames; left out = unchanged, `[]` = none), `note`? (up to 100 characters, already filtered by the game) | anyone who linked their Discord, but not alts, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed, `404 not_linked` without a link. An old name with league history also becomes a request in `/history`. Rosters aren't touched. |
+| `owner_apply` | `name`, `picks` (3 different team codes, best first), `owned` (`No`/`FBL`/`Other`/`Both`), `where`? (up to 100), `why` (up to 300), `roster`? (up to 300). The game filters the text first | anyone signed up as a player, while signups are open | Application to own a team, for staff only. Sending it again replaces it. `409 not_signed_up` without a player signup. |
+| `owner_withdraw` | | the player | Application taken back. The player signup stays. |
+| `rate` | `playerId`, `stars` (a number, 0 to 5 in half stars) | the Board of Directors and up, as Discord says | Their vote on a signed-up player. Sending it again changes it, until staff close the vote. Nobody can rate themselves. |
 | `claim_history` | `name` (the Roblox username), `oldName` (typed) | anyone | Asks staff to count an old account's stats, awards and titles for this one. Sending again replaces it. If the old account sends one naming the new account back, that confirms the request instead. |
 | `claim_withdraw` | | the player | Request taken back. |
-| `signup_withdraw` | | the player | Taken off the list. |
+| `signup_withdraw` | | the player | Taken off the list, and any owner application with it. |
 | `facility_status` | `status` (`private`/`scrim`/`open`), `teamId`? | anyone on that team, staff | Who may join the team's facility. |
 | `facility_invite` | `guestId`, `name`, `teamId`? | anyone on that team, staff | That player can join for 12 hours. |
 | `facility_uninvite` | `guestId`, `teamId`? | anyone on that team, staff | Invite taken back. |
@@ -96,12 +121,14 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 ## Discord side
 - `/gm offers|sign|trade|game|move|release|team` does the same things as the actions above for owners and coaches. Trade, game and move requests are also sent to the other team's owner and coaches as a DM with Accept/Decline buttons, and whoever asked hears the answer.
 - Team change requests go to `STAFF_CHANNEL_ID` (or the link log) with buttons for staff; staff also see them in `/gm offers`.
-- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule cancel game` (changes are staff only).
+- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule postpone game`, `/schedule cancel game` (changes are staff only).
+- Weeks built with "Save and release week by week" are hidden here, in `/public/live` and from `/schedule list` until staff release them (`/schedule weeks` or `/schedule auto-release`). `games.status` is `planned` until then.
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
 - `/history list|approve|decline|undo` decides requests to count an old account's history (staff). Approved links are applied when the feed is built, so `undo` puts everything back.
-- `/signups list|open|close|remove` runs season signups (staff). Closing makes the list the draft pool.
+- `/signups list|open|close|remove|owners` runs season signups (staff). Closing makes the list the draft pool. `owners` reads the applications to own a team.
+- `/star-votes status|close|reopen` runs the board's star vote (staff). Closing it makes each average, to the nearest half star, that player's rating for the season.
 - `/cap stars` sets every team's star cap for the current season (staff).
 
 Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.

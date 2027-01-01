@@ -8,9 +8,14 @@ import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
 import { createVenues } from './venues.js';
+import { createSettings } from './settings.js';
+import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
+import { createSeasonSchedule } from './season-schedule.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }) }) {
+  const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
+
   async function teamRecords(season) {
     const rows = await db('games').where({ season, status: 'final' });
     const rec = {};
@@ -30,18 +35,19 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
   function offerText(o, teamName) {
     const from = teamName(o.fromTeam);
-    if (o.kind === 'sign') return `${from} offer ${o.name} a contract${o.role && o.role !== 'P' ? ` as ${o.role === 'HC' ? 'head coach' : 'assistant coach'}` : ''}${o.stars ? ` (${o.stars}★)` : ''}`;
+    if (o.kind === 'sign') return `${from} offer ${o.name} a contract${o.role && o.role !== 'P' ? ` as ${o.role === 'HC' ? 'head coach' : 'assistant coach'}` : ''}${o.stars === null || o.stars === undefined ? '' : ` (${o.stars}★)`}`;
     if (o.kind === 'trade') {
       const give = (o.giveNames ?? []).filter(Boolean).join(', ') || 'nothing';
       const get = (o.getNames ?? []).filter(Boolean).join(', ') || 'nothing';
       return `${from} propose a trade with ${teamName(o.toTeam)}: ${give} for ${get}`;
     }
-    if (o.kind === 'game') return `${from} ask ${teamName(o.toTeam)} for a game on ${fmtTime(o.at)}${o.venue ? ` at ${o.venue}` : ''}`;
+    if (o.kind === 'game') return `${from} ${o.instead ? 'offer' : 'want to play'} ${teamName(o.toTeam)}${o.instead ? ' another time for their game:' : ' on'} ${fmtTime(o.at)}${o.venue ? ` at ${o.venue}` : ''}`;
     if (o.kind === 'brand') {
       const what = [o.name && `the name ${o.name}`, (o.primary || o.secondary) && `the colors ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `the logo ${o.logo}`].filter(Boolean);
       return `${from} ask league staff for ${what.join(', ')}`;
     }
-    if (o.kind === 'move') return `${from} ask ${teamName(o.toTeam)} to move their game to ${fmtTime(o.at)}`;
+    if (o.kind === 'move' && o.postpone) return `${from} ask ${teamName(o.toTeam)} to postpone their game${o.was ? ` on ${fmtTime(o.was)}` : ''}`;
+    if (o.kind === 'move') return `${from} ${o.instead ? `offer ${teamName(o.toTeam)} another time for their game:` : `ask ${teamName(o.toTeam)} to ${o.was ? 'move' : 'play'} their game ${o.was ? 'to' : 'on'}`} ${fmtTime(o.at)}`;
     return `${from} offer`;
   }
 
@@ -94,7 +100,13 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
     const games = [...(await office.upcoming({ limit: 30 })), ...(await office.recentResults({ limit: 10 }))];
     const moves = await db('offers').where({ kind: 'move', status: 'pending' });
-    const moveFor = Object.fromEntries(moves.map((m) => [m.game_id, { id: String(m.id), at: JSON.parse(m.payload || '{}').at ?? null, byTeamId: m.from_team }]));
+    const moveFor = Object.fromEntries(
+      moves.map((m) => {
+        const p = JSON.parse(m.payload || '{}');
+        // A request to postpone has no new time. It carries the old one, because older hubs show a time here.
+        return [m.game_id, { id: String(m.id), at: p.at ?? p.was ?? null, byTeamId: m.from_team, postpone: !!p.postpone, instead: p.instead ?? null }];
+      })
+    );
 
     const offers = (await office.offersFor(actor)).map((o) => ({
       id: o.id,
@@ -103,6 +115,9 @@ export function createHub({ db, league, office, linking, signups = createSignups
       fromTeamId: o.fromTeam,
       toTeamId: o.toTeam,
       toPlayerId: o.toPlayer,
+      gameId: o.gameId,
+      at: ['move', 'game'].includes(o.kind) ? o.at ?? null : undefined,
+      canCounter: o.canAnswer && ['move', 'game'].includes(o.kind),
       canAnswer: o.canAnswer,
       canWithdraw: o.canWithdraw,
       expiresAt: o.expiresAt,
@@ -110,11 +125,15 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
     const transactions = (await office.recentTransactions(15)).map((t) => ({ at: t.at, text: txText(t, teamName) }));
 
-    const schedule = games.map((g) => ({ id: g.id, at: g.startsAt, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null }));
+    const gameRow = (g) => ({ id: g.id, at: g.startsAt, week: g.week, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null });
+    const schedule = games.map(gameRow);
+    // Games without a time are on their own: an older hub would show them as played.
+    const postponed = (await office.upcoming({ limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').map(gameRow);
+    const nextWeek = (await weeks.hidden()).find((w) => w.at);
 
     return {
       season: { number: season, name: seasonRow?.name ?? `Season ${season}`, cap },
-      me: { id: rid, linked: !!link, discordUsername: link?.discordUsername ?? null, role, teamId, staff: !!staff },
+      me: { id: rid, linked: !!link, discordUsername: link?.discordUsername ?? null, role, teamId, staff: !!staff, rating: rid ? await stars.ratingOf(rid, link?.robloxUsername ?? '') : null },
       teams: teams.map((t) => ({
         id: t.code,
         name: t.name,
@@ -131,9 +150,12 @@ export function createHub({ db, league, office, linking, signups = createSignups
       })),
       freeAgents,
       schedule,
+      postponed,
+      nextRelease: nextWeek ? { week: nextWeek.week, at: nextWeek.at } : null,
       offers,
       transactions,
       signup: await signups.view(rid),
+      ratings: await stars.view(rid), // the board's star vote, null for anyone who may not vote
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
       stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
@@ -169,15 +191,19 @@ export function createHub({ db, league, office, linking, signups = createSignups
       }
       case 'offer_game': {
         const o = await office.offerGame({ team: body.fromTeamId ?? (await myTeam()), toTeam: body.teamId, at: body.at, venue: body.venue, actor });
-        return `Asked ${names(o.toTeam)} for a game on ${fmtTime(o.at)}.`;
+        return `Schedule request sent to ${names(o.toTeam)} for ${fmtTime(o.at)}.`;
       }
       case 'team_edit': {
         await office.offerBrand({ team: body.fromTeamId ?? (await myTeam()), name: body.name, primary: body.color, secondary: body.color2, logo: body.logo, actor });
         return 'Sent to league staff. It changes once they approve it.';
       }
       case 'offer_move': {
-        await office.offerMove({ gameId: body.gameId, at: body.at, team: body.fromTeamId, actor });
-        return 'Request sent to the other team.';
+        const o = await office.offerMove({ gameId: body.gameId, at: body.at, postpone: body.postpone === true, team: body.fromTeamId, actor });
+        return o.postpone ? `Asked ${names(o.toTeam)} to postpone the game.` : `Offered ${names(o.toTeam)} ${fmtTime(o.at)}.`;
+      }
+      case 'counter': {
+        const o = await office.counterOffer({ id: body.offerId, at: body.at, postpone: body.postpone === true, actor });
+        return o.postpone ? `Asked ${names(o.toTeam)} to postpone the game instead.` : `Offered ${names(o.toTeam)} ${fmtTime(o.at)} instead.`;
       }
       case 'answer': {
         const { message } = await office.answerOffer({ id: body.offerId, accept: !!body.accept, actor });
@@ -188,9 +214,22 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return 'Offer withdrawn.';
       }
       case 'signup': {
-        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note });
-        return r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`;
+        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note, oldNames: body.oldNames });
+        const sent = await history.fromSignup({ user, name: body.name, oldNames: r.oldNames, dropped: r.dropped }).catch((err) => {
+          console.warn(`[signups] old names of ${user}: ${err.message}`); // the signup itself is saved
+          return [];
+        });
+        if (!r.changed) office.announce('transaction', { kind: 'signup', robloxUserId: String(user), player: String(body.name).trim(), season: r.season });
+        return `${r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`}${sent.length ? ` League staff will check that ${sent.join(' and ')} ${sent.length > 1 ? 'were' : 'was'} you.` : ''}`;
       }
+      case 'owner_apply': {
+        const r = await signups.apply({ user, name: body.name, picks: body.picks, owned: body.owned, where: body.where, why: body.why, roster: body.roster });
+        return r.changed ? 'Your owner application is updated.' : `Sent. League staff will read your application for ${r.season}.`;
+      }
+      case 'rate':
+        return stars.rate({ user, playerId: body.playerId, stars: body.stars });
+      case 'owner_withdraw':
+        return (await signups.unapply(user)).removed ? 'Your owner application is taken back.' : "You haven't applied to own a team.";
       case 'claim_history':
         return history.claim({ user, name: body.name, oldName: body.oldName });
       case 'claim_withdraw':
@@ -214,5 +253,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, venues, stats };
+  return { view, act, venues, stats, stars };
 }

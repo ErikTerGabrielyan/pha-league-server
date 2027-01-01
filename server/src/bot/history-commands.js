@@ -14,11 +14,11 @@ export async function handleHistory(interaction, { history }) {
   const by = `discord:${interaction.user.id}`;
   try {
     if (sub === 'approve') {
-      const r = await history.approve(interaction.options.getString('player', true), by);
+      const r = await history.approve(interaction.options.getString('player', true), by, interaction.options.getString('old-name'));
       return say(`Done. ${esc(r.old_name)}'s stats, awards and titles now count for **${esc(r.player_name)}**. \`/history undo\` puts them back.`);
     }
     if (sub === 'decline') {
-      const r = await history.decline(interaction.options.getString('player', true), by);
+      const r = await history.decline(interaction.options.getString('player', true), by, interaction.options.getString('old-name'));
       return say(`Declined ${esc(r.player_name)}'s request for ${esc(r.old_name)}. They'll see that in the Front Office.`);
     }
     if (sub === 'undo') {

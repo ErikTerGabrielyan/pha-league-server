@@ -2,7 +2,7 @@
 // (the PHA game and the hub/Front Office place), so a move made in one shows up in the others right away.
 // Every change also fires an event ('schedule', 'offer', 'transaction') that the bot turns into Discord posts and DMs.
 import { EventEmitter } from 'node:events';
-import { LeagueError, notPlayedYet } from './league.js';
+import { LeagueError, TO_PLAY, notPlayedYet } from './league.js';
 
 export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
 const MAX_OPEN_REQUESTS = 10;
@@ -147,11 +147,15 @@ export function createOffice(db, league, linking, opts = {}) {
   /**
    * Put a whole season's games on the schedule in one go: all of them or none. One event for the lot, so Discord gets
    * one post when announce is true and nothing when it isn't. games: [{ home, away, at, week }]
+   * weekly: keep them hidden until each week is released. Nobody but staff hears about them.
    */
-  async function scheduleSeason({ games, announce = false, actor = {}, trx: outer = db }) {
+  async function scheduleSeason({ games, announce = false, weekly = false, actor = {}, trx: outer = db }) {
     if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can build a season.');
     const { number: season } = await league.currentSeason(outer);
-    const rows = games.map((g) => ({ id: gameId(season, g.home, g.away, g.at), season, week: g.week ?? null, home: g.home, away: g.away, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: null, starts_at: g.at, updated_at: now() }));
+    // A season built in parts keeps counting its weeks.
+    const before = await outer('games').where({ season }).where('starts_at', '<', games[0].at).max({ w: 'week' }).first();
+    const offset = Number(before?.w ?? 0);
+    const rows = games.map((g) => ({ id: gameId(season, g.home, g.away, g.at), season, week: g.week ? g.week + offset : null, home: g.home, away: g.away, status: weekly ? 'planned' : 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: null, starts_at: g.at, updated_at: now() }));
     await outer.transaction(async (trx) => {
       const taken = await trx('games').where({ season }).select('id');
       const ids = new Set(taken.map((g) => g.id));
@@ -159,7 +163,23 @@ export function createOffice(db, league, linking, opts = {}) {
       for (let i = 0; i < rows.length; i += 50) await trx('games').insert(rows.slice(i, i + 50));
     });
     const added = rows.map(gameOut);
-    return { games: added, tell: () => emit('schedule', { action: 'season', games: added, announce, by: byLabel(actor) }) };
+    return { games: added, tell: () => !weekly && emit('schedule', { action: 'season', games: added, announce, by: byLabel(actor) }) };
+  }
+
+  /** Games still hidden, soonest first. */
+  async function planned() {
+    const { number: season } = await league.currentSeason();
+    return (await db('games').where({ season, status: 'planned' }).where(notPlayedYet(db)).orderBy('starts_at')).map(gameOut);
+  }
+
+  /** Show a week's games to everyone. One event for the week. Empty when somebody already released it. */
+  async function releaseWeek({ week, announce = false, actor = {} }) {
+    if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can release games.');
+    const { number: season } = await league.currentSeason();
+    const ids = new Set((await db('games').where({ season, week, status: 'planned' }).where(notPlayedYet(db)).update({ status: 'scheduled', updated_at: now() }).returning('id')).map((g) => g.id));
+    const games = (await db('games').where({ season, week }).orderBy('starts_at')).filter((g) => ids.has(g.id)).map(gameOut);
+    if (games.length) emit('schedule', { action: 'week', week, games, announce, by: byLabel(actor) });
+    return games;
   }
 
   /** Take many unplayed games off at once. Nothing is posted in Discord. Returns the games removed. */
@@ -167,7 +187,11 @@ export function createOffice(db, league, linking, opts = {}) {
     if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can clear the schedule.');
     const removed = await db.transaction(async (trx) => {
       const rows = await clearable(ids, trx);
-      for (let i = 0; i < rows.length; i += 200) await trx('games').whereIn('id', rows.slice(i, i + 200).map((r) => r.id)).del();
+      for (let i = 0; i < rows.length; i += 200) {
+        const some = rows.slice(i, i + 200).map((r) => r.id);
+        await trx('games').whereIn('id', some).del();
+        await dropRequests(some, trx);
+      }
       return rows.map(gameOut);
     });
     if (removed.length) emit('schedule', { action: 'cleared', games: removed, by: byLabel(actor) });
@@ -178,14 +202,14 @@ export function createOffice(db, league, linking, opts = {}) {
   async function clearable(ids, trx = db) {
     const wanted = new Set(ids);
     const { number: season } = await league.currentSeason(trx);
-    const rows = await trx('games').where({ season, status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(trx)).orderBy('starts_at');
+    const rows = await trx('games').where({ season }).whereIn('status', TO_PLAY).where((q) => q.where('starts_at', '>', now()).orWhere({ status: 'postponed' })).where(notPlayedYet(trx)).orderBy('starts_at');
     return rows.filter((r) => wanted.has(r.id));
   }
 
   async function rescheduleGame({ id, startsAt, venue, actor = {} }) {
     const g = await db('games').where({ id }).first();
     if (!g) throw new LeagueError('no_game', `No game ${id}.`);
-    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'That game has already started.');
+    if (!TO_PLAY.includes(g.status)) throw new LeagueError('game_started', 'That game has already started.');
     if (!actor.staff) {
       const mine = await teamsManagedBy(actor);
       if (!mine.includes(g.home) && !mine.includes(g.away)) throw new LeagueError('forbidden', "Only league staff or the two teams' owners and coaches can move this game.");
@@ -195,36 +219,61 @@ export function createOffice(db, league, linking, opts = {}) {
       const when = parseLeagueTime(startsAt);
       if (!when) throw new LeagueError('bad_time', 'Give the start time as YYYY-MM-DD HH:MM (league time).');
       patch.starts_at = when;
+      if (g.status === 'postponed') patch.status = 'scheduled';
     }
     if (venue !== undefined) patch.venue = venue ? String(venue).slice(0, 40) : null;
     await db('games').where({ id }).update(patch);
+    if (patch.starts_at) await dropRequests([id]);
     const game = gameOut(await db('games').where({ id }).first());
-    emit('schedule', { action: 'moved', game, from: n(g.starts_at), by: byLabel(actor) });
+    if (g.status !== 'planned') emit('schedule', { action: 'moved', game, from: n(g.starts_at), by: byLabel(actor) });
+    return game;
+  }
+
+  /** Requests to move these games no longer make sense: staff settled it. */
+  const dropRequests = (ids, trx = db) => trx('offers').where({ kind: 'move', status: 'pending' }).whereIn('game_id', ids).update({ status: 'void', responded_at: now() });
+
+  /** Staff: take a game's time away. It waits for a new one. */
+  async function postponeGame({ id, actor = {} }) {
+    if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can do that. Teams ask each other instead.');
+    const g = await db('games').where({ id }).first();
+    if (!g) throw new LeagueError('no_game', `No game ${id}.`);
+    if (g.status === 'planned') throw new LeagueError('not_released', "That game isn't released yet. Move or cancel it instead.");
+    if (g.status === 'postponed') throw new LeagueError('duplicate', 'That game is already postponed.');
+    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'That game has already started.');
+    await dropRequests([id]);
+    return setPostponed(g, byLabel(actor));
+  }
+
+  async function setPostponed(g, by) {
+    await db('games').where({ id: g.id }).update({ status: 'postponed', updated_at: now() });
+    const game = gameOut(await db('games').where({ id: g.id }).first());
+    emit('schedule', { action: 'postponed', game, by });
     return game;
   }
 
   async function cancelGame({ id, actor = {} }) {
     const g = await db('games').where({ id }).first();
     if (!g) throw new LeagueError('no_game', `No game ${id}.`);
-    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'Only games that have not started can be cancelled.');
+    if (!TO_PLAY.includes(g.status)) throw new LeagueError('game_started', 'Only games that have not started can be cancelled.');
     if (!actor.staff) {
       const mine = await teamsManagedBy(actor);
       if (!mine.includes(g.home) && !mine.includes(g.away)) throw new LeagueError('forbidden', "Only league staff or the two teams' owners and coaches can cancel this game.");
     }
     await db('games').where({ id }).del();
+    await dropRequests([id]);
     const game = gameOut(g);
-    emit('schedule', { action: 'cancelled', game, by: byLabel(actor) });
+    if (g.status !== 'planned') emit('schedule', { action: 'cancelled', game, by: byLabel(actor) });
     return game;
   }
 
-  /** Upcoming games (and ones live now), soonest first. team = code to filter. */
-  async function upcoming({ team, limit = 20, includeLive = true } = {}) {
-    const q = db('games').whereIn('status', includeLive ? ['scheduled', 'live'] : ['scheduled']).where(notPlayedYet(db));
+  /** Upcoming games (and ones live now), soonest first. team = code to filter. also: 'postponed', or 'planned' for staff only. */
+  async function upcoming({ team, limit = 20, includeLive = true, also = [] } = {}) {
+    const q = db('games').whereIn('status', ['scheduled', ...(includeLive ? ['live'] : []), ...also]).where(notPlayedYet(db));
     if (team) {
       const t = await league.getTeam(team);
       q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));
     }
-    const rows = await q.orderBy('starts_at', 'asc').limit(Math.min(Number(limit) || 20, 100));
+    const rows = await q.orderBy('starts_at', 'asc').limit(Math.min(Number(limit) || 20, 1000));
     return rows.map(gameOut);
   }
 
@@ -367,14 +416,30 @@ export function createOffice(db, league, linking, opts = {}) {
     return offer;
   }
 
-  /** A team proposes a new start time for one of its scheduled games. The other team answers. */
-  async function offerMove({ gameId, at, team, actor = {} }) {
-    const g = await db('games').where({ id: String(gameId) }).first();
-    if (!g) throw new LeagueError('no_game', 'That game is not on the schedule.');
-    if (g.status !== 'scheduled') throw new LeagueError('game_started', 'That game has already started.');
+  const SOON_MS = 30 * 60_000;
+  /** A time two teams could play: in the next four months, and neither has another game around then. */
+  async function goodTime(at, teams, { except = null } = {}) {
     const when = parseLeagueTime(at);
-    if (!when) throw new LeagueError('bad_time', 'Pick a valid time.');
+    if (!when) throw new LeagueError('bad_time', 'Give the time as YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30.');
     if (when < now()) throw new LeagueError('bad_time', 'Pick a time in the future.');
+    if (when > now() + 120 * 24 * 3600 * 1000) throw new LeagueError('bad_time', 'Pick a time in the next four months.');
+    // Unreleased games count, and the message doesn't say so: it must not give away a later week.
+    const near = await db('games').whereIn('status', ['scheduled', 'planned', 'live']).whereBetween('starts_at', [when - SOON_MS + 1, when + SOON_MS - 1]).where((q) => q.whereIn('home', teams).orWhereIn('away', teams)).where(notPlayedYet(db));
+    if (near.some((g) => g.id !== except)) throw new LeagueError('bad_time', "One of the two teams can't play at that time. Pick another.");
+    return when;
+  }
+
+  /** Move requests end when the new time passes, and for a game still ahead, when it starts. */
+  const moveExpiry = (g, at) => Math.min(now() + OFFER_TTL_MS, at ?? Infinity, g.status === 'scheduled' && n(g.starts_at) > now() ? n(g.starts_at) : Infinity);
+
+  /**
+   * A team asks to move one of its games to a new time, or to postpone it until they agree on one. The other team
+   * accepts, declines or offers another time (counterOffer), as many rounds as they need.
+   */
+  async function offerMove({ gameId, at, postpone = false, team, actor = {} }) {
+    const g = await db('games').where({ id: String(gameId) }).first();
+    if (!g || g.status === 'planned') throw new LeagueError('no_game', 'That game is not on the schedule.');
+    if (!TO_PLAY.includes(g.status) || (await db('games').where({ schedule_id: g.id }).first())) throw new LeagueError('game_started', 'That game has already been played or is on now.');
     let from = team ? (await league.getTeam(team)).code : null;
     if (!from) {
       const mine = await teamsManagedBy(actor);
@@ -382,11 +447,36 @@ export function createOffice(db, league, linking, opts = {}) {
     }
     if (!from || (from !== g.home && from !== g.away)) throw new LeagueError('forbidden', "Only the two teams' owners and coaches can ask to move this game.");
     await assertCanManage(actor, from);
+    if (postpone && g.status === 'postponed') throw new LeagueError('duplicate', 'That game is already postponed. Offer a new time instead.');
     await expireOld();
-    if (await db('offers').where({ kind: 'move', game_id: g.id, status: 'pending' }).first()) throw new LeagueError('duplicate', 'There is already a pending request to move this game.');
+    const open = await db('offers').where({ kind: 'move', game_id: g.id, status: 'pending' }).first();
+    // Both had the same idea: theirs came first, so this one answers it with another time.
+    if (open && open.from_team !== from) return counterOffer({ id: open.id, at, postpone, actor });
+    if (open) throw new LeagueError('duplicate', 'You already asked to move this game. Take that request back first to send another.');
+    const when = postpone ? null : await goodTime(at, [g.home, g.away], { except: g.id });
+    if (when && when === n(g.starts_at) && g.status === 'scheduled') throw new LeagueError('bad_time', "That's when the game already is. Pick a new time.");
     const to = from === g.home ? g.away : g.home;
-    const offer = await insertOffer({ season: Number(g.season), kind: 'move', from_team: from, to_team: to, game_id: g.id, made_by: byLabel(actor), payload: { at: when, was: n(g.starts_at) }, expires_at: Math.min(now() + OFFER_TTL_MS, n(g.starts_at) ?? Infinity) });
+    const offer = await insertOffer({ season: Number(g.season), kind: 'move', from_team: from, to_team: to, game_id: g.id, made_by: byLabel(actor), payload: { at: when, ...(postpone ? { postpone: true } : {}), was: g.status === 'postponed' ? null : n(g.starts_at) }, expires_at: moveExpiry(g, when) });
     emit('offer', { action: 'made', offer });
+    return offer;
+  }
+
+  /** Answer a move or game request with a different time. The request turns around: now the other team answers. */
+  async function counterOffer({ id, at, postpone = false, actor = {} }) {
+    const o = await pendingOffer(id);
+    if (!['move', 'game'].includes(o.kind)) throw new LeagueError('bad_request', 'You can only offer another time for a game.');
+    if (!(await canAnswer(o, actor))) throw new LeagueError('forbidden', "That request isn't yours to answer.");
+    const p = parse(o.payload);
+    const g = o.kind === 'move' ? await db('games').where({ id: o.game_id }).first() : null;
+    if (o.kind === 'move' && (!g || !['scheduled', 'postponed'].includes(g.status))) throw new LeagueError('game_started', 'That game is no longer on the schedule.');
+    if (postpone && (o.kind === 'game' || p.postpone || g.status === 'postponed')) throw new LeagueError('bad_request', 'Offer a time instead.');
+    const when = postpone ? null : await goodTime(at, [o.from_team, o.to_team], { except: g?.id });
+    if (when && when === p.at) throw new LeagueError('bad_time', "That's the time they asked for. Accept it instead.");
+    if (when && g?.status === 'scheduled' && when === n(g.starts_at)) throw new LeagueError('bad_time', "That's when the game already is. Decline to keep it there.");
+    await closeOffer(o.id, 'countered');
+    const payload = { ...p, at: when, instead: p.at ?? null, postpone: postpone || undefined, ...(o.kind === 'game' ? { home: p.home ?? o.from_team } : {}) };
+    const offer = await insertOffer({ season: Number(o.season), kind: o.kind, from_team: o.to_team, to_team: o.from_team, game_id: o.game_id, made_by: byLabel(actor), payload, expires_at: g ? moveExpiry(g, when) : Math.min(now() + OFFER_TTL_MS, when) });
+    emit('offer', { action: 'made', offer, counter: true });
     return offer;
   }
 
@@ -396,10 +486,7 @@ export function createOffice(db, league, linking, opts = {}) {
     const to = await league.getTeam(toTeam);
     if (from.code === to.code) throw new LeagueError('bad_game', 'Pick another team to play.');
     await assertCanManage(actor, from.code);
-    const when = parseLeagueTime(at);
-    if (!when) throw new LeagueError('bad_time', 'Give the time as YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30.');
-    if (when < now()) throw new LeagueError('bad_time', 'Pick a time in the future.');
-    if (when > now() + 120 * 24 * 3600 * 1000) throw new LeagueError('bad_time', 'Pick a time in the next four months.');
+    const when = await goodTime(at, [from.code, to.code]);
     await assertRoom(from.code);
     for (const o of await db('offers').where({ kind: 'game', from_team: from.code, to_team: to.code, status: 'pending' })) {
       if (parse(o.payload).at === when) throw new LeagueError('duplicate', `You already asked ${to.name} for a game at that time.`);
@@ -439,15 +526,35 @@ export function createOffice(db, league, linking, opts = {}) {
     return (await teamsManagedBy(actor)).includes(o.to_team);
   }
 
+  /** Close a pending offer. Only one answer can: an owner and a coach may press different buttons at the same moment. */
+  async function closeOffer(id, status) {
+    const closed = await db('offers').where({ id, status: 'pending' }).update({ status, responded_at: now() });
+    if (!closed) throw new LeagueError('offer_closed', 'That request was just answered.');
+  }
+
   async function answerOffer({ id, accept, actor = {} }) {
     const o = await pendingOffer(id);
     if (!(await canAnswer(o, actor))) throw new LeagueError('forbidden', "That offer isn't yours to answer.");
     if (!accept) {
-      await db('offers').where({ id: o.id }).update({ status: 'declined', responded_at: now() });
+      await closeOffer(o.id, 'declined');
       const offer = offerOut(await db('offers').where({ id: o.id }).first());
       emit('offer', { action: 'declined', offer });
       return { offer, message: 'Offer declined.' };
     }
+    if (['move', 'game'].includes(o.kind)) {
+      await closeOffer(o.id, 'accepted');
+      try {
+        return await carryOut(o);
+      } catch (e) {
+        await db('offers').where({ id: o.id, status: 'accepted' }).update({ status: 'pending', responded_at: null });
+        throw e;
+      }
+    }
+    return carryOut(o);
+  }
+
+  /** Do what an accepted offer says. */
+  async function carryOut(o) {
     const p = parse(o.payload);
     let message;
     const gone = async () => {
@@ -477,13 +584,16 @@ export function createOffice(db, league, linking, opts = {}) {
       message = 'Trade accepted.';
     } else if (o.kind === 'move') {
       const g = await db('games').where({ id: o.game_id }).first();
-      if (!g || g.status !== 'scheduled') throw new LeagueError('game_started', 'That game is no longer on the schedule.');
-      await db('games').where({ id: g.id }).update({ starts_at: p.at, updated_at: now() });
-      emit('schedule', { action: 'moved', game: gameOut(await db('games').where({ id: g.id }).first()), from: n(g.starts_at), by: `offer:${o.id}` });
-      message = 'Game moved.';
+      if (!g || !['scheduled', 'postponed'].includes(g.status)) throw new LeagueError('game_started', 'That game is no longer on the schedule.');
+      if (!p.postpone) await goodTime(p.at, [g.home, g.away], { except: g.id });
+      if (p.postpone) await setPostponed(g, `offer:${o.id}`);
+      else await db('games').where({ id: g.id }).update({ starts_at: p.at, status: 'scheduled', updated_at: now() });
+      if (!p.postpone) emit('schedule', { action: 'moved', game: gameOut(await db('games').where({ id: g.id }).first()), from: n(g.starts_at), by: `offer:${o.id}` });
+      message = p.postpone ? 'Game postponed. Either team can offer a new time.' : `Game moved to ${fmtTime(p.at)}.`;
     } else if (o.kind === 'game') {
-      if (p.at < now()) throw new LeagueError('bad_time', 'That time has already passed.');
-      const game = await scheduleGame({ home: o.from_team, away: o.to_team, startsAt: p.at, venue: p.venue, actor: { staff: true } });
+      await goodTime(p.at, [o.from_team, o.to_team]);
+      const home = p.home ?? o.from_team; // the team that asked first, also after other times were offered
+      const game = await scheduleGame({ home, away: home === o.from_team ? o.to_team : o.from_team, startsAt: p.at, venue: p.venue, actor: { staff: true } });
       const name = async (code) => (await league.getTeam(code)).name;
       message = `Game on: ${await name(game.away)} at ${await name(game.home)}, ${fmtTime(game.startsAt)}.`;
     } else if (o.kind === 'brand') {
@@ -500,7 +610,7 @@ export function createOffice(db, league, linking, opts = {}) {
   async function withdrawOffer({ id, actor = {} }) {
     const o = await pendingOffer(id);
     await assertCanManage(actor, o.from_team);
-    await db('offers').where({ id: o.id }).update({ status: 'withdrawn', responded_at: now() });
+    await closeOffer(o.id, 'withdrawn');
     const offer = offerOut(await db('offers').where({ id: o.id }).first());
     emit('offer', { action: 'withdrawn', offer });
     return offer;
@@ -590,6 +700,10 @@ export function createOffice(db, league, linking, opts = {}) {
     scheduleGame,
     scheduleSeason,
     clearGames,
+    planned,
+    releaseWeek,
+    postponeGame,
+    counterOffer,
     clearable,
     rescheduleGame,
     cancelGame,

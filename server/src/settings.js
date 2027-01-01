@@ -48,7 +48,18 @@ export function createSettings(db) {
   const reminders = async () => ({ on: false, channel: '', hours: 6, lastCall: 30, players: 4, ...(await get('reminders')) });
   const setReminders = async (patch) => set('reminders', { ...(await reminders()), ...patch });
 
-  return { reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  /** #game-times: changed times, each day's games, and a tip-off post minutes before a game. Off until staff pick a channel. */
+  const gameTimes = async () => ({ channel: '', minutes: 15, ping: true, ...(await get('game_times')) });
+  const setGameTimes = async (patch) => set('game_times', { ...(await gameTimes()), ...patch });
+
+  /** Image bars on #transactions posts. groups: { [kind of move]: [backgrounds] }, only for the kinds staff changed. */
+  const moveBars = async () => {
+    const { on = false, signups = true, groups = {} } = (await get('move_bars')) ?? {};
+    return { on, signups, groups };
+  };
+  const setMoveBars = async (patch) => set('move_bars', { ...(await moveBars()), ...patch });
+
+  return { moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */

@@ -10,15 +10,18 @@ import { handleNewSeason, handleExportHistory } from './season-commands.js';
 import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
+import { linkElsewhere } from './link-channel.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
+import { handleMoveBars, setUpBars } from './move-bars.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
-import { handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
+import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
 import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
 import { createSettings } from '../settings.js';
+import { handleStarVotes, mayRate } from './star-commands.js';
 import { createSignups } from '../signups.js';
 import { createHistory } from '../history.js';
 import { handleHistory } from './history-commands.js';
@@ -100,9 +103,10 @@ async function staffLog(client, text) {
 }
 
 async function handleLink(interaction, linking, league, logger) {
-  if (config.linkChannelId && interaction.channelId !== config.linkChannelId) {
+  const go = linkElsewhere(interaction);
+  if (go) {
     return interaction.reply({
-      content: `Use this command in <#${config.linkChannelId}>.`,
+      content: `Use \`/link\` in <#${go.id}>. Your code still works there.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -229,9 +233,10 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
-  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, logger }) : null;
+  if (stars && league) stars.connect((id) => mayRate(client, league, id));
+  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
@@ -282,7 +287,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       }
       return;
     }
-    if (interaction.isButton() && interaction.customId.startsWith('offer:') && office) {
+    if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('offer:') && office) {
       try {
         return await handleOfferButton(interaction, { office, linking });
       } catch (err) {
@@ -326,6 +331,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
+      if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
+      if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
@@ -334,6 +341,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
       if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
+      if (interaction.commandName === 'move-bars' && settings && league) return await handleMoveBars(interaction, { settings, media, league, linking });
       if (interaction.commandName === 'media' && settings) return await handleMedia(interaction, { desk, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
@@ -344,7 +352,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
-      if (leagueHandler) return await leagueHandler(interaction, { linking, league });
+      if (leagueHandler) return await leagueHandler(interaction, { linking, league, media, settings });
     } catch (err) {
       logger.error(`[bot] /${interaction.commandName} failed`, err);
       const payload = { content: 'Something went wrong on the league server. Try again in a minute.', embeds: [] };
@@ -364,11 +372,15 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, desk, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, stars, settings, logger, readMessages: false });
   }
-  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, logger });
-  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev) });
+  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
+  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
+  const barsReady = (c) => setUpBars(c, { settings, media, league, logger });
+  if (client.isReady()) barsReady(client);
+  else client.once(Events.ClientReady, barsReady);
   reminders?.start(client, { office });
+  seasonSchedule?.start({ logger });
   return client;
 }

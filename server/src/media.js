@@ -30,6 +30,28 @@ export function memoryLimitMb() {
   return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
 }
 
+/** What the host allows and uses, in MB, for /health: the hard limit, the soft one it slows down at, and use now and at most. */
+export function memoryDetail(dir = '/sys/fs/cgroup') {
+  const mb = (v) => (/^\d+$/.test(v) && Number(v) < 2 ** 50 ? Math.round(Number(v) / 1024 / 1024) : null);
+  const read = (...names) => {
+    for (const n of names) {
+      try {
+        return mb(fs.readFileSync(path.join(dir, n), 'utf8').trim());
+      } catch {
+        /* not on this host */
+      }
+    }
+    return null;
+  };
+  return {
+    max: read('memory.max', 'memory/memory.limit_in_bytes'),
+    high: read('memory.high', 'memory/memory.soft_limit_in_bytes'),
+    used: read('memory.current', 'memory/memory.usage_in_bytes'),
+    peak: read('memory.peak', 'memory/memory.max_usage_in_bytes'),
+    server: Math.round(process.memoryUsage.rss() / 1024 / 1024),
+  };
+}
+
 // A fingerprint of the templates and the pipeline code. Cached images made with an older look are re-rendered.
 let looksCache = null;
 export function looksVersion() {
@@ -52,6 +74,13 @@ const stampOk = (file) => {
 
 const load = (m) => require(path.join(MEDIA_ROOT, m));
 
+/** Team colors reach the bar template as six-digit hex, which its contrast math needs. */
+function barColor(c, fallback) {
+  const h = String(c ?? '').replace('#', '');
+  if (/^[0-9a-f]{3}$/i.test(h)) return `#${[...h].map((x) => x + x).join('')}`;
+  return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : fallback;
+}
+
 /** Where cached images live: next to the SQLite file on the volume, or MEDIA_DIR. */
 export function mediaDir() {
   if (config.mediaDir) return config.mediaDir;
@@ -59,6 +88,11 @@ export function mediaDir() {
   if (sqlite && sqlite !== ':memory:') return path.join(path.dirname(path.resolve(sqlite)), 'media');
   return path.resolve('data', 'media');
 }
+
+/** Staff's own bar backgrounds. They live beside the cache but can't be drawn again, so pruning leaves them alone. */
+export const BACKGROUNDS_DIR = 'bar-backgrounds';
+/** The pictures that come with the bars, in media/assets/bar-backgrounds. */
+export const PICTURES = { sunset: 'Stadium at sunset', stadium: 'Stadium from above', 'draft-hall': 'Draft hall', 'war-room': 'Draft table', net: 'Net', pitch: 'Field', overhead: 'Field from above', 'empty-seats': 'Empty seats', bench: 'Bench' };
 
 /** Delete the oldest cached folders/files until the cache is under the cap (default 100 MB). */
 export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) {
@@ -70,6 +104,7 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
     return fs.readdirSync(p).reduce((s, f) => s + sizeOf(path.join(p, f)), 0);
   };
   for (const name of fs.readdirSync(dir)) {
+    if (name === BACKGROUNDS_DIR) continue;
     const p = path.join(dir, name);
     const st = fs.statSync(p);
     entries.push({ p, size: sizeOf(p), at: st.mtimeMs });
@@ -279,15 +314,15 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
 
 
   /** The card shown before a game. Not cached: the records on it change with every result. */
-  async function renderMatchup(m) {
+  async function renderMatchup(m, template = 'matchup') {
     const teams = {};
     for (const code of [m.away, m.home]) {
       const t = m.teams[code];
       const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
       teams[code] = rest;
     }
-    const file = path.join(dir, 'matchup.png');
-    await r().render('matchup', { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
+    const file = path.join(dir, `${template}.png`);
+    await r().render(template, { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
     return file;
   }
 
@@ -389,7 +424,38 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return job;
   }
 
-  return { storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
+  /**
+   * Bars for #transactions, one per move, stacked in one image. moves: [{ type, player, robloxUserId, team, from,
+   * role, round, pick, season, background }] with team objects. background: { look } for a built-in one, or
+   * { file, recolor } for an image, which takes the team's colors unless recolor is false.
+   * Every call gets a file of its own, so two moves at once can't swap pictures. The caller deletes it.
+   */
+  async function renderBars(moves) {
+    const teams = {};
+    const teamOut = (t) => {
+      if (!t) return null;
+      const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+      // The league's own name for the team, split where its city ends. A renamed team may have no known city.
+      const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
+      teams[t.code] = { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+      return t.code;
+    };
+    const faces = config.robloxLookup === false ? [] : await load('avatars.js').headshots(moves.map((m) => ({ id: m.robloxUserId, name: m.player })));
+    const backgroundOut = ({ look = 'breakaway', file, recolor = true } = {}) => {
+      if (file) return { src: `data:image/${path.extname(file).slice(1).replace('jpg', 'jpeg')};base64,${fs.readFileSync(file).toString('base64')}`, recolor };
+      return PICTURES[look] ? { src: `../assets/bar-backgrounds/${look}.jpg`, recolor } : look;
+    };
+    const bars = moves.map((m, i) => {
+      const team = teamOut(m.team), from = teamOut(m.from);
+      return { id: `bar${i}`, type: m.type, player: m.player, avatar: faces[i] ?? null, background: backgroundOut(m.background), team, from, to: team, role: m.role ?? null, round: m.round ?? null, pick: m.pick ?? null, season: m.season ?? null };
+    });
+    const file = path.join(dir, 'bars', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('move', { logo: config.leagueShort.toUpperCase() === 'FBL', teams, bars }, file, { avatars: false });
+    return file;
+  }
+
+  return { renderBars, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */

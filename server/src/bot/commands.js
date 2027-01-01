@@ -1,6 +1,7 @@
 // Slash command definitions. Run `npm run register-commands` after changing these.
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
+import { LOOKS, MOVES } from './move-bars.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
@@ -8,7 +9,11 @@ export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owne
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
+const moveOption = (o) => o.setName('move').setDescription('Only for one kind of move').addChoices(...Object.entries(MOVES).map(([value, name]) => ({ name, value })));
+const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
+
+const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
@@ -40,7 +45,7 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('roblox').setDescription('Or a Roblox username'))
-    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0.5 to 5').setMinValue(0.5).setMaxValue(5))
+    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0 to 5').setMinValue(0).setMaxValue(5))
     .addStringOption((o) =>
       o
         .setName('role')
@@ -133,8 +138,33 @@ export const commandDefinitions = [
         .addIntegerOption((o) => o.setName('at_once').setDescription('Most games at the same time (default: no limit)').setMinValue(1).setMaxValue(50))
         .addStringOption((o) => o.setName('skip').setDescription('Dates with no games, e.g. 2027-02-14, 2027-03-07').setMaxLength(500))
     )
+    .addSubcommand((s) => s.setName('postpone').setDescription('Staff: postpone a game until the teams agree on a new time').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('weeks').setDescription("Staff: weeks that aren't released yet, and a button to release the next one"))
+    .addSubcommand((s) =>
+      s
+        .setName('auto-release')
+        .setDescription("Staff: release each week's games by themselves")
+        .addStringOption((o) => o.setName('when').setDescription('Day and time in Eastern time, e.g. Mon 6pm, or off').setRequired(true).setMaxLength(30))
+        .addBooleanOption((o) => o.setName('post').setDescription('Post the week in the schedule channel (default: yes)'))
+    )
     .addSubcommand((s) => s.setName('draft').setDescription('Staff: open the latest season draft again'))
     .addSubcommand((s) => s.setName('clear').setDescription('Staff: take back the unplayed games the season maker added (asks first)')),
+
+  new SlashCommandBuilder()
+    .setName('game-times')
+    .setDescription("Staff: post changed times, each day's games and tip-off graphics in a channel")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Pick the channel, and whether tip-off posts ping')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before a game for the tip-off post, 0 for none (default: 15)').setMinValue(0).setMaxValue(60))
+        .addBooleanOption((o) => o.setName('ping').setDescription('Ping the two teams in the tip-off post (default: yes)'))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Stop posting game times there'))
+    .addSubcommand((s) => s.setName('preview').setDescription('See the next tip-off post without sending it')),
 
   new SlashCommandBuilder()
     .setName('reminders')
@@ -184,7 +214,7 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('game')
-        .setDescription('Ask another team for a game')
+        .setDescription('Send another team a schedule request')
         .addStringOption((o) => o.setName('opponent').setDescription('The other team').setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30').setRequired(true))
         .addStringOption((o) => o.setName('venue').setDescription('Arena or server name').setMaxLength(40))
@@ -193,9 +223,9 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('move')
-        .setDescription('Ask the other team to move one of your games')
+        .setDescription('Offer the other team a new time for one of your games, or ask to postpone it')
         .addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))
-        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time. Leave empty to postpone without a new time'))
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
@@ -269,7 +299,7 @@ export const commandDefinitions = [
     .setName('rate')
     .setDescription("Staff: set a player's star rating for this season (counts toward the star cap)")
     .setContexts(InteractionContextType.Guild)
-    .addNumberOption((o) => o.setName('stars').setDescription('0.5 to 5, half-star steps').setRequired(true).setMinValue(0.5).setMaxValue(5))
+    .addNumberOption((o) => o.setName('stars').setDescription('0 to 5, half-star steps').setRequired(true).setMinValue(0).setMaxValue(5))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('player').setDescription('Or a Roblox username')),
 
@@ -294,6 +324,38 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Where to post').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('off').setDescription('Stop posting').addStringOption(whatOption)),
+
+  new SlashCommandBuilder()
+    .setName('move-bars')
+    .setDescription('Staff: the picture bar on every move in the transactions channel')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See if bars are on, and their background'))
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Put a bar on every signing, draft pick, trade and release from now on')
+        .addBooleanOption((o) => o.setName('signups').setDescription('Also post each new season sign-up (default yes)'))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Go back to plain posts'))
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription('Add a background to the group a kind of move picks from at random')
+        .addStringOption(whichMove)
+        .addStringOption((o) => o.setName('background').setDescription('A built-in texture or picture').addChoices(...Object.entries(LOOKS).map(([value, name]) => ({ name, value }))))
+        .addAttachmentOption((o) => o.setName('image').setDescription('Or your own picture, best at 1200 by 240 pixels'))
+        .addBooleanOption((o) => o.setName('keep_colors').setDescription("Keep your picture's own colors instead of the team's (default no)"))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('remove')
+        .setDescription('Take a background out of a group')
+        .addStringOption(whichMove)
+        .addStringOption((o) => o.setName('background').setDescription('Its name, as /move-bars status shows it').setRequired(true).setMaxLength(60))
+    )
+    .addSubcommand((s) => s.setName('reset').setDescription('Go back to the backgrounds the bars came with').addStringOption(moveOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See samples, only you, without posting them').addStringOption(moveOption)),
 
   new SlashCommandBuilder()
     .setName('media')
@@ -337,8 +399,8 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addSubcommand((s) => s.setName('list').setDescription('See open requests and what is already combined'))
-    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
-    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
+    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)).addStringOption(oldNameOption))
+    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)).addStringOption(oldNameOption))
     .addSubcommand((s) => s.setName('undo').setDescription('Separate two accounts again').addStringOption((o) => o.setName('old-name').setDescription('The old username').setRequired(true).setMaxLength(20))),
 
   new SlashCommandBuilder()
@@ -353,6 +415,7 @@ export const commandDefinitions = [
         .setDescription('Let players sign up')
         .addStringOption((o) => o.setName('season').setDescription('Season name (default: the last one, or Season 1). A new name starts a new list').setMaxLength(40))
     )
+    .addSubcommand((s) => s.setName('owners').setDescription('Read who applied to own a team').addStringOption((o) => o.setName('player').setDescription('Show one application in full').setMaxLength(20)))
     .addSubcommand((s) => s.setName('close').setDescription('Stop signups and make the list the draft pool'))
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
@@ -376,4 +439,13 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Default: WELCOME_CHANNEL_ID, or this channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('preview').setDescription('Show it only to you, without posting')),
+
+  new SlashCommandBuilder()
+    .setName('star-votes')
+    .setDescription("Staff: the board's vote on every signed-up player's star rating")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('Who may vote, and who still needs votes'))
+    .addSubcommand((s) => s.setName('close').setDescription("End the vote: each player's average becomes their rating for the season"))
+    .addSubcommand((s) => s.setName('reopen').setDescription('Let the board vote again. Every vote is kept')),
 ].map((c) => c.toJSON());

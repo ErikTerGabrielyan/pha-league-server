@@ -3,6 +3,7 @@ import { memoryLimitMb } from '../media.js';
 import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
+import { linkChannels } from './link-channel.js';
 import { POST_KINDS } from '../settings.js';
 
 export const CHANNEL_NEEDS = [
@@ -57,7 +58,7 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   add(staff.length > 0, staff.length ? `Staff roles for signings: ${staff.join(', ')}` : `No staff role found (looked for ${cfg.transactionRoleNames.join(', ')})`);
 
   const channels = [
-    ['Transactions', cfg.transactionsChannelId, CHANNEL_NEEDS],
+    ['Transactions', cfg.transactionsChannelId, (await settings?.moveBars())?.on ? FILE_NEEDS : CHANNEL_NEEDS],
     ['Schedule', cfg.scheduleChannelId, CHANNEL_NEEDS],
     ['Staff requests', cfg.staffChannelId, CHANNEL_NEEDS],
     ['Link log', cfg.logChannelId, CHANNEL_NEEDS],
@@ -71,6 +72,8 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   if (desk?.on) channels.push(['Media bot', desk.channel, FILE_NEEDS]);
   const pings = settings ? await settings.reminders() : null;
   if (pings?.on) channels.push(['Reminders', pings.channel, CHANNEL_NEEDS]);
+  const times = settings ? await settings.gameTimes() : null;
+  if (times?.channel) channels.push(['Game times', times.channel, FILE_NEEDS]);
   for (const [label, id, needs] of channels) {
     const ch = await guild.channels.fetch(id).catch(() => null);
     if (!ch) {
@@ -80,6 +83,10 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
     const lacks = needs.filter(([, bit]) => !ch.permissionsFor(me)?.has(bit)).map(([n]) => n);
     add(!lacks.length, lacks.length ? `${label} <#${id}>: I need ${lacks.join(', ')}` : `${label}: <#${id}>`);
   }
+
+  const linkIn = linkChannels(guild, cfg);
+  if (linkIn.length) add(true, `/link only works in ${linkIn.map((c) => `<#${c.id}>`).join(' and ')}`);
+  else if (cfg.linkChannelId || cfg.linkChannelName) add(false, `I can't find ${cfg.linkChannelId ? 'the link channel' : `#${cfg.linkChannelName}`}, so /link works in every channel`);
 
   const intents = guild.client?.options?.intents;
   if (cfg.resultsChannelIds.length && intents) {

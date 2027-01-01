@@ -20,7 +20,7 @@ async function myTeam(interaction, office, actor) {
     if (!mine.includes(asked.toUpperCase())) throw new LeagueError('forbidden', "You don't run that team.");
     return asked.toUpperCase();
   }
-  if (!mine.length) throw new LeagueError('forbidden', actor.robloxUserId ? "You don't run a team. League staff set owners with /team-owner." : 'Link your Roblox account first: join the game, get your code, then use /link here.');
+  if (!mine.length) throw new LeagueError('forbidden', actor.robloxUserId ? "You don't run a team. League staff set owners with /team-owner." : 'Link your Roblox account first: join the game, get your code, then use /link in Discord.');
   if (mine.length > 1) throw new LeagueError('bad_request', `You run ${mine.join(' and ')}. Fill in my_team to say which one this is for.`);
   return mine[0];
 }
@@ -53,7 +53,7 @@ export async function handleGm(interaction, { office, league, linking }) {
         .setAuthor({ name: `${theme.brand}  ·  OFFERS` })
         .setDescription(shown.map((o, i) => `**${i + 1}.** ${offerSummary(o, teams)}\nExpires <t:${Math.floor(o.expiresAt / 1000)}:R>`).join('\n\n'))
         .setFooter({ text: all.length > shown.length ? `Showing ${shown.length} of ${all.length}` : theme.footer });
-      const rows = shown.map((o, i) => (o.canAnswer && !(o.canWithdraw && o.kind !== 'brand') ? offerButtons(o.id, `${i + 1}. `) : withdrawButton(o.id, `${i + 1}. `)));
+      const rows = shown.map((o, i) => (o.canAnswer && !(o.canWithdraw && o.kind !== 'brand') ? offerButtons(o.id, `${i + 1}. `, o.kind) : withdrawButton(o.id, `${i + 1}. `)));
       return say('', { embeds: [embed], components: rows });
     }
 
@@ -82,7 +82,7 @@ export async function handleGm(interaction, { office, league, linking }) {
       return say(`Request sent. ${offerSummary(o, teams)}`);
     }
     if (sub === 'move') {
-      const o = await office.offerMove({ gameId: opt('game'), at: opt('when'), team, actor });
+      const o = await office.offerMove({ gameId: opt('game'), at: opt('when'), postpone: !opt('when'), team, actor });
       return say(`Request sent. ${offerSummary(o, teams)}`);
     }
     if (sub === 'team') {
@@ -136,9 +136,9 @@ export async function gmAutocomplete(interaction, { office, league, linking }) {
   } else if (focused.name === 'game') {
     const name = (c) => teams.find((t) => t.code === c)?.name ?? c;
     const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    choices = (await office.upcoming({ limit: 100, includeLive: false }))
+    choices = (await office.upcoming({ limit: 1000, includeLive: false, also: inGm ? ['postponed'] : isStaff(interaction) ? ['postponed', 'planned'] : [] }))
       .filter((g) => !inGm || mine.includes(g.home) || mine.includes(g.away))
-      .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`.slice(0, 100), value: g.id }));
+      .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
   } else {
     const { number: season } = await league.currentSeason();
     const own = /^give|^player$/.test(focused.name);

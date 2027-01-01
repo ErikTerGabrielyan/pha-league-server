@@ -1,9 +1,10 @@
 // Discord side of the front office: turns offers, signings, trades and schedule changes made anywhere
 // (the hub/game or Discord) into #transactions / #schedule posts, role changes and DMs with Accept/Decline buttons.
 // Also /schedule and /team-owner.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
+import { moveOf, postMove, postSignup, tradeMoves } from './move-bars.js';
 import { theme } from './theme.js';
 
 const ts = (ms, style = 'F') => (ms ? `<t:${Math.floor(ms / 1000)}:${style}>` : 'TBD');
@@ -62,13 +63,15 @@ export function offerSummary(o, teams = {}) {
   const list = (a) => (a ?? []).filter(Boolean).join(', ') || 'nothing';
   switch (o.kind) {
     case 'sign':
-      return `${name(o.fromTeam)} offer **${o.name}** a contract${o.role === 'HC' ? ' as head coach' : o.role === 'AHC' ? ' as assistant coach' : ''}${o.stars ?? o.rating ? ` (${o.stars ?? o.rating}★)` : ''}.`;
+      return `${name(o.fromTeam)} offer **${o.name}** a contract${o.role === 'HC' ? ' as head coach' : o.role === 'AHC' ? ' as assistant coach' : ''}${(o.stars ?? o.rating ?? null) === null ? '' : ` (${o.stars ?? o.rating}★)`}.`;
     case 'trade':
       return `${name(o.fromTeam)} give ${list(o.giveNames)} to ${name(o.toTeam)} and get ${list(o.getNames)}.`;
     case 'move':
-      return `${name(o.fromTeam)} ask ${name(o.toTeam)} to move their game from ${ts(o.was)} to ${ts(o.at)}.`;
+      if (o.postpone) return `${name(o.fromTeam)} ask ${name(o.toTeam)} to postpone their game on ${ts(o.was)}, with a new time to be agreed later.`;
+      if (o.instead) return `${name(o.fromTeam)} can't do ${ts(o.instead)}. They offer ${name(o.toTeam)} ${ts(o.at)} instead.`;
+      return `${name(o.fromTeam)} ask ${name(o.toTeam)} to ${o.was ? `move their game from ${ts(o.was)} to` : 'play their postponed game on'} ${ts(o.at)}.`;
     case 'game':
-      return `${name(o.fromTeam)} ask ${name(o.toTeam)} for a game on ${ts(o.at)}${o.venue ? ` at ${o.venue}` : ''}.`;
+      return o.instead ? `${name(o.fromTeam)} can't do ${ts(o.instead)}. They offer ${name(o.toTeam)} ${ts(o.at)} instead.` : `${name(o.fromTeam)} want to play ${name(o.toTeam)} on ${ts(o.at)}${o.venue ? ` at ${o.venue}` : ''}.`;
     case 'brand':
       return `${name(o.fromTeam)} want to change their ${[o.name && `name to **${o.name}**`, (o.primary || o.secondary) && `colors to ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `logo to [image ${o.logo}](https://create.roblox.com/store/asset/${o.logo})`].filter(Boolean).join(', ')}.`;
     default:
@@ -76,72 +79,71 @@ export function offerSummary(o, teams = {}) {
   }
 }
 
-const KIND_TITLE = { sign: 'CONTRACT OFFER', trade: 'TRADE OFFER', move: 'GAME MOVE REQUEST', game: 'GAME REQUEST', brand: 'TEAM CHANGE REQUEST' };
+const KIND_TITLE = { sign: 'CONTRACT OFFER', trade: 'TRADE OFFER', move: 'GAME MOVE REQUEST', game: 'SCHEDULE REQUEST', brand: 'TEAM CHANGE REQUEST' };
 
-export function offerButtons(id, prefix = '') {
+export function offerButtons(id, prefix = '', kind = '') {
+  const other = ['move', 'game'].includes(kind) ? [new ButtonBuilder().setCustomId(`offer:${id}:counter`).setLabel(`${prefix}Offer another time`).setStyle(ButtonStyle.Primary)] : [];
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`offer:${id}:accept`).setLabel(`${prefix}Accept`).setStyle(ButtonStyle.Success),
+    ...other,
     new ButtonBuilder().setCustomId(`offer:${id}:decline`).setLabel(`${prefix}Decline`).setStyle(ButtonStyle.Secondary)
   );
 }
 
 /** The plain #transactions post for a draft pick. The pick card takes its place when cards go to the same channel. */
-export function postPlainPick(client, ev) {
+export function postPlainPick(client, ev, ctx = {}) {
   const { team, transaction } = ev.result;
-  return send(client, config.transactionsChannelId, {
-    embeds: [
-      new EmbedBuilder()
-        .setColor(hex(team.primary))
-        .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
-        .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
-        .setDescription(transaction.note)
-        .setFooter({ text: theme.footer })
-        .setTimestamp(),
-    ],
-  });
+  const embed = new EmbedBuilder()
+    .setColor(hex(team.primary))
+    .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
+    .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
+    .setDescription(transaction.note)
+    .setFooter({ text: theme.footer })
+    .setTimestamp();
+  return postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId, { round: ev.round, pick: ev.overall })], ctx);
 }
 
-export function wireOfficeEvents(client, { office, league, linking, settings = null, logger = console }) {
+export function wireOfficeEvents(client, { office, league, linking, settings = null, media = null, gameTimes = async () => '', logger = console }) {
+  const bars = { media, settings, logger };
+  // Changes to games go to #game-times once staff picked that channel. New games and weeks always go to #schedule.
+  const changesChannel = async () => (await gameTimes()) || config.scheduleChannelId;
   office.events.on('transaction', async (ev) => {
     try {
       if (ev.kind === 'sign') {
         const { team, stars, transaction } = ev.result;
         await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
-        await send(client, config.transactionsChannelId, {
-          embeds: [
-            new EmbedBuilder()
-              .setColor(hex(team.primary))
-              .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
-              .setTitle(`${team.name} sign ${ev.player}`)
-              .setDescription(transaction.note || `Signed from free agency${stars === null ? '' : ` · ${stars}★`}`)
-              .setFooter({ text: ev.via === 'offer' ? `${theme.footer} · offer accepted` : theme.footer })
-              .setTimestamp(),
-          ],
-        });
+        const embed = new EmbedBuilder()
+          .setColor(hex(team.primary))
+          .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
+          .setTitle(`${team.name} sign ${ev.player}`)
+          .setDescription(transaction.note || `Signed from free agency${stars === null ? '' : ` · ${stars}★`}`)
+          .setFooter({ text: ev.via === 'offer' ? `${theme.footer} · offer accepted` : theme.footer })
+          .setTimestamp();
+        await postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId)], bars);
+      } else if (ev.kind === 'signup') {
+        await postSignup(client, ev, bars);
       } else if (ev.kind === 'draft') {
         const { team } = ev.result;
         if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
-        if (!(await settings?.cardReplacesPost(ev))) await postPlainPick(client, ev);
+        if (!(await settings?.cardReplacesPost(ev))) await postPlainPick(client, ev, bars);
       } else if (ev.kind === 'draft_undo') {
         if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: ev.team.name });
         await send(client, config.transactionsChannelId, {
           embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  DRAFT` }).setTitle(`Pick ${ev.overall} was taken back`).setDescription(`${ev.player} is available again`).setFooter({ text: theme.footer }).setTimestamp()],
         });
       } else if (ev.kind === 'release') {
-        const { team } = ev.result;
+        const { team, transaction } = ev.result;
         await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: team.name });
-        await send(client, config.transactionsChannelId, {
-          embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  RELEASE` }).setTitle(`${team.name} release ${ev.player}`).setDescription('Back to free agency').setFooter({ text: theme.footer }).setTimestamp()],
-        });
+        const embed = new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  RELEASE` }).setTitle(`${team.name} release ${ev.player}`).setDescription('Back to free agency').setFooter({ text: theme.footer }).setTimestamp();
+        await postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId)], bars);
       } else if (ev.kind === 'trade') {
         const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
         for (const m of ev.result.moved) {
           await syncMemberRoles(client, linking, m.robloxUserId, { addTeamName: teams[m.to]?.name, removeTeamName: teams[m.from]?.name });
         }
         const lines = ev.result.transactions.map((t) => `**${t.player}** → ${teams[t.to_team]?.name ?? t.to_team}`).join('\n');
-        await send(client, config.transactionsChannelId, {
-          embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  TRADE` }).setTitle('Trade completed').setDescription(lines).setFooter({ text: theme.footer }).setTimestamp()],
-        });
+        const embed = new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  TRADE` }).setTitle('Trade completed').setDescription(lines).setFooter({ text: theme.footer }).setTimestamp();
+        await postMove(client, embed, tradeMoves(ev.result.moved, teams), bars);
       }
     } catch (e) {
       logger.warn('[bot] transaction post failed', e.message);
@@ -175,7 +177,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
             .setDescription(`${offerSummary(o, teams)}\n\nAnswer here${o.kind === 'brand' ? '' : ', with /gm offers, or in the Front Office'}. Expires ${ts(o.expiresAt, 'R')}.`)
             .setFooter({ text: theme.footer }),
         ],
-        components: [offerButtons(o.id)],
+        components: [offerButtons(o.id, '', o.kind)],
       };
       if (o.kind === 'brand') return void (await send(client, config.staffChannelId || config.logChannelId, payload));
       for (const id of await office.answerersOf(o)) {
@@ -196,7 +198,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
             .setColor(hex(ev.team?.primary))
             .setAuthor({ name: `${theme.brand}  ·  CONTRACT OFFER` })
             .setTitle(`${ev.team?.name ?? o.fromTeam} want to sign you`)
-            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${o.stars ?? o.rating ? `Rating: **${o.stars ?? o.rating}★**\n` : ''}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
+            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${(o.stars ?? o.rating ?? null) === null ? '' : `Rating: **${o.stars ?? o.rating}★**\n`}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
             .setFooter({ text: theme.footer }),
         ],
         components: [offerButtons(o.id)],
@@ -225,25 +227,46 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
 
   office.events.on('schedule', async (ev) => {
     try {
-      if (ev.action === 'cleared' || (ev.action === 'season' && !ev.announce)) return;
+      if (ev.action === 'cleared' || (['season', 'week'].includes(ev.action) && !ev.announce)) return;
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
       if (ev.action === 'season') return void (await send(client, config.scheduleChannelId, seasonPost(ev.games, teams)));
+      if (ev.action === 'week') return void (await send(client, config.scheduleChannelId, weekPost(ev, teams)));
       const g = ev.game;
       const title = `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`;
-      const what = { added: 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled' }[ev.action] ?? 'Schedule update';
+      const what = { added: 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled', postponed: 'Game postponed' }[ev.action] ?? 'Schedule update';
       const desc =
         ev.action === 'moved'
           ? `Now ${ts(g.startsAt)} (${ts(g.startsAt, 'R')})\n~~${ts(ev.from)}~~`
+          : ev.action === 'postponed'
+            ? `~~${ts(g.startsAt)}~~\nNew time to be agreed.`
           : ev.action === 'cancelled'
             ? `~~${ts(g.startsAt)}~~`
             : `${ts(g.startsAt)} (${ts(g.startsAt, 'R')})${g.venue ? `\n${g.venue}` : ''}`;
-      await send(client, config.scheduleChannelId, {
+      await send(client, ev.action === 'added' ? config.scheduleChannelId : await changesChannel(), {
         embeds: [new EmbedBuilder().setColor(ev.action === 'cancelled' ? theme.danger : hex(teams[g.home]?.primary)).setAuthor({ name: `${theme.brand}  ·  ${what.toUpperCase()}` }).setTitle(title).setDescription(desc).setFooter({ text: `${theme.footer} · ${g.id}` })],
       });
     } catch (e) {
       logger.warn('[bot] schedule post failed', e.message);
     }
   });
+}
+
+const ONE_POST = 40;
+/** One post for a week that was just released. */
+function weekPost({ week, games }, teams) {
+  const name = (c) => teams[c]?.name ?? c;
+  const lines = games.slice(0, ONE_POST).map((g) => `${ts(g.startsAt, 'f')} · **${name(g.away)} @ ${name(g.home)}**`);
+  if (games.length > lines.length) lines.push(`and ${games.length - lines.length} more`);
+  return {
+    embeds: [
+      new EmbedBuilder()
+        .setColor(theme.accent)
+        .setAuthor({ name: `${theme.brand}  ·  SCHEDULE` })
+        .setTitle(`Week ${week} is out`)
+        .setDescription(`${lines.join('\n')}\n\nOwners and coaches can offer a new time in the Front Office or with /gm move.`.slice(0, 4000))
+        .setFooter({ text: theme.footer }),
+    ],
+  };
 }
 
 /** One post for a whole season: the opening week, and where to find the rest. */
@@ -276,6 +299,11 @@ export async function handleOfferButton(interaction, { office, linking }) {
   try {
     const staff = isStaff(interaction);
     if (!main && !staff) throw new LeagueError('not_linked', 'Link your Roblox account first.');
+    if (choice === 'counter') return interaction.showModal(timeForm(id));
+    if (choice === 'time') {
+      const o = await office.counterOffer({ id, at: interaction.fields.getTextInputValue('when'), actor: { robloxUserId: main?.robloxUserId, discordUserId: interaction.user.id, staff } });
+      return done(`You offered ${ts(o.at)} instead. They answer next.`, theme.accent);
+    }
     const { message } = await office.answerOffer({ id, accept: choice === 'accept', actor: { robloxUserId: main?.robloxUserId, discordUserId: interaction.user.id, staff } });
     return done(message, choice === 'accept' ? theme.success : theme.muted);
   } catch (err) {
@@ -284,14 +312,22 @@ export async function handleOfferButton(interaction, { office, linking }) {
   }
 }
 
+const timeForm = (id) =>
+  new ModalBuilder()
+    .setCustomId(`offer:${id}:time`)
+    .setTitle('Offer another time')
+    .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('when').setLabel('New time, in Eastern time').setPlaceholder('2027-02-06 8:30 pm').setStyle(TextInputStyle.Short).setMaxLength(30).setRequired(true)));
+
 export async function handleSchedule(interaction, { office, league }) {
   const sub = interaction.options.getSubcommand();
   try {
     if (sub === 'list') {
       const team = interaction.options.getString('team');
       const games = await office.upcoming({ team, limit: 15 });
+      const late = (await office.upcoming({ team, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').slice(0, 10);
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
-      const text = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
+      const list = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
+      const text = [list, ...(late.length ? ['', '**Postponed, waiting for a new time**', ...late.map((g) => `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`)] : [])].join('\n').slice(0, 4000);
       return interaction.reply({ embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  SCHEDULE` }).setDescription(text).setFooter({ text: `${theme.footer} · times show in your own time zone` })] });
     }
     if (!isStaff(interaction)) {
@@ -303,10 +339,12 @@ export async function handleSchedule(interaction, { office, league }) {
       game = await office.scheduleGame({ home: interaction.options.getString('home', true), away: interaction.options.getString('away', true), startsAt: interaction.options.getString('when', true), venue: interaction.options.getString('venue'), actor });
     } else if (sub === 'move') {
       game = await office.rescheduleGame({ id: interaction.options.getString('game', true), startsAt: interaction.options.getString('when', true), actor });
+    } else if (sub === 'postpone') {
+      game = await office.postponeGame({ id: interaction.options.getString('game', true), actor });
     } else if (sub === 'cancel') {
       game = await office.cancelGame({ id: interaction.options.getString('game', true), actor });
     }
-    const verb = { add: 'Scheduled', move: 'Moved', cancel: 'Cancelled' }[sub];
+    const verb = { add: 'Scheduled', move: 'Moved', postpone: 'Postponed', cancel: 'Cancelled' }[sub];
     return interaction.reply({ content: `${verb} \`${game.id}\` (${ts(game.startsAt)}).`, flags: MessageFlags.Ephemeral });
   } catch (err) {
     if (!(err instanceof LeagueError)) throw err;
