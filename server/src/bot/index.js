@@ -15,7 +15,7 @@ import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
-import { handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
+import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
 import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
@@ -235,7 +235,7 @@ async function ensureTeamRoles(client, league, logger) {
 export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
-  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, logger }) : null;
+  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
@@ -286,7 +286,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       }
       return;
     }
-    if (interaction.isButton() && interaction.customId.startsWith('offer:') && office) {
+    if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('offer:') && office) {
       try {
         return await handleOfferButton(interaction, { office, linking });
       } catch (err) {
@@ -331,6 +331,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
       if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
+      if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
@@ -371,9 +372,10 @@ export async function startBot({ linking, league, db, office, backups = null, me
     await client.destroy();
     return startBot({ linking, league, db, office, backups, media, desk, stars, settings, logger, readMessages: false });
   }
-  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, logger });
+  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev) });
   desk?.start(client);
   reminders?.start(client, { office });
+  seasonSchedule?.start({ logger });
   return client;
 }

@@ -63,6 +63,10 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Schedule games | `/schedule add`, `/schedule move`, `/schedule cancel` |
 | Build a whole season | `/schedule build start:2027-02-05 nights:Fri 8pm, Sat 8pm` (see below) |
 | Take back a built season's unplayed games | `/schedule clear` |
+| Release the next week of games | `/schedule weeks` |
+| Release each week by itself | `/schedule auto-release when:Mon 6pm` (`off` to stop) |
+| Postpone a game | `/schedule postpone` |
+| Post new times and tip-off graphics | `/game-times on channel:#game-times` (then `/game-times preview`) |
 | Ping teams before games, with check-in | `/reminders on channel:#...` (then `/reminders status`) |
 | See who's coming, or who didn't show | `/reminders checkins` |
 | Load past results | `/import-results channel:#league-games` |
@@ -115,6 +119,18 @@ The Board of Directors role and every role above it, plus server admins, rate ev
 
 Games go into the current season, so run `/new-season` first. Built games are ordinary `/schedule` games: staff can move or cancel them, and teams can ask to.
 
+**Week by week.** Press **Save and release week by week** on the draft and only staff see the games. `/schedule weeks` lists the hidden weeks with a button to release the next one, and `/schedule auto-release when:Mon 6pm` does it every week. A released week is posted in #schedule and shows in the Front Office. Owners and players see nothing of later weeks.
+
+**New times.** Once a game is out, either team's owner or coaches can offer a new time or ask to postpone it, in the Front Office or with `/gm move` (leave `when` empty to postpone). The other team accepts, declines or offers another time, for as many rounds as it takes. When both agree, the new time shows everywhere. A postponed game stays on the list until the teams agree on a time.
+
+## Game times and tip-off posts
+Off until `/game-times on channel:#game-times`. The bot needs to see, post, embed and attach files there, and to be allowed to mention roles for the ping. That channel then gets:
+- new times, postponements and cancelled games, which go to #schedule while this is off
+- the day's games at 10 AM Eastern
+- a tip-off graphic 15 minutes before each game, pinging the two teams. `minutes` changes the time and `ping:False` turns the ping off
+
+The daily list and tip-off posts stay quiet in a test season. `/game-times preview` shows the next one only to you. With `/reminders` on too, teams also get its check-in and last call, so raise or turn off the last call if that's too many pings.
+
 ## Game reminders
 Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` gets one message that pings both teams, with **I'm in** and **Can't make it** buttons, 6 hours before. 30 minutes before, players who haven't answered get a last call. Both times can be changed.
 
@@ -129,8 +145,8 @@ Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` 
 | Answer or withdraw offers | `/gm offers` |
 | Offer a free agent a contract | `/gm sign` |
 | Offer a trade (up to three players each way) | `/gm trade` |
-| Ask another team for a game | `/gm game` |
-| Ask to move a game | `/gm move` |
+| Send a schedule request | `/gm game` |
+| Offer a new time, or ask to postpone | `/gm move` |
 | Release a player | `/gm release` |
 | Ask for a new team name, colours or logo | `/gm team` |
 

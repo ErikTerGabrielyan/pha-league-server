@@ -32,15 +32,22 @@ Everything one Front Office screen needs, for one player.
   "schedule": [{                 // next 30 upcoming games, then the last 10 finals
     "id": 12, "at": 1767225600000,   // epoch ms
     "homeId": "DCP", "awayId": "NYH",
+    "week": 3,                   // the season week, or null for a game added by hand
     "status": "scheduled",       // "scheduled" | "live" | "final"
     "homeScore": null, "awayScore": null, "venue": null,
-    "move": null                 // or { "id": 7, "at": 1767312000000, "byTeamId": "NYH" } when a move request is pending
+    "move": null                 // or { "id": 7, "at": 1767312000000, "byTeamId": "NYH" } when a move request is pending.
+                                 // The move also has "postpone" (true: no new time wanted, "at" is the old time) and
+                                 // "instead" (the time this one answers, or null for a first request)
   }],
+  "postponed": [],               // games without a time, same shape, "at" is the old time. Missing on older servers
+  "nextRelease": { "week": 4, "at": 1767830400000 },   // when the next hidden week comes out by itself, or null
   "offers": [{                   // pending offers this player can see
-    "id": 7, "kind": "sign",     // "sign" | "trade" | "move"
+    "id": 7, "kind": "sign",     // "sign" | "trade" | "move" | "game"
     "text": "DC Phantoms offer FreeAgentFred a contract (1★)",
     "fromTeamId": "DCP", "toTeamId": null, "toPlayerId": "789",
     "canAnswer": true, "canWithdraw": false,
+    "gameId": null, "at": null,  // for "move" and "game"
+    "canCounter": false,         // true when `counter` may answer it with another time
     "expiresAt": 1767484800000
   }],
   "transactions": [{ "at": 1767225600000, "text": "DC Phantoms signed HammerHank (3★)" }],
@@ -86,10 +93,11 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `offer_sign` | `playerId`, `stars`? (staff only; owners' offers use the player's rating), `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
 | `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
 | `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. |
-| `offer_move` | `gameId`, `at`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. |
+| `offer_move` | `gameId`, `at` or `postpone: true`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. `postpone` asks to put the game off without a new time. For a postponed game, `at` offers its new time. If the other team already asked, this answers them with another time. |
+| `counter` | `offerId`, `at` or `postpone: true` | whoever has `canAnswer` on a move or game request | Answers with another time. The old request closes and a new one goes the other way, as many rounds as it takes. |
 | `offer_game` | `teamId`, `at`, `venue`?, `fromTeamId`? | owner/coach, staff | Pending request for the other team. Accepting puts the game on the schedule with the asking team at home. |
 | `team_edit` | any of `name`, `color`, `color2` (`#RRGGBB`), `logo` (Roblox image ID or link), `fromTeamId`? | owner/coach, staff | Pending request that only league staff can answer. Accepting changes the team everywhere and renames its Discord role. |
-| `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or #schedule for moves). |
+| `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or for moves #game-times, or #schedule while no game times channel is set). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
 | `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`/`Anywhere`), `experience` (`New`/`Some`/`Veteran`), `oldNames`? (up to 5 usernames; left out = unchanged, `[]` = none), `note`? (up to 100 characters, already filtered by the game) | anyone who linked their Discord, but not alts, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed, `404 not_linked` without a link. An old name with league history also becomes a request in `/history`. Rosters aren't touched. |
 | `owner_apply` | `name`, `picks` (3 different team codes, best first), `owned` (`No`/`FBL`/`Other`/`Both`), `where`? (up to 100), `why` (up to 300), `roster`? (up to 300). The game filters the text first | anyone signed up as a player, while signups are open | Application to own a team, for staff only. Sending it again replaces it. `409 not_signed_up` without a player signup. |
@@ -113,7 +121,8 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 ## Discord side
 - `/gm offers|sign|trade|game|move|release|team` does the same things as the actions above for owners and coaches. Trade, game and move requests are also sent to the other team's owner and coaches as a DM with Accept/Decline buttons, and whoever asked hears the answer.
 - Team change requests go to `STAFF_CHANNEL_ID` (or the link log) with buttons for staff; staff also see them in `/gm offers`.
-- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule cancel game` (changes are staff only).
+- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule postpone game`, `/schedule cancel game` (changes are staff only).
+- Weeks built with "Save and release week by week" are hidden here, in `/public/live` and from `/schedule list` until staff release them (`/schedule weeks` or `/schedule auto-release`). `games.status` is `planned` until then.
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.

@@ -135,8 +135,33 @@ export const commandDefinitions = [
         .addIntegerOption((o) => o.setName('at_once').setDescription('Most games at the same time (default: no limit)').setMinValue(1).setMaxValue(50))
         .addStringOption((o) => o.setName('skip').setDescription('Dates with no games, e.g. 2027-02-14, 2027-03-07').setMaxLength(500))
     )
+    .addSubcommand((s) => s.setName('postpone').setDescription('Staff: postpone a game until the teams agree on a new time').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('weeks').setDescription("Staff: weeks that aren't released yet, and a button to release the next one"))
+    .addSubcommand((s) =>
+      s
+        .setName('auto-release')
+        .setDescription("Staff: release each week's games by themselves")
+        .addStringOption((o) => o.setName('when').setDescription('Day and time in Eastern time, e.g. Mon 6pm, or off').setRequired(true).setMaxLength(30))
+        .addBooleanOption((o) => o.setName('post').setDescription('Post the week in the schedule channel (default: yes)'))
+    )
     .addSubcommand((s) => s.setName('draft').setDescription('Staff: open the latest season draft again'))
     .addSubcommand((s) => s.setName('clear').setDescription('Staff: take back the unplayed games the season maker added (asks first)')),
+
+  new SlashCommandBuilder()
+    .setName('game-times')
+    .setDescription("Staff: post changed times, each day's games and tip-off graphics in a channel")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Pick the channel, and whether tip-off posts ping')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before a game for the tip-off post, 0 for none (default: 15)').setMinValue(0).setMaxValue(60))
+        .addBooleanOption((o) => o.setName('ping').setDescription('Ping the two teams in the tip-off post (default: yes)'))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Stop posting game times there'))
+    .addSubcommand((s) => s.setName('preview').setDescription('See the next tip-off post without sending it')),
 
   new SlashCommandBuilder()
     .setName('reminders')
@@ -186,7 +211,7 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('game')
-        .setDescription('Ask another team for a game')
+        .setDescription('Send another team a schedule request')
         .addStringOption((o) => o.setName('opponent').setDescription('The other team').setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30').setRequired(true))
         .addStringOption((o) => o.setName('venue').setDescription('Arena or server name').setMaxLength(40))
@@ -195,9 +220,9 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('move')
-        .setDescription('Ask the other team to move one of your games')
+        .setDescription('Offer the other team a new time for one of your games, or ask to postpone it')
         .addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))
-        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time. Leave empty to postpone without a new time'))
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
