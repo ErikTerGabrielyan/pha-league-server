@@ -53,6 +53,8 @@ function mergeOne(feed, from, to, { roblox_user_id: id, player_name: current }) 
   for (const rows of lists(feed.records)) if (Array.isArray(rows)) swapIn(rows, 'player');
   for (const teams of lists(feed.rosters)) for (const rows of lists(teams)) swapIn(rows, 'name');
   swapIn(feed.champions, 'mvp');
+  swapIn(feed.champions, 'coMvp');
+  swapIn(feed.champions, 'owner');
   swapIn(feed.transactions, 'player');
   swapIn(feed.hof, 'player');
   const seen = new Set();
