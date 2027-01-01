@@ -6,7 +6,7 @@ Nothing here touches standings, the schedule or the media bot: it only lists ser
 
 ## How a facility works
 - Each active team has one, with one Roblox reserved-server ID that never changes. New teams get one by themselves.
-- The team's owner, coaches and rostered players can always join, and lose that as soon as they leave the roster. A linked alt counts as its main account. League staff can always join.
+- The team's owner, coaches and rostered players can always join, and lose that when they leave the roster (their commands go off within 20 seconds). A linked alt counts as its main account. League staff can always join.
 - `status` decides about everyone else: `private` (invited guests only), `scrim` (anyone on a league team) or `open` (everyone).
 
 | role | who | in the facility |
@@ -14,7 +14,7 @@ Nothing here touches standings, the schedule or the media bot: it only lists ser
 | `boss` | owner, HC, AHC, league staff | every command, and can kick teammates |
 | `player` | on the roster | every command except kicking teammates |
 | `guest` | let in by the status or an invite | plays, no commands |
-| `null` | not let in | sent back to the hub |
+| `null` | not let in | sent back to the hub. Someone already inside stays as a guest until they leave |
 
 ## POST /v1/venues/enter
 The hub, when someone presses Join on a facility. Body `{ "user", "teamId", "staff"? }`.
