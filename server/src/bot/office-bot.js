@@ -152,6 +152,15 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
 
   office.events.on('offer', async (ev) => {
     const o = ev.offer;
+    if (ev.action === 'no_room') {
+      try {
+        const maker = await office.makerOf(o);
+        if (maker) await (await client.users.fetch(maker)).send({ embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  CONTRACT OFFER` }).setTitle(`${o.name} tried to sign, but there's no room`).setDescription(`${ev.why}\n\nMake room and they can accept again, or take the offer back with /gm offers and send one that names who you'd release.`).setFooter({ text: theme.footer })] });
+      } catch {
+        /* DMs closed */
+      }
+      return;
+    }
     if (['accepted', 'declined'].includes(ev.action)) {
       // Tell whoever sent it.
       try {

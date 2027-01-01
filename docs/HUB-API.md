@@ -88,6 +88,7 @@ Everything one Front Office screen needs, for one player.
     "me": { "lft": { "can": false, "why": "You can post once a week. ...", "nextAt": 1767830400000, "postId": 3 }, "lfp": { "can": true, "postId": null } }
   },
   "tradeBlock": [{ "playerId": "456", "teamId": "DCP", "at": 1767225600000, "note": "Looking for a goalie" }],  // players teams are open to trading, newest first. Names and stars are in teams[].players. Missing on older servers
+  "signRelease": true,          // offer_sign takes releaseIds. Missing on older servers
   "stats": true                 // player pages, leaders and award races are at /v1/stats, see STATS-API.md
 }
 ```
@@ -103,7 +104,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 
 | action | fields | who | what happens |
 |---|---|---|---|
-| `offer_sign` | `playerId`, `stars`? (staff only; owners' offers use the player's rating), `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
+| `offer_sign` | `playerId`, `stars`? (staff only; owners' offers use the player's rating), `role`? (`P`/`HC`/`AHC`), `releaseIds[]`?, `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. `409 over_cap` if the team would be over the star cap, unless `releaseIds` names enough of its own players to make room. They're released in the same step as the signing, only once the player accepts and only as many as are still needed. Only the team sees who. |
 | `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
 | `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. Refused with `over_cap` if either team would be over the star cap afterwards. |
 | `offer_move` | `gameId`, `at` or `postpone: true`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. `postpone` asks to put the game off without a new time. For a postponed game, `at` offers its new time. If the other team already asked, this answers them with another time. |

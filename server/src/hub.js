@@ -97,7 +97,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
     const offers = (await office.offersFor(actor)).map((o) => ({
       id: o.id,
       kind: o.kind,
-      text: offerText(o, teamName),
+      // Who would be released is only for the team that made the offer.
+      text: offerText(o, teamName) + (o.releaseNames && (o.canWithdraw || staff) && o.toPlayer !== rid ? `. Releases ${o.releaseNames.join(' and ')} if they sign` : ''),
       fromTeamId: o.fromTeam,
       toTeamId: o.toTeam,
       toPlayerId: o.toPlayer,
@@ -146,6 +147,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
       portal: await portal.view(rid),
       tradeBlock: await block.view(),
+      signRelease: true, // offer_sign takes releaseIds
       stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
     };
   }
@@ -163,8 +165,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
     switch (body.action) {
       case 'offer_sign': {
         const team = body.fromTeamId ?? (await myTeam());
-        const o = await office.offerSign({ team, robloxUserId: body.playerId, stars: actor.staff ? body.stars : undefined, role: body.role, actor });
-        return `Offer sent to ${o.name}. They have 3 days to answer.`;
+        const o = await office.offerSign({ team, robloxUserId: body.playerId, stars: actor.staff ? body.stars : undefined, role: body.role, release: body.releaseIds, actor });
+        return `Offer sent to ${o.name}. They have 3 days to answer.${o.releaseNames ? ` ${o.releaseNames.join(' and ')} will only be released if they sign.` : ''}`;
       }
       case 'release': {
         const r = await office.releasePlayer({ robloxUserId: body.playerId, actor });

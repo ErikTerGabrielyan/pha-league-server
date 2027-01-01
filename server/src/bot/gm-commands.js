@@ -1,6 +1,6 @@
 // /gm: what a team's owner and coaches can do from Discord. Same rules and same offers as the Front Office place,
 // so an offer made here can be answered there and the other way round.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder } from 'discord.js';
 import { LeagueError } from '../league.js';
 import { theme } from './theme.js';
 import { isStaff, offerButtons, offerSummary } from './office-bot.js';
@@ -34,6 +34,25 @@ async function rosterId(league, name) {
   return { id: spot.roblox_user_id, name: spot.player_name, team: spot.team };
 }
 
+const signed = (o) => `Offer sent to **${o.name}**. They have 3 days to answer.${o.releaseNames ? ` **${o.releaseNames.join('** and **')}** will only be released if they sign.` : ''}`;
+/**
+ * Offer a contract. Over the star cap it asks who to release first, and the menu sends the offer (gm:drop).
+ * Returns what to say, for /gm sign and for the Transfer Portal's button, in a server or in a DM.
+ */
+export async function offerOrAsk(office, { team, robloxUserId, role = 'P', actor }) {
+  try {
+    return { content: signed(await office.offerSign({ team, robloxUserId, role, actor })), components: [] };
+  } catch (err) {
+    if (!(err instanceof LeagueError) || err.code !== 'over_cap') throw err;
+    const roster = ((await office.teamsWithRosters()).teams.find((t) => t.code === team)?.roster ?? []).filter((r) => r.robloxUserId && r.role !== 'OWN' && r.stars).slice(0, 25);
+    if (!roster.length) throw err;
+    const menu = new StringSelectMenuBuilder().setCustomId(`gm:drop:${robloxUserId}:${team}:${role}`).setPlaceholder('Who would you release?').setMinValues(1).setMaxValues(Math.min(5, roster.length))
+      .addOptions(roster.map((r) => ({ label: r.name.slice(0, 100), description: `${r.stars}★`, value: String(r.robloxUserId) })));
+    return { content: `${err.message}
+Picking somebody sends the offer. They're only released if the player signs.`, components: [new ActionRowBuilder().addComponents(menu)] };
+  }
+}
+
 export async function handleGm(interaction, { office, league, linking }) {
   const sub = interaction.options.getSubcommand();
   const opt = (n) => interaction.options.getString(n);
@@ -51,7 +70,7 @@ export async function handleGm(interaction, { office, league, linking }) {
       const embed = new EmbedBuilder()
         .setColor(theme.accent)
         .setAuthor({ name: `${theme.brand}  ·  OFFERS` })
-        .setDescription(shown.map((o, i) => `**${i + 1}.** ${offerSummary(o, teams)}\nExpires <t:${Math.floor(o.expiresAt / 1000)}:R>`).join('\n\n'))
+        .setDescription(shown.map((o, i) => `**${i + 1}.** ${offerSummary(o, teams)}${o.releaseNames && o.canWithdraw ? ` Releases ${o.releaseNames.join(' and ')} if they sign.` : ''}\nExpires <t:${Math.floor(o.expiresAt / 1000)}:R>`).join('\n\n'))
         .setFooter({ text: all.length > shown.length ? `Showing ${shown.length} of ${all.length}` : theme.footer });
       const rows = shown.map((o, i) => (o.canAnswer && !(o.canWithdraw && o.kind !== 'brand') ? offerButtons(o.id, `${i + 1}. `, o.kind) : withdrawButton(o.id, `${i + 1}. `)));
       return say('', { embeds: [embed], components: rows });
@@ -63,8 +82,8 @@ export async function handleGm(interaction, { office, league, linking }) {
       const links = await linking.getLinksByDiscord(member.id);
       const main = links.find((l) => l.linkType === 'main') ?? links[0];
       if (!main) throw new LeagueError('not_linked', `<@${member.id}> hasn't linked a Roblox account yet.`);
-      const o = await office.offerSign({ team, robloxUserId: main.robloxUserId, role: opt('role') ?? 'P', actor });
-      return say(`Offer sent to **${o.name}**. They have 3 days to answer.`);
+      const { content, components } = await offerOrAsk(office, { team, robloxUserId: main.robloxUserId, role: opt('role') ?? 'P', actor });
+      return say(content, { components });
     }
     if (sub === 'trade') {
       const pick = async (names) => Promise.all(names.map(opt).filter(Boolean).map((n) => rosterId(league, n)));
@@ -105,15 +124,16 @@ function withdrawButton(id, prefix = '') {
   return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`gm:withdraw:${id}`).setLabel(`${prefix}Withdraw`).setStyle(ButtonStyle.Secondary));
 }
 
-/** The Release and Withdraw buttons. Checks again who is pressing and whether it is still allowed. */
+/** The Release and Withdraw buttons, and the menu of who to release for a signing. Checks again who is pressing and whether it is still allowed. */
 export async function handleGmButton(interaction, { office, linking }) {
-  const [, what, id] = interaction.customId.split(':');
+  const [, what, id, team, role] = interaction.customId.split(':');
   try {
     const actor = await whoIs(interaction, linking);
     if (what === 'release') {
       const r = await office.releasePlayer({ robloxUserId: id, actor });
       return interaction.update({ content: `**${r.transaction.player}** was released.`, components: [], embeds: [] });
     }
+    if (what === 'drop') return interaction.update({ content: signed(await office.offerSign({ team, robloxUserId: id, role, release: interaction.values, actor })), components: [], allowedMentions: { parse: [] } });
     await office.withdrawOffer({ id, actor });
     return interaction.update({ content: 'Offer withdrawn.', components: [], embeds: [] });
   } catch (err) {

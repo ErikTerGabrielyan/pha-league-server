@@ -302,7 +302,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
         return interaction.reply({ content: 'Something went wrong. Try again in the Front Office.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
-    if (interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) {
+    if ((interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) || (interaction.isStringSelectMenu() && interaction.customId.startsWith('gm:drop:'))) {
       try {
         return interaction.customId.startsWith('gm:') ? await handleGmButton(interaction, { office, linking }) : await handleBackupButton(interaction, { backups });
       } catch (err) {

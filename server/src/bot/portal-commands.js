@@ -7,7 +7,7 @@ import { LeagueError } from '../league.js';
 import { anyLook } from '../portal.js';
 import { config } from '../config.js';
 import { FILE_NEEDS } from './check-setup.js';
-import { myTeam, whoIs } from './gm-commands.js';
+import { myTeam, offerOrAsk, whoIs } from './gm-commands.js';
 import { plain } from './link-channel.js';
 import { isStaff } from './office-bot.js';
 import { theme } from './theme.js';
@@ -220,8 +220,7 @@ export function createPortalBot({ client, portal, office, linking, media, logger
         return await say(`Offer **${(await office.nameOf(id)) ?? 'this player'}** a contract? They get a DM and have 3 days to answer.`, { components: [row(...mine.slice(0, 5).map((t) => button(`portal:send:${id}:${t}`, `Offer from the ${names[t] ?? t}`, ButtonStyle.Success)))] });
       }
       if (what === 'send') {
-        const o = await office.offerSign({ team, robloxUserId: id, actor });
-        return await interaction.update({ content: `Offer sent to **${o.name}**. They have 3 days to answer.`, components: [], allowedMentions: quiet });
+        return await interaction.update({ ...(await offerOrAsk(office, { team, robloxUserId: id, actor })), allowedMentions: quiet });
       }
     } catch (err) {
       if (!(err instanceof LeagueError)) throw err;

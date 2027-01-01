@@ -360,8 +360,11 @@ export function createOffice(db, league, linking, opts = {}) {
     return r?.player_name ?? null;
   }
 
-  /** A team offers a free agent a spot. The player answers. */
-  async function offerSign({ team, robloxUserId, stars, role = 'P', actor = {} }) {
+  /**
+   * A team offers a free agent a spot. The player answers. An offer that would put the team over the cap has to name who
+   * it releases: `release`, Roblox IDs from its own roster. That happens when the player signs, if it's still needed.
+   */
+  async function offerSign({ team, robloxUserId, stars, role = 'P', release = [], actor = {} }) {
     const t = await league.getTeam(team);
     await assertCanManage(actor, t.code);
     const rid = String(robloxUserId ?? '');
@@ -380,9 +383,17 @@ export function createOffice(db, league, linking, opts = {}) {
     if (!['P', 'HC', 'AHC'].includes(role)) throw new LeagueError('bad_role', 'Role must be P, HC or AHC.');
     // Say so now if it can't fit, not when the player presses Accept.
     const known = stars ?? (await league.lastStars(season, link.robloxUsername));
-    const { cap, used } = await league.teamSummary(t.code);
-    if (known !== null && used + Number(known) > cap) throw new LeagueError('over_cap', `${t.name} would be at ${used + Number(known)}★, over the ${cap}★ cap (you're at ${used}★ now).`);
-    const offer = await insertOffer({ season, kind: 'sign', from_team: t.code, to_player: rid, made_by: byLabel(actor), payload: { name: link.robloxUsername, stars: stars ?? null, rating: known, role } });
+    const { cap, used, roster } = await league.teamSummary(t.code);
+    const out = [...new Set((Array.isArray(release) ? release : []).map(String))].map((id) => {
+      const r = roster.find((x) => String(x.robloxUserId) === id);
+      if (!r) throw new LeagueError('not_on_team', `The player you picked to release isn't on the ${t.name} any more.`);
+      if (r.role === 'OWN') throw new LeagueError('bad_player', `${r.name} owns the team, so they can't be released.`);
+      return r;
+    });
+    const after = used - out.reduce((a, r) => a + (r.stars ?? 0), 0) + Number(known ?? 0);
+    if (known !== null && after > cap) throw new LeagueError('over_cap', `${t.name} would be at ${after}★${out.length ? ` even after releasing ${out.map((r) => r.name).join(' and ')}` : ''}, over the ${cap}★ cap${out.length ? '. Release more stars' : ` (you're at ${used}★ now). Pick who to release to make room`}.`);
+    const leaving = out.length ? { release: out.map((r) => String(r.robloxUserId)), releaseNames: out.map((r) => r.name) } : {};
+    const offer = await insertOffer({ season, kind: 'sign', from_team: t.code, to_player: rid, made_by: byLabel(actor), payload: { name: link.robloxUsername, stars: stars ?? null, rating: known, role, ...leaving } });
     emit('offer', { action: 'made', offer, team: t, discordUserId: link.discordUserId });
     return offer;
   }
@@ -571,7 +582,16 @@ export function createOffice(db, league, linking, opts = {}) {
       throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
     };
     if (o.kind === 'sign') {
-      const result = await league.sign({ player: p.name, robloxUserId: o.to_player, team: o.from_team, stars: p.stars, role: p.role, allowUnrated: true, by: `offer:${o.id}` });
+      const result = await league.sign({ player: p.name, robloxUserId: o.to_player, team: o.from_team, stars: p.stars, role: p.role, allowUnrated: true, release: p.release, by: `offer:${o.id}` }).catch(async (err) => {
+        if (err.code !== 'over_cap') throw err;
+        // The team's stars changed since the offer. The team hears about it once, and the player isn't told the details.
+        if (!p.told) {
+          await db('offers').where({ id: o.id }).update({ payload: JSON.stringify({ ...p, told: true }) });
+          emit('offer', { action: 'no_room', offer: offerOut(o), why: err.message });
+        }
+        throw new LeagueError('over_cap', `${(await league.getTeam(o.from_team)).name} don't have room under the star cap right now. They've been told, and the offer stays open until it runs out.`);
+      });
+      for (const r of result.released) emit('transaction', { kind: 'release', result: r, robloxUserId: r.robloxUserId, player: r.transaction.player, via: 'offer' });
       await db('offers').where({ kind: 'sign', to_player: o.to_player, status: 'pending' }).whereNot({ id: o.id }).update({ status: 'void', responded_at: now() });
       emit('transaction', { kind: 'sign', result, robloxUserId: o.to_player, player: p.name, via: 'offer' });
       message = `You signed with ${result.team.name}!`;

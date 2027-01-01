@@ -103,6 +103,7 @@ async function handleSign(interaction, { linking, league, media, settings }) {
       team: interaction.options.getString('team', true),
       stars: interaction.options.getNumber('stars'),
       role: interaction.options.getString('role') ?? 'P',
+      release: [interaction.options.getString('release')].filter(Boolean),
       override: interaction.options.getBoolean('override_cap') ?? false,
       by: `discord:${interaction.user.id}`,
     });
@@ -111,6 +112,7 @@ async function handleSign(interaction, { linking, league, media, settings }) {
       p.robloxUserId ? robloxHeadshot(p.robloxUserId) : null,
       syncRoles(interaction, linking, p, { addTeam: team.name }),
     ]);
+    for (const r of result.released) notes.push(...(await syncRoles(interaction, linking, { robloxUserId: r.robloxUserId, name: r.transaction.player }, { removeTeam: team.name })));
     const embed = new EmbedBuilder()
       .setColor(hex(team.primary))
       .setAuthor({ name: `${theme.brand}  ·  ${tx.type === 'HIRE' ? 'HIRING' : 'SIGNING'}` })
@@ -123,11 +125,12 @@ async function handleSign(interaction, { linking, league, media, settings }) {
       )
       .setFooter({ text: `Season ${result.season} · ${theme.footer}` })
       .setTimestamp();
+    if (result.released.length) embed.addFields({ name: 'Released to make room', value: result.released.map((r) => r.transaction.player).join('\n') });
     if (p.robloxUserId) embed.setURL(profileUrl(p.robloxUserId));
     if (headshot) embed.setThumbnail(headshot);
     if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postMove(interaction.client, embed, [moveOf(tx, team, p.robloxUserId)], { media, settings });
+    await postMove(interaction.client, embed, [...result.released.map((r) => moveOf(r.transaction, team, r.robloxUserId)), moveOf(tx, team, p.robloxUserId)], { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;
@@ -233,10 +236,10 @@ async function autocomplete(interaction, { league }) {
     choices = (await league.listTeams())
       .filter((t) => t.name.toLowerCase().includes(q) || t.code.toLowerCase().startsWith(q))
       .map((t) => ({ name: `${t.name} (${t.code})`, value: t.code }));
-  } else if (focused.name === 'player' || focused.name === 'for_player') {
+  } else if (['player', 'for_player', 'release'].includes(focused.name)) {
     const { number: season } = await league.currentSeason();
     choices = (await league.activeRoster(season))
-      .filter((r) => r.name.toLowerCase().includes(q))
+      .filter((r) => r.name.toLowerCase().includes(q) && (focused.name !== 'release' || (r.role !== 'OWN' && [null, r.team].includes(interaction.options.getString('team')))))
       .map((r) => ({ name: `${r.name} · ${r.team} · ${starText(r.stars)}`, value: r.name }));
   }
   await interaction.respond(choices.slice(0, 25));

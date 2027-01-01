@@ -56,6 +56,7 @@ export const commandDefinitions = [
         .setDescription('Player (default), head coach or assistant coach')
         .addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' })
     )
+    .addStringOption((o) => o.setName('release').setDescription('Who the team releases if this would put it over the star cap').setAutocomplete(true))
     .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
 
   new SlashCommandBuilder()

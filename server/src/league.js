@@ -314,7 +314,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Sign a free agent (or hire a coach) onto a team. */
-  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null, allowUnrated = false }) {
+  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null, allowUnrated = false, release: letGo = [] }) {
     if (!player || !/^[A-Za-z0-9_]{3,20}$/.test(player)) throw new LeagueError('bad_player', 'Give a valid Roblox username.');
     role = String(role || 'P').toUpperCase();
     if (!ROLES.includes(role)) throw new LeagueError('bad_role', 'Role must be P (player), HC or AHC.');
@@ -333,7 +333,17 @@ export function createLeague(db, opts = {}) {
       // The same goes for an accepted contract offer, so an owner's signing doesn't wait for staff.
       if (s === null && !draft && !allowUnrated) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
 
-      const used = await capUsed(season, t.code, trx);
+      // letGo: who the team releases to make room, by Roblox ID or name. Only as many as it takes, and only if this signing
+      // goes through. Somebody who has left or owns the team by now is passed over, and the cap decides.
+      let used = await capUsed(season, t.code, trx);
+      const released = [];
+      for (const who of letGo) {
+        if (used + s <= cap || override) break;
+        const spot = (await trx('roster').where({ season, team: t.code }).whereNull('left_at')).find((r) => String(r.roblox_user_id ?? '') === String(who) || r.player_key === keyOf(who));
+        if (!spot || spot.role === 'OWN') continue;
+        released.push(await releaseSpot(trx, season, spot, by));
+        used = await capUsed(season, t.code, trx);
+      }
       if (used + s > cap && !override) {
         throw new LeagueError('over_cap', `${t.name} would be at ${used + s}★, over the ${cap}★ cap (they're at ${used}★ now).`);
       }
@@ -370,8 +380,25 @@ export function createLeague(db, opts = {}) {
           created_at: now(),
         });
       }
-      return { transaction: tx, team: t, stars: s, capUsed: used + s, cap, season };
+      return { transaction: tx, team: t, stars: s, capUsed: used + s, cap, season, released };
     });
+  }
+
+  async function releaseSpot(trx, season, spot, by) {
+    await trx('roster').where({ id: spot.id }).update({ left_at: now() });
+    const type = ['HC', 'AHC'].includes(spot.role) ? 'FIRE' : 'RELEASE';
+    const tx = await logTransaction(trx, {
+      season,
+      type,
+      player: spot.player_name,
+      from: spot.team,
+      role: spot.role,
+      stars: spot.stars === null ? null : Number(spot.stars),
+      note: type === 'RELEASE' ? 'Released to free agency' : 'Relieved of coaching duties',
+      by,
+    });
+    const team = await getTeam(spot.team, trx);
+    return { transaction: tx, team, robloxUserId: spot.roblox_user_id, season };
   }
 
   /** Release a player (or let go of a coach) back to free agency. */
@@ -380,20 +407,7 @@ export function createLeague(db, opts = {}) {
     return db.transaction(async (trx) => {
       const spot = await trx('roster').where({ season, player_key: keyOf(player) }).whereNull('left_at').first();
       if (!spot) throw new LeagueError('not_on_team', `${player} isn't on a team this season.`);
-      await trx('roster').where({ id: spot.id }).update({ left_at: now() });
-      const type = ['HC', 'AHC'].includes(spot.role) ? 'FIRE' : 'RELEASE';
-      const tx = await logTransaction(trx, {
-        season,
-        type,
-        player: spot.player_name,
-        from: spot.team,
-        role: spot.role,
-        stars: spot.stars === null ? null : Number(spot.stars),
-        note: type === 'RELEASE' ? 'Released to free agency' : 'Relieved of coaching duties',
-        by,
-      });
-      const team = await getTeam(spot.team, trx);
-      return { transaction: tx, team, robloxUserId: spot.roblox_user_id, season };
+      return releaseSpot(trx, season, spot, by);
     });
   }
 
