@@ -81,6 +81,29 @@ test('award races', async () => {
   assert.equal(names('calvitronic')[0], 'Vet');
   assert.deepEqual(of('mvp').last, { name: 'Vet', season: 'S2' });
   assert.equal(of('calvitronic').players[0].share, 67); // 50 of Alpha's 75
+  assert.equal(of('calvitronic').players[0].times, 2); // and twice the keeper's 25
+});
+
+test('a carry needs numbers of their own, and a team of one still counts', () => {
+  const one = (name, t, pts) => ({ name, team: t, gp: 3, pts, byTeam: [{ t, gp: 3, pts }] });
+  const list = awardRaces([one('Star', 'AAA', 100), one('Second', 'AAA', 50), one('Lone', 'BBB', 30), one('Tiny', 'CCC', 4), one('Tinier', 'CCC', 1), one('Agent', 'FA', 90)]).find((r) => r.id === 'calvitronic').players;
+  assert.deepEqual(list.map((p) => [p.name, p.times, p.share]), [['Lone', null, 100], ['Star', 2, 67]]);
+});
+
+test('best single seasons leave out test seasons and say which season', async () => {
+  const d = await stats().leaders({ season: 'best' });
+  assert.equal(d.season, 'best');
+  assert.deepEqual(d.leaders[0].players.slice(0, 3).map((p) => [p.rank, p.name, p.season, p.team, p.value]), [[1, 'Vet', 'S3', 'AAA', 40], [2, 'Newbie', 'S3', 'BBB', 30], [2, 'Vet', 'S2', 'OLD', 30]].sort((a, b) => a[0] - b[0] || (a[2] < b[2] ? -1 : 1)));
+  assert.ok(d.leaders[0].players.every((p) => p.value !== 99 && p.season !== 'TS0'));
+});
+
+test('every winner of each award, under the name they use now', async () => {
+  const d = await stats().awards();
+  assert.deepEqual(d.awards.map((a) => [a.name, a.winners.map((w) => w.name)]), [['Most Valuable Player', ['Vet']], ['Finals MVP', ['Keeper', 'Vet']]]);
+  assert.deepEqual(d.awards[0].winners[0], { season: 'S2', name: 'Vet', id: '77', team: 'OLD' });
+  assert.equal(d.teams.OLD.name, 'Old Owls');
+  const f = feed({ awards: {}, champions: [] });
+  assert.deepEqual((await stats(f).awards()).awards, []);
 });
 
 test('a season that starts again from 1 is still the newest, and its rookies are those without any other season', async () => {
@@ -127,7 +150,7 @@ test('the race scores agree with the real winners of Seasons 10 to 30', async ()
   }
   if (process.env.SHOW) console.log(hits);
   for (const [id, min] of Object.entries({ mvp: 0.9, opoty: 0.9, dpoty: 0.9, gkoty: 0.85, mdia: 0.9 })) assert.ok(hits[id].top3 / hits[id].n >= min, `${id}: ${JSON.stringify(hits[id])}`);
-  assert.ok(hits.calvitronic.top5 / hits.calvitronic.n >= 0.7, JSON.stringify(hits.calvitronic));
+  assert.ok(hits.calvitronic.top3 / hits.calvitronic.n >= 0.65, JSON.stringify(hits.calvitronic));
 });
 
 test('the routes need the game key and answer with the contract', async () => {
@@ -141,6 +164,9 @@ test('the routes need the game key and answer with the contract', async () => {
     assert.equal((await get('/v1/stats/races', 'no')).status, 401);
     assert.equal((await (await get('/v1/stats/races')).json()).races.length, 7);
     assert.equal((await (await get('/v1/stats/leaders?season=all')).json()).season, 'all');
+    assert.equal((await (await get('/v1/stats/leaders?season=best')).json()).season, 'best');
+    assert.equal((await (await get('/v1/stats/awards')).json()).awards.length, 2);
+    assert.equal((await get('/v1/stats/awards', 'no')).status, 401);
     assert.ok((await (await get('/v1/stats/players')).json()).players.length >= 5);
     assert.equal((await (await get('/v1/stats/player?name=Vet')).json()).name, 'Vet');
     assert.equal((await get('/v1/stats/player?name=Nobody')).status, 404);

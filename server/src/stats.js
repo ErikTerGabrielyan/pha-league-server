@@ -49,6 +49,7 @@ const n = (v) => Number(v ?? 0);
 const field = (x) => n(x.pts) + 0.75 * n(x.ast) + 0.5 * n(x.tka) + 0.5 * n(x.int);
 const carry = (x) => n(x.pts) + 0.5 * (n(x.ast) + n(x.tka) + n(x.int) + n(x.sv));
 
+const RACES = ['Most Valuable Player', 'Offensive Player of the Year', 'Defensive Player of the Year', 'Goalkeeper of the Year', 'Rookie of the Year', 'Mr. Do It All', 'Calvitronic Award'];
 /** players: one entry per player for the season, see seasonPlayers(). Returns the races, best first. */
 export function awardRaces(players, { top = 5 } = {}) {
   const most = (fn) => Math.max(0, ...players.map(fn));
@@ -56,7 +57,22 @@ export function awardRaces(players, { top = 5 } = {}) {
   const mostSaves = most((p) => n(p.sv));
   const teams = {};
   for (const p of players) for (const t of p.byTeam) teams[t.t] = (teams[t.t] ?? 0) + carry(t);
-  const share = (p) => Math.max(0, ...p.byTeam.filter((t) => t.t !== 'FA' && teams[t.t] > 0).map((t) => carry(t) / teams[t.t]));
+  // Biggest carry of a team: how many times as much as the next best teammate. Someone with little of their own isn't
+  // carrying anybody, however little the teammates did.
+  const mates = {};
+  for (const p of players) for (const t of p.byTeam) (mates[t.t] ??= []).push({ p, v: carry(t) });
+  const mostCarry = Math.max(0, ...Object.values(mates).flat().map((x) => x.v));
+  const carried = new Map(players.map((p) => {
+    const best = p.byTeam
+      .filter((t) => t.t && t.t !== 'FA' && carry(t) > 0 && carry(t) >= mostCarry / 4)
+      .map((t) => {
+        const next = Math.max(0, ...mates[t.t].filter((x) => x.p !== p).map((x) => x.v));
+        return { team: t.t, share: carry(t) / teams[t.t], times: next > 0 ? carry(t) / next : Infinity };
+      })
+      .filter((t) => t.times >= 1) // only a team's own best player can be carrying it
+      .sort((a, b) => b.times - a.times)[0];
+    return [p, best ?? { times: 0 }];
+  }));
 
   const rank = (list, score) =>
     list
@@ -74,18 +90,18 @@ export function awardRaces(players, { top = 5 } = {}) {
     ['gkoty', 'Goalkeeper of the Year', rank(players.filter((p) => n(p.sv) > 0), (p) => n(p.sv) - n(p.ga) / 2 + 5 * n(p.w))],
     ['roty', 'Rookie of the Year', rank(players.filter((p) => p.rookie), field)],
     ['mdia', 'Mr. Do It All', rank(players, (p) => (mostField && mostSaves ? Math.min(field(p) / mostField, n(p.sv) / mostSaves) : 0))],
-    ['calvitronic', 'Calvitronic Award', rank(players, share)],
+    ['calvitronic', 'Calvitronic Award', rank(players, (p) => carried.get(p).times)],
   ];
   return races.map(([id, name, list]) => ({
     id,
     name,
-    players: list.slice(0, top).map(({ p, score }) => ({
+    players: list.slice(0, top).map(({ p }) => ({
       name: p.name,
       id: p.id,
-      team: p.team,
+      team: id === 'calvitronic' ? carried.get(p).team : p.team,
       gp: p.gp,
       pts: p.pts, ast: p.ast, tka: p.tka, int: p.int, sv: p.sv, ga: p.ga, w: p.w, l: p.l,
-      ...(id === 'calvitronic' ? { share: Math.round(score * 100) } : {}),
+      ...(id === 'calvitronic' ? { share: Math.round(carried.get(p).share * 100), times: Number.isFinite(carried.get(p).times) ? round1(carried.get(p).times) : null } : {}),
     })),
   }));
 }
@@ -173,25 +189,48 @@ export function createStats({ league, now = () => Date.now() }) {
     });
   }
 
+  /** The best single seasons ever, test seasons left out. Somebody can be in a list more than once. */
+  function bestSeasons(b, per) {
+    return LEADERS.map(({ key: k, from }) => {
+      const rows = [];
+      for (const p of b.people.values()) {
+        for (const s of new Set(p[from].map((r) => Number(r.s)))) {
+          if (!b.counts(s)) continue;
+          const mine = p[from].filter((r) => Number(r.s) === s);
+          const o = addUp(mine, from === 'gk' ? GOAL : FIELD);
+          let value;
+          if (k === 'svp') value = n(o.sv) + n(o.ga) >= 100 ? savePct(o) : null; // a few lucky games aren't a best season
+          else if (per) value = o.per[k] && o.per[k].games >= 5 ? round1(o.per[k].avg) : null;
+          else value = o[k];
+          if (value > 0) rows.push({ name: p.name, id: idOf(p), team: teamOf(mine, b.newest), season: label(b, s), s, value });
+        }
+      }
+      rows.sort((x, y) => y.value - x.value || x.s - y.s || (key(x.name) < key(y.name) ? -1 : 1));
+      rows.forEach((r, i) => { r.rank = i && rows[i - 1].value === r.value ? rows[i - 1].rank : i + 1; });
+      return { key: k, players: rows.slice(0, TOP).map(({ s, ...r }) => r) };
+    });
+  }
+
   /** Names and colors of the teams on a page: most past teams aren't in the hub's own list. */
   const looks = (b, codes) => Object.fromEntries([...new Set(codes)].filter((t) => b.data.teams?.[t]).map((t) => [t, { name: b.data.teams[t].name, color: b.data.teams[t].primary ?? null, color2: b.data.teams[t].secondary ?? null }]));
+  const codeOf = (b) => (team) => (team ? Object.entries(b.data.teams ?? {}).find(([c, t]) => c === team || key(t.name) === key(team))?.[0] ?? null : null);
   const label = (b, s) => b.byN.get(Number(s))?.short ?? `S${s}`;
   const once = (b, name, make) => {
     if (!b.lists.has(name)) b.lists.set(name, make());
     return b.lists.get(name);
   };
 
-  /** season: a number, "all" (every season that counts) or nothing for the current one. */
+  /** season: a number, "all" (every season that counts), "best" (best single seasons) or nothing for the current one. */
   async function leadersView({ season, per } = {}) {
     const b = await book();
     const perGame = per === true || /^(1|true|game)$/i.test(String(per ?? ''));
-    let s = season === 'all' ? 'all' : season === undefined || season === null || season === '' ? b.current : Number(season);
-    if (s !== 'all' && s !== b.current && !b.played.includes(s)) throw new LeagueError('bad_request', "There are no stats for that season.");
+    const s = season === 'all' || season === 'best' ? season : season === undefined || season === null || season === '' ? b.current : Number(season);
+    if (typeof s === 'number' && s !== b.current && !b.played.includes(s)) throw new LeagueError('bad_request', "There are no stats for that season.");
     return once(b, `leaders|${s}|${perGame}`, () => {
-      const lists = leaders(b, s, perGame);
+      const lists = s === 'best' ? bestSeasons(b, perGame) : leaders(b, s, perGame);
       return {
         season: s,
-        name: s === 'all' ? 'All-time' : b.byN.get(s)?.name ?? `Season ${s}`,
+        name: s === 'all' ? 'All-time' : s === 'best' ? 'Best seasons ever' : b.byN.get(s)?.name ?? `Season ${s}`,
         per: perGame,
         seasons: [...new Set([b.current, ...b.played])].map((x) => ({ n: x, name: b.byN.get(x)?.name ?? `Season ${x}` })),
         leaders: lists,
@@ -218,6 +257,28 @@ export function createStats({ league, now = () => Date.now() }) {
     });
   }
   const person = (b, name) => b.profiles.find({ name })?.name ?? name;
+
+  /** Everybody who has won each award, newest first. The awards with a race come first. */
+  async function awardsView() {
+    const b = await book();
+    return once(b, 'awards', () => {
+      const code = codeOf(b);
+      const lists = new Map(RACES.map((name) => [name, []]));
+      const add = (s, award, player, team) => {
+        if (!player) return;
+        if (!lists.has(award)) lists.set(award, []);
+        const prof = b.profiles.find({ name: player });
+        lists.get(award).push({ s: Number(s), season: label(b, s), name: prof?.name ?? player, id: prof?.id ?? null, team: code(team) });
+      };
+      for (const c of b.data.champions ?? []) for (const who of [c.mvp, c.coMvp]) add(c.s, 'Finals MVP', who, c.team);
+      for (const [s, won] of Object.entries(b.data.awards ?? {})) for (const a of won) add(s, a.award, a.player, a.team);
+      const awards = [...lists].filter(([, w]) => w.length).map(([name, w]) => ({
+        name,
+        winners: w.sort((x, y) => b.newest(x.s, y.s)).map(({ s, ...x }) => x),
+      }));
+      return { awards, teams: looks(b, awards.flatMap((a) => a.winners.map((w) => w.team))) };
+    });
+  }
 
   /** Everyone with a page, most seasons first, for the search box. */
   async function playersView() {
@@ -260,7 +321,7 @@ export function createStats({ league, now = () => Date.now() }) {
     };
     const same = (x) => b.profiles.find({ name: x }) === prof;
     const mvps = (b.data.champions ?? []).filter((c) => (c.mvp && same(c.mvp)) || (c.coMvp && same(c.coMvp)));
-    const code = (team) => Object.entries(b.data.teams ?? {}).find(([c, t]) => c === team || key(t.name) === key(team))?.[0] ?? null;
+    const code = codeOf(b);
     const named = (team) => b.data.teams?.[team]?.name ?? team ?? null;
     const inHof = (b.data.hof ?? []).find((h) => same(h.player));
     const counted = new Set([...p.f, ...p.gk].filter((r) => b.counts(r.s)).map((r) => Number(r.s)));
@@ -287,5 +348,5 @@ export function createStats({ league, now = () => Date.now() }) {
     };
   }
 
-  return { leaders: leadersView, races: racesView, players: playersView, player: playerView };
+  return { leaders: leadersView, races: racesView, players: playersView, player: playerView, awards: awardsView };
 }

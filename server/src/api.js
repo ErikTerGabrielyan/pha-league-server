@@ -167,6 +167,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     const one = (v) => (typeof v === 'string' ? v : undefined);
     v1.get('/stats/leaders', show((q) => hub.stats.leaders({ season: one(q.season), per: one(q.per) })));
     v1.get('/stats/races', show(() => hub.stats.races()));
+    v1.get('/stats/awards', show(() => hub.stats.awards()));
     v1.get('/stats/players', show(() => hub.stats.players()));
     v1.get('/stats/player', show((q) => hub.stats.player({ id: one(q.id), name: one(q.name) })));
   }
