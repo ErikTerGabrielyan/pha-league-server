@@ -40,15 +40,16 @@ const EARLY_MS = 3600_000;
 /**
  * The /schedule entry a result was played for, or null: same two teams (either one at home), around that time.
  * An entry nobody has played yet comes first, so two entries on one night each get their game.
+ * Null for a result sent under the entry's own ID: that row is the game, and pointing at itself would hide it.
  */
-export async function scheduleEntryFor(db, { season, home, away, at }) {
+export async function scheduleEntryFor(db, { id, season, home, away, at }) {
   const rows = await db('games')
     .where({ season, status: 'scheduled' })
     .whereIn('home', [home, away])
     .whereIn('away', [home, away])
     .whereBetween('starts_at', [at - PLAYED_UP_TO_MS, at + EARLY_MS])
     .orderBy('starts_at');
-  if (!rows.length) return null;
+  if (!rows.length || rows.some((r) => r.id === id)) return null;
   const played = new Set((await db('games').whereIn('schedule_id', rows.map((r) => r.id)).select('schedule_id')).map((r) => r.schedule_id));
   return (rows.find((r) => !played.has(r.id)) ?? rows.at(-1)).id;
 }
@@ -592,7 +593,7 @@ export function createLeague(db, opts = {}) {
       starts_at: existing?.starts_at ?? (r.postedAt ?? now()),
       updated_at: now(),
     };
-    row.schedule_id = existing?.schedule_id ?? (await scheduleEntryFor(db, { season, home: home.code, away: away.code, at: Number(row.starts_at) }));
+    row.schedule_id = existing?.schedule_id ?? (await scheduleEntryFor(db, { id, season, home: home.code, away: away.code, at: Number(row.starts_at) }));
     // The results tables cut names at 14 characters (FearIsAlwaysNe). Restore the full name when exactly
     // one known player (award winners, rosters, earlier games) starts with it.
     const known = new Set(Object.values(r.awards ?? {}).map((a) => a?.player).filter(Boolean));

@@ -94,6 +94,16 @@ test('off by default; once on, only scheduled games in a real season are covered
   assert.match((await db('media_posts').where({ ref: t.id }).first()).note, /test season/);
 });
 
+test("a result sent under the schedule entry's own ID stays in the feed and is covered", async () => {
+  await settings.setMediaBot({ on: true, channel: 'news' });
+  const entry = await schedule('PHI', 'TOR', T0);
+  const id = entry.id ?? entry.game.id;
+  await play('TOR', 9, 'PHI', 12, { id });
+  const feed = (await league.publicLive()).games.filter((g) => g.id === id);
+  assert.deepEqual(feed.map((g) => g.status), ['final']);
+  assert.equal(sent.length, 1);
+});
+
 test('a covered game posts once, in place of the plain recap, and a correction edits it', async () => {
   await settings.setMediaBot({ on: true, channel: 'news' });
   await settings.setChannel('recaps', 'recaps');
