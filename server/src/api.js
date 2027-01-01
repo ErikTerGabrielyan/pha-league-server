@@ -155,6 +155,22 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     });
   }
 
+  // ---- Player pages, leaders and award races (contract in docs/STATS-API.md) ----
+  if (hub?.stats) {
+    const show = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req.query));
+      } catch (err) {
+        next(err);
+      }
+    };
+    const one = (v) => (typeof v === 'string' ? v : undefined);
+    v1.get('/stats/leaders', show((q) => hub.stats.leaders({ season: one(q.season), per: one(q.per) })));
+    v1.get('/stats/races', show(() => hub.stats.races()));
+    v1.get('/stats/players', show(() => hub.stats.players()));
+    v1.get('/stats/player', show((q) => hub.stats.player({ id: one(q.id), name: one(q.name) })));
+  }
+
   // ---- Arenas and team facilities (contract in docs/VENUES-API.md) ----
   if (hub?.venues) {
     const answer = (fn) => async (req, res, next) => {
