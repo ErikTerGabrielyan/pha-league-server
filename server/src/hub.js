@@ -98,7 +98,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
       freeAgents.push({ id: fa.robloxUserId, name: fa.name, stars: await league.lastStars(season, fa.name) });
     }
 
-    const games = [...(await office.upcoming({ limit: 30 })), ...(await office.recentResults({ limit: 10 }))];
+    // Only this season's games, so a new season doesn't open with the last one's results.
+    const games = [...(await office.upcoming({ season, limit: 30 })), ...(await office.recentResults({ season, limit: 10 }))];
     const moves = await db('offers').where({ kind: 'move', status: 'pending' });
     const moveFor = Object.fromEntries(
       moves.map((m) => {
@@ -128,7 +129,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
     const gameRow = (g) => ({ id: g.id, at: g.startsAt, week: g.week, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null });
     const schedule = games.map(gameRow);
     // Games without a time are on their own: an older hub would show them as played.
-    const postponed = (await office.upcoming({ limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').map(gameRow);
+    const postponed = (await office.upcoming({ season, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').map(gameRow);
     const nextWeek = (await weeks.hidden()).find((w) => w.at);
 
     return {

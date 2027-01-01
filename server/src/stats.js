@@ -193,7 +193,7 @@ export function createStats({ league, now = () => Date.now() }) {
         season: s,
         name: s === 'all' ? 'All-time' : b.byN.get(s)?.name ?? `Season ${s}`,
         per: perGame,
-        seasons: [...new Set([b.current, ...b.played])].map((x) => ({ n: x, name: b.byN.get(x)?.name ?? `Season ${x}` })),
+        seasons: [...new Set([b.current, ...b.played])].map((x) => ({ n: x, name: b.byN.get(x)?.name ?? `Season ${x}`, ...(b.counts(x) ? {} : { test: true }) })),
         leaders: lists,
         teams: looks(b, lists.flatMap((l) => l.players.map((p) => p.team))),
       };

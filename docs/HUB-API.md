@@ -29,7 +29,7 @@ Everything one Front Office screen needs, for one player.
     "players": [{ "id": "456", "name": "HammerHank", "role": "P", "stars": 3 }]  // role "P" | "HC" | "AHC"
   }],
   "freeAgents": [{ "id": "789", "name": "FreeAgentFred", "stars": null }],
-  "schedule": [{                 // next 30 upcoming games, then the last 10 finals
+  "schedule": [{                 // next 30 upcoming games, then the last 10 finals, this season only
     "id": 12, "at": 1767225600000,   // epoch ms
     "homeId": "DCP", "awayId": "NYH",
     "week": 3,                   // the season week, or null for a game added by hand

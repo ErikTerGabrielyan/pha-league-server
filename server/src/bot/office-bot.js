@@ -323,8 +323,9 @@ export async function handleSchedule(interaction, { office, league }) {
   try {
     if (sub === 'list') {
       const team = interaction.options.getString('team');
-      const games = await office.upcoming({ team, limit: 15 });
-      const late = (await office.upcoming({ team, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').slice(0, 10);
+      const { number: season } = await league.currentSeason();
+      const games = await office.upcoming({ team, season, limit: 15 });
+      const late = (await office.upcoming({ team, season, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').slice(0, 10);
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
       const list = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
       const text = [list, ...(late.length ? ['', '**Postponed, waiting for a new time**', ...late.map((g) => `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`)] : [])].join('\n').slice(0, 4000);

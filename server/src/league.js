@@ -742,7 +742,9 @@ export function createLeague(db, opts = {}) {
       .orderBy('starts_at', 'asc');
     const box = await boxFor(games.filter((g) => g.status !== 'scheduled').map((g) => g.id));
     const txs = await db('transactions').where({ season }).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(200);
-    const stories = await db('stories').orderBy('created_at', 'desc').limit(20);
+    // A finished test season's stories don't belong next to the real season's.
+    const testGames = db('games').whereIn('season', db('seasons').where({ is_test: true }).whereNot({ number: season }).select('number')).select('id');
+    const stories = await db('stories').where((q) => q.whereNull('game_id').orWhereNotIn('game_id', testGames)).orderBy('created_at', 'desc').limit(20);
     const rosters = {};
     for (const r of await activeRoster(season)) (rosters[r.team] ??= []).push({ name: r.name, stars: r.stars, role: r.role });
     return {

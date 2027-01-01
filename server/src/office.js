@@ -266,9 +266,10 @@ export function createOffice(db, league, linking, opts = {}) {
     return game;
   }
 
-  /** Upcoming games (and ones live now), soonest first. team = code to filter. also: 'postponed', or 'planned' for staff only. */
-  async function upcoming({ team, limit = 20, includeLive = true, also = [] } = {}) {
+  /** Upcoming games (and ones live now), soonest first. team = code to filter. also: 'postponed', or 'planned' for staff only. season = its number to filter. */
+  async function upcoming({ team, season, limit = 20, includeLive = true, also = [] } = {}) {
     const q = db('games').whereIn('status', ['scheduled', ...(includeLive ? ['live'] : []), ...also]).where(notPlayedYet(db));
+    if (season !== undefined) q.where({ season });
     if (team) {
       const t = await league.getTeam(team);
       q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));
@@ -277,8 +278,9 @@ export function createOffice(db, league, linking, opts = {}) {
     return rows.map(gameOut);
   }
 
-  async function recentResults({ team, limit = 10 } = {}) {
+  async function recentResults({ team, season, limit = 10 } = {}) {
     const q = db('games').where({ status: 'final' });
+    if (season !== undefined) q.where({ season });
     if (team) {
       const t = await league.getTeam(team);
       q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));
