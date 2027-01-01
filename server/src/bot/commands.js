@@ -10,7 +10,8 @@ import { BACKUPS, POSITIONS } from '../signups.js';
 export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owner', 'team'];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
-const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
+const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
+const whatOption = (o) => pictureOption(o).addChoices({ name: 'Restored games (staff log)', value: 'restores' });
 const moveOption = (o) => o.setName('move').setDescription('Only for one kind of move').addChoices(...Object.entries(MOVES).map(([value, name]) => ({ name, value })));
 const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
 const spotOption = (name, text, list, required = false) => (o) => o.setName(name).setDescription(text).setRequired(required).addChoices(...list.map((p) => ({ name: p, value: p })));
@@ -321,7 +322,7 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addSubcommand((s) => s.setName('status').setDescription('See what is on and where it goes'))
-    .addSubcommand((s) => s.setName('preview').setDescription('See one, only you, without posting it').addStringOption(whatOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See one, only you, without posting it').addStringOption(pictureOption))
     .addSubcommand((s) =>
       s
         .setName('on')

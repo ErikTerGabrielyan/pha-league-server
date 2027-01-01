@@ -6,6 +6,7 @@ export const POST_KINDS = {
   recaps: { label: 'Score graphics and recaps', files: true, fallback: () => config.mediaChannelId },
   picks: { label: 'Draft pick cards', files: true, fallback: () => config.mediaDraftChannelId || config.mediaChannelId },
   devlog: { label: 'Dev log', files: false, fallback: () => '' },
+  restores: { label: 'Restored games', files: false, fallback: () => '' },
 };
 export const DRAFT_POOLS = { any: 'any free agent', linked: 'only players who linked their Discord', signups: 'only players who signed up for the season' };
 

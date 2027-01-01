@@ -5,6 +5,7 @@ import express from 'express';
 import { LinkError } from './linking.js';
 import { LeagueError } from './league.js';
 import { readGameReport } from './game-report.js';
+import { readRestore } from './bot/restore-log.js';
 
 function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
@@ -35,7 +36,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -123,6 +124,15 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       }
     });
   }
+
+  // An official restored a saved game in the arena (contract in docs/GAME-SAVES.md). Only logged in Discord, never stored.
+  v1.post('/restores', async (req, res, next) => {
+    try {
+      res.json({ ok: true, posted: await onRestore(readRestore(req.body)) });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // ---- Live coverage (contract in docs/LIVE-API.md) ----
   if (live) {

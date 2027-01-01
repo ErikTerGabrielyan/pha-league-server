@@ -98,9 +98,10 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Check requests to count an old Roblox account's stats | `/history list`, then `/history approve` or `/history decline` (add `old-name` if they named more than one) |
 | Separate two accounts again | `/history undo` |
 | Choose who can be drafted | `/draft-pool` |
+| Log every game an official restores in the arena | `/posts on what:Restored games channel:` a staff channel |
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 
-Score graphics, recaps, draft cards and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post. The bars are off until staff turn them on too, and a pick that gets a card there never also gets a bar. The bot needs Attach Files in #transactions; if a bar can't be drawn, the plain post stays.
+Score graphics, recaps, draft cards, the log of restored games and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post. The bars are off until staff turn them on too, and a pick that gets a card there never also gets a bar. The bot needs Attach Files in #transactions; if a bar can't be drawn, the plain post stays.
 
 ## Star ratings
 The Board of Directors role and every role above it, plus server admins, rate everyone who signed up in the Front Office game, from 0 to 5 in half stars. `/star-votes status` lists the roles that count, so check it once.

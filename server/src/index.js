@@ -59,7 +59,7 @@ const media = createMedia({ db, league });
 const { createDesk } = await import('./media-desk.js');
 const desk = createDesk({ db, league, media, settings });
 const { createLogos } = await import('./logos.js');
-const app = createApi({ addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}) }), onFinal: (g) => office.announceFinal(g), media });
+const app = createApi({ addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
