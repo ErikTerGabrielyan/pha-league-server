@@ -61,6 +61,11 @@ it's there, `LeagueServerLink` (see `patches.luau`). The originals go in `Server
 With "Enable Studio Access to API Services" off, saves in Studio only last until you press Stop, so only going back within one test
 can be tried there. The published game doesn't need that setting.
 
+## Trying it with two people
+
+A league game in the published game needs full line-ups. `small-games.lua`, run once in a test copy's command bar, allows 1 a side in that
+place only, and running it again takes it out. Then follow `two-person-test.md`.
+
 ## Testing outside Studio
 
 Needs [Lune](https://github.com/lune-org/lune) 0.11 and the arena's exported scripts, which aren't in this repository.

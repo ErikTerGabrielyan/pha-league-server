@@ -525,6 +525,27 @@ test("someone who left long before the shutdown isn't put back in a box", functi
 	eq(d.home.lineup.left, 0, "the box stays empty until a dead ball brings the sub on") eq(d.home.lineup.tip, 101, "the others stay")
 end)
 
+test("the two-person try works as written in the plan", function()
+	local a = A.server({jobId = "aaaa-1", small = true, placeId = 77})
+	local p1, p2 = a.join("Official", 301, "Fans"), a.join("Friend", 302, "Fans")
+	M.run(1)
+	yes(a.ask(a.setup, p1, "move", 301, "Home").ok and a.ask(a.setup, p1, "move", 302, "Away").ok, "teams")
+	yes(a.ask(a.setup, p1, "setTeams", {Home = {key = "Philadelphia", kit = 1}, Away = {key = "Northern", kit = 1}}).ok, "kits")
+	yes(a.ask(a.setup, p1, "startGame").ok, "start") A.to(a, "Live") M.run(2)
+	a.p = {Friend = p2, Official = p1}
+	a.say(p2, "/saves") M.run(1) yes(a.last(p2):find("Only officials", 1, true), "the friend is refused")
+	A.goal(a, "Friend", 1) A.to(a, "Live") M.run(12)
+	local c for k in M.disk do c = c or k:match("/m_(%w+)$") end
+	a.leave(p1) a.leave(p2) a.close() M.run(60)
+	local b = A.server({jobId = "bbbb-2", small = true, placeId = 77})
+	local ref = A.ref(b) M.run(1)
+	restore(b, c) eq(b.D.state, "GameRestored", b.last(ref)) eq(score(b), "0-1", "score")
+	local f = b.join("Friend", 302, "Fans") M.run(5)
+	eq(f.Team.Name, "Away", "back on Away") eq(b.row("Friend").Points.Value, 1, "points")
+	b.say(ref, "/resume") M.run(1) b.say(ref, "/resume") A.to(b, "Live", 60)
+	M.run(5) eq(b.D.state, "Live", "play goes on")
+end)
+
 test("saves thin out but never lose the goals, and the list stays small", function()
 	local a = A.game({jobId = "aaaa-1"})
 	local c = code(a)

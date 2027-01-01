@@ -13,6 +13,7 @@ local function src(path) return assert(files[path], path) end
 for _, n in {"GameDirector/Config.luau", "GameDirector/TeamManager.luau", "GameDirector/Franchises.luau", "GameDirector/Jerseys.luau", "GameDirector/Main.server.luau",
 	"LeagueSetup.server.luau", "LeagueClipboard.server.luau"} do files[S .. n] = M.read(S .. n) end
 for _, n in {OUT .. "/LeagueClipboard.luau", OUT .. "/Main.luau", "GameSaves.luau"} do files[n] = M.read(n) end
+local smallGames = M.read("small-games.lua")
 
 function A.server(opts)
 	local sv = M.server(opts)
@@ -89,6 +90,12 @@ function A.server(opts)
 		local main = new("Script", "Main", GD, {Source = src(opts.plain and S .. "GameDirector/Main.server.luau" or OUT .. "/Main.luau")})
 		if not opts.plain and not opts.noSaves then module("GameSaves", GD, src("GameSaves.luau")) end
 		sv.sb, sv.setup, sv.gd = sb, nil, nil
+		if opts.small then -- as installed: on, off (must put everything back) and on again
+			local before = {GD.Config.Source, clip.Source, setup.Source}
+			sv.exec(new("Script", "small", nil, {Source = smallGames})) assert(setup.Source ~= before[3], "on")
+			sv.exec(new("Script", "small", nil, {Source = smallGames})) assert(GD.Config.Source == before[1] and clip.Source == before[2] and setup.Source == before[3], "off")
+			sv.exec(new("Script", "small", nil, {Source = smallGames}))
+		end
 		for _, s in {main, setup, clip} do sv.exec(s) end
 	end)
 	M.run(3)
