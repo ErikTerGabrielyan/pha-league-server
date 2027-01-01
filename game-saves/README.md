@@ -17,6 +17,8 @@ For players on the Refs team. In Studio, anyone.
 | `/resume` | Start play once everyone is back (10 second countdown) |
 | `/cancelrestore` | Put it away. It can be restored again |
 
+The person who restored a game can go back to their own team before `/resume` or `/cancelrestore`. Everything else needs the Refs team.
+
 Officials see the game's code in their chat when it starts. If a game is being played here, or was still running elsewhere in the last
 45 seconds, `/restore` says what it goes back to and has to be typed twice. Right after a game ends, `/restore` waits until the results are
 off the screen.

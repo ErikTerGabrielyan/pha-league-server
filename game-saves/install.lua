@@ -126,6 +126,7 @@ g.Source = [====[
 --   /restore FBL-7K3Q          its newest save            /restore FBL-7K3Q 12:30   the last save at or before 12:30 on the clock
 --   /restore FBL-7K3Q #41      that exact save            /resume                   start play once everyone is back
 --   /cancelrestore             leave it for now (it can be restored again)
+--   Whoever restored a game can also /resume or cancel it from Home or Away, so an official who plays can go back first.
 --
 -- ONE SERVER OWNS A GAME. Restoring moves it here: a server still running it stops, and can't report a result. A finished game
 -- can't be restored. So no goal, stat or result is ever counted twice.
@@ -769,7 +770,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		if err2 then return stop(err2) end
 		match = nil -- nothing is saved until the restored game is in place
 		log(string.format("%s restored FBL-%s save #%d (%s)", p.Name, code, e.n, scoreText(e)))
-		D.restoreData = {m = {code = code, epoch = new.epoch, n = new.n, last = -1000, sig = ""}, data = data, stay = here, clear = busyHere and not here}
+		D.restoreData = {by = p.UserId, m = {code = code, epoch = new.epoch, n = new.n, last = -1000, sig = ""}, data = data, stay = here, clear = busyHere and not here}
 		D.refRequested, D.autoRequested = true, true -- every state stops at its next check, then next_ starts GameRestored
 		task.spawn(function()
 			local link = SSS:FindFirstChild("LeagueServerLink")
@@ -788,7 +789,9 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local was = lastSaid[p]
 		if was and was.msg == msg and os.clock() - was.at < 1 then return end -- (chat can report one message twice)
 		lastSaid[p] = {msg = msg, at = os.clock()}
-		if not isOfficial(p) then tell(p, "Only officials (the Refs team) can use game saves.") return end
+		-- (whoever restored the game may also resume it after going back to their own team)
+		local theirs = (word == "/resume" or word == "/cancelrestore") and D.state == "GameRestored" and current ~= nil and current.by == p.UserId
+		if not isOfficial(p) and not theirs then tell(p, "Only officials (the Refs team) can use game saves.") return end
 		if word == "/resume" or word == "/cancelrestore" then
 			if D.state ~= "GameRestored" then tell(p, "No restored game is waiting.") return end
 			if word == "/cancelrestore" then cancel = true return end
