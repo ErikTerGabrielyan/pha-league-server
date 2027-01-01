@@ -138,6 +138,16 @@ Offers expire after 3 days (`team_edit` after 14). `teams[]` also carries `color
 
 Error codes: `bad_request` 400 (also the default for rule errors such as cap or roster limits), `unauthorized` 401, `forbidden` 403, `no_offer`/`no_team`/`no_game` 404, `offer_closed`/`duplicate`/`game_started`/`game_final` 409. Always show `message`.
 
+## Test posts (Erik only)
+
+Made-up transactions sent to Discord, to see how they look and that the game reaches it. They run through the real drawing and posting code, save nothing, ping nobody, are marked TEST POST, and have their buttons switched off. Only the Roblox IDs in `TEST_PANEL_USERS` may use these (FBL's default is Erik); anyone else gets 403. For them, `GET /v1/hub` also answers `testPanel: true`.
+
+- `GET /v1/test-posts?user=` → `{ online, kinds: [{ key, label, needs, usual }], channels: [{ id, name, private, problem }], teams: [{ id, name }] }`. `usual` is the channel that kind really posts in, or null. `problem` says why the bot can't post there, or null.
+- `POST /v1/test-posts` `{ user, name, kind, channel, team?, toTeam?, player? }` → `{ ok: true, channel, posts, picture, url, ms, message }` once Discord has it, or `{ ok: false, message }`. `channel` is an id from the list or `"usual"`. Allow about 40 seconds.
+- `POST /v1/test-posts/delete` `{ user }` → `{ ok, deleted, message }`. Finds test posts by their mark in the newest 100 messages of each channel.
+
+`message` is always plain words to show as is.
+
 ## Discord side
 - `/gm offers|sign|trade|game|move|release|team` does the same things as the actions above for owners and coaches. Trade, game and move requests are also sent to the other team's owner and coaches as a DM with Accept/Decline buttons, and whoever asked hears the answer.
 - Team change requests go to `STAFF_CHANNEL_ID` (or the link log) with buttons for staff; staff also see them in `/gm offers`.
