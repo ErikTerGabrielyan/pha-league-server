@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { config } from '../config.js';
 import { isStaff } from './office-bot.js';
 
-const WHY = { start: 'before an update', daily: 'daily', manual: 'by staff', 'before-restore': 'before a restore' };
+const WHY = { start: 'before an update', daily: 'daily', manual: 'by staff', 'before-restore': 'before a restore', 'before-delete': 'before a season was deleted' };
 const line = (b) => `\`${b.name}\` · <t:${Math.floor(b.at / 1000)}:f> · ${WHY[b.reason]} · ${Math.max(1, Math.round(b.bytes / 1024))} KB`;
 const refuse = (i) => i.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can use /backup.`, flags: MessageFlags.Ephemeral });
 

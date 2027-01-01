@@ -1,8 +1,25 @@
 // Loads the website's league.json (seasons 1-30 from the spreadsheet) into the database.
 // Used by scripts/import-league.js, and automatically on first start when the database has no teams yet.
 
+import { deletedSeasons, liveWithout, withoutSeasons } from '../delete-season.js';
+
+/** At every start: import when the database is new or the seed files have something it doesn't. */
+export async function refreshFromSeed(db, data, { live = null, log = console.log } = {}) {
+  const gone = Object.keys(await deletedSeasons(db));
+  const games = liveWithout(live, gone, data.league?.currentSeason)?.games ?? [];
+  const teams = await db('teams').count({ c: '*' }).first();
+  const archive = await db('league_archive').where({ key: 'league' }).first();
+  const liveKnown = !games.length || Number((await db('games').whereIn('id', games.map((g) => String(g.id))).count({ c: '*' }).first()).c) >= games.length;
+  if (Number(teams?.c ?? 0) > 0 && archive?.json === JSON.stringify(withoutSeasons(data, gone)) && liveKnown) return false;
+  await importLeague(db, data, { live, log });
+  return true;
+}
+
 export async function importLeague(db, data, { force = false, log = console.log, live = null } = {}) {
   const now = Date.now();
+  const gone = Object.keys(await deletedSeasons(db)); // a test season staff deleted stays deleted
+  live = liveWithout(live, gone, data.league?.currentSeason);
+  data = withoutSeasons(data, gone);
   const season = Number(data.league?.currentSeason ?? 30);
   const cap = Number(data.league?.starCap ?? 25);
   await db.transaction(async (trx) => {
@@ -59,7 +76,9 @@ export async function importLeague(db, data, { force = false, log = console.log,
     for (const [k, v] of Object.entries(data.avatars ?? {})) if (v?.id) ids[k.toLowerCase()] = String(v.id);
     const already = await trx('roster').where({ season }).count({ c: '*' }).first();
     let rosterCount = 0;
-    if (Number(already?.c ?? 0) > 0 && !force) {
+    if (later) {
+      log(`A later season is being played, so the rosters of season ${season} are left alone.`);
+    } else if (Number(already?.c ?? 0) > 0 && !force) {
       log(`Season ${season} already has roster rows; skipping (use --force to replace them).`);
     } else {
       await trx('roster').where({ season }).del();

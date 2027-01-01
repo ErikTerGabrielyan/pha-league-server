@@ -6,7 +6,7 @@ import { LinkError } from '../linking.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
 import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
 import { watchResults, handleImportResults } from './results-watch.js';
-import { handleNewSeason, handleExportHistory } from './season-commands.js';
+import { deleteSeasonAutocomplete, handleDeleteSeason, handleDeleteSeasonButton, handleNewSeason, handleExportHistory } from './season-commands.js';
 import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
@@ -19,6 +19,7 @@ import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-
 import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
 import { createPortalBot } from './portal-commands.js';
 import { createTradeBlockBot } from './trade-block-commands.js';
+import { createSeasonDelete } from '../delete-season.js';
 import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
@@ -236,6 +237,7 @@ async function ensureTeamRoles(client, league, logger) {
 }
 
 export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, portal = null, block = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+  const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
   const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, logger }) : null;
@@ -285,6 +287,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
         if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
         else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && interaction.commandName === 'reminders') await reminderAutocomplete(interaction, { office, league, db });
+        else if (interaction.commandName === 'delete-season') await deleteSeasonAutocomplete(interaction, { seasonDelete });
         else if (interaction.commandName === 'portal') await portalBot?.autocomplete(interaction);
         else if (interaction.commandName === 'trade-block') await blockBot?.autocomplete(interaction);
         else if (office && (['gm', 'lfp'].includes(interaction.commandName) || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
@@ -309,6 +312,9 @@ export async function startBot({ linking, league, db, office, backups = null, me
         logger.error('[bot] button failed', err);
         return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
+      return handleDeleteSeasonButton(interaction, { seasonDelete, portal, block }).catch((err) => logger.error('[bot] delete season button failed', err));
     }
     const posts = interaction.isButton() && interaction.customId.startsWith('portal:') ? portalBot : (interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('block:') ? blockBot : null;
     if (posts) {
@@ -347,6 +353,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league, linking });
+      if (interaction.commandName === 'delete-season' && seasonDelete) return await handleDeleteSeason(interaction, { seasonDelete });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
       if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
       if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });

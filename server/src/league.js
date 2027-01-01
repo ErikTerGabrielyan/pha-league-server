@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { wasDeleted } from './delete-season.js';
 import { mergeAccounts } from './merge-accounts.js';
 import { createNameResolver } from './roblox.js';
 import { applyStars } from './star-votes.js';
@@ -644,6 +645,9 @@ export function createLeague(db, opts = {}) {
     const cur = await currentSeason();
     const id = String(r.gameId).slice(0, 32);
     const existing = await db('games').where({ id }).first();
+    if (!existing && (await wasDeleted(db, { id, postedAt: source === 'post' ? r.postedAt : null }))) {
+      throw new LeagueError('deleted_season', "This game was part of a test season that has been deleted, so it isn't saved again.");
+    }
     // A game read again stays in its season: /import-results run in a new season must not pull old games into it.
     const season = Number(r.season ?? existing?.season ?? seasonOverride ?? cur.number);
     if ((opts.leagueTeamsOnly ?? config.leagueTeamsOnly) && season === cur.number) {

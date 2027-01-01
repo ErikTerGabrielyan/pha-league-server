@@ -17,7 +17,7 @@ const db = await openDb();
 
 // First start: load teams, the current rosters and the season history from seed/league.json.
 {
-  const { importLeague } = await import('./db/import-league.js');
+  const { refreshFromSeed } = await import('./db/import-league.js');
   const fs = await import('node:fs');
   const path = await import('node:path');
   const fromServer = (f) => path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), f);
@@ -26,14 +26,9 @@ const db = await openDb();
   // which refreshes teams, seasons and the archive but keeps rosters and transactions made since.
   if (fs.existsSync(seed)) {
     const data = JSON.parse(fs.readFileSync(seed, 'utf8'));
-    const teams = await db('teams').count({ c: '*' }).first();
-    const archive = await db('league_archive').where({ key: 'league' }).first();
     const liveFile = config.seedLiveFile ? fromServer(config.seedLiveFile) : null;
     const live = liveFile && fs.existsSync(liveFile) ? JSON.parse(fs.readFileSync(liveFile, 'utf8')) : null;
-    const liveKnown = !live?.games?.length || (await db('games').whereIn('id', live.games.map((g) => String(g.id))).count({ c: '*' }).first()).c * 1 >= live.games.length;
-    if (Number(teams?.c ?? 0) === 0 || archive?.json !== JSON.stringify(data) || !liveKnown) {
-      await importLeague(db, data, { live, log: (m) => console.log(`[db] ${m}`) });
-    }
+    await refreshFromSeed(db, data, { live, log: (m) => console.log(`[db] ${m}`) });
   }
 }
 const linking = createLinking(db);

@@ -47,7 +47,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 - Bloxlink gives verified players the **Flickballers** role on `/verify`, so the bot doesn't hand it out. There is no Free Agent or Signed Player role; set `FREE_AGENT_ROLE_NAME` or `SIGNED_ROLE_NAME` if FBL adds them.
 - `/link` gives a player who is on a roster their team role. Bloxlink keeps setting nicknames.
 - The bot never creates roles on start (`CREATE_TEAM_ROLES=false`), and posts no welcome message.
-- League Administrators, Board of Directors and server admins can sign, release and trade. They can also use `/import-results`, `/new-season`, `/team` and `/team-owner`, which PHA keeps for server admins (`STAFF_RUN_LEAGUE=true`).
+- League Administrators, Board of Directors and server admins can sign, release and trade. They can also use `/import-results`, `/new-season`, `/delete-season`, `/team` and `/team-owner`, which PHA keeps for server admins (`STAFF_RUN_LEAGUE=true`).
 - It refuses commands from any Discord server other than FBL's.
 - A game only counts when both teams are in the league now. Casual matches between past or made-up teams aren't saved. If a team comes back, run `/team add` first; games it already played can then be loaded with `/import-results`.
 
@@ -72,6 +72,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | See who's coming, or who didn't show | `/reminders checkins` |
 | Load past results | `/import-results channel:#league-games` |
 | Start a real season | `/new-season`. Leave `number` empty: the history already has a season 1, and used numbers are refused. `clear_owners:true` starts with no team owners. Last season's team roles come off in Discord, and the reply lists anyone who hasn't linked |
+| Delete a finished test season | `/delete-season`, after `/new-season`. It shows what goes and what stays, and deletes only when you press the button. It saves a full copy first. Real seasons and the current one are refused |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
 | Save a copy of the league | `/backup now` |
 | Go back to a saved copy | `/backup restore` |
@@ -161,4 +162,4 @@ Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` 
 They need a linked Roblox account. Offers can be answered in Discord or in the hub, whichever is easier.
 
 ## Backups
-The server copies the league database before every update and once a day, into `backups/` next to the database on the Railway volume. It keeps the last 10 update copies, 14 daily ones and 10 made with `/backup now`. `/backup restore` saves the league as it is first, so a restore can be undone. The copies sit on the same volume, so download one with `/backup now` now and then to keep it somewhere else.
+The server copies the league database before every update and once a day, into `backups/` next to the database on the Railway volume. It keeps the last 10 update copies, 14 daily ones, 10 made with `/backup now` and 5 from before a season was deleted. `/backup restore` saves the league as it is first, so a restore can be undone. The copies sit on the same volume, so download one with `/backup now` now and then to keep it somewhere else.

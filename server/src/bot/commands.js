@@ -7,7 +7,7 @@ import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
-export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owner', 'team'];
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'team'];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
@@ -100,6 +100,12 @@ export const commandDefinitions = [
     .addNumberOption((o) => o.setName('cap').setDescription('Team star cap (default: same as now)').setMinValue(1).setMaxValue(100))
     .addBooleanOption((o) => o.setName('copy_rosters').setDescription('Start with the current rosters (default: no, empty rosters)'))
     .addBooleanOption((o) => o.setName('clear_owners').setDescription('Start with no team owners (default: no, teams keep their owners)')),
+  new SlashCommandBuilder()
+    .setName('delete-season')
+    .setDescription('Admin: delete a finished test season for good (shows what goes, and asks first)')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
+    .addIntegerOption((o) => o.setName('season').setDescription('Which test season').setRequired(true).setAutocomplete(true)),
   new SlashCommandBuilder()
     .setName('export-history')
     .setDescription('Staff: save a channel\'s message history to a file (for building readers)')

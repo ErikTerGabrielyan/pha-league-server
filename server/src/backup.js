@@ -1,6 +1,6 @@
 // Copies of the league database (SQLite), kept next to it in a "backups" folder on the same volume.
 //   - one before each new version of the server first opens the database (before any table changes)
-//   - one every day, and one whenever staff run /backup now
+//   - one every day, one whenever staff run /backup now, and one before a test season is deleted
 // Restoring never throws data away: the current database is copied first, so a restore can itself be undone.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,8 +8,8 @@ import Database from 'better-sqlite3';
 import { config } from './config.js';
 
 const DAY_MS = 24 * 3600 * 1000;
-const KEEP = { start: 10, daily: 14, manual: 10, 'before-restore': 5 };
-const NAME = /^\d{8}-\d{6}-(start|daily|manual|before-restore)(-[0-9a-z]{1,12})?\.sqlite$/;
+const KEEP = { start: 10, daily: 14, manual: 10, 'before-restore': 5, 'before-delete': 5 };
+const NAME = /^\d{8}-\d{6}-(start|daily|manual|before-restore|before-delete)(-[0-9a-z]{1,12})?\.sqlite$/;
 const MUST_HAVE = ['teams', 'roster', 'transactions', 'games', 'account_links'];
 
 export function createBackups({ file = config.sqliteFile, databaseUrl = config.databaseUrl, commit = process.env.RAILWAY_GIT_COMMIT_SHA || '', now = () => Date.now(), log = console } = {}) {
