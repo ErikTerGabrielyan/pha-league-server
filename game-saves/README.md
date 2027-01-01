@@ -34,6 +34,7 @@ restored in a new server during a Last Attack isn't on the website's Live page.
 ## How it stays safe
 
 - It saves every 10 seconds, and after every goal, timeout, new half and official takeover. A crash loses 10 seconds at most while Roblox's data stores work.
+- A normal shutdown or update saves once more at the end, with the managers and lineups from just before everyone left.
 - A save is never written over. The newest 30 automatic ones stay, then one a minute. Goals and other moments all stay. Games older than 14 days, or past the newest 40, are deleted.
 - After going back, the save that was picked becomes the newest, so another crash can't bring the spoiled one back. The spoiled ones stay listed.
 - Only the server script reads or writes saves. Players' games have no remote for it.

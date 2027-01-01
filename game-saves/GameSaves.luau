@@ -33,6 +33,7 @@ local KEEP_GAMES, KEEP_DAYS = 40, 14 -- older games' saves are deleted
 local CONFIRM_SECONDS = 20
 local WAIT_MINUTES = 20 -- how long a restored game waits for /resume
 local RESUME_SECONDS = 10
+local LEAVING_SECONDS = 30 -- how far back to look for the full line-ups once everyone is leaving
 local FINISH_TRIES = 12 -- about 5 minutes
 local LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789" -- no I, L, O, 0 or 1
 local SIDES = {"Home", "Away"}
@@ -117,6 +118,35 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 	local function halfText(pd) return pd == 1 and "1st half" or "2nd half" end
 	local function scoreText(e) return string.format("%d-%d, %s %s", e.h, e.a, halfText(e.pd), clockText(e.ck)) end
 
+	-- who is where: managers, goalkeepers and the lineup boxes
+	local function placesNow()
+		local out = {at = os.clock(), players = TM.count("Home") + TM.count("Away")}
+		for _, side in ipairs(SIDES) do
+			local on = D.leagueLineup and D.leagueLineup[side] or {}
+			local gk = TM.getKeeper(side)
+			out[side] = {manager = setup:GetAttribute(side .. "Manager") or 0, keeper = gk and gk.UserId or 0,
+				lineup = {tip = on.tip or 0, left = on.left or 0, right = on.right or 0, gk = on.gk or 0}}
+		end
+		return out
+	end
+	-- When a server shuts down, players go first, and the boxes and managers empty with them. So a save made then uses the places
+	-- from just before they left.
+	local recent, closing = {}, false -- recent: one a second, for LEAVING_SECONDS
+	local function notePlaces()
+		if #recent > 0 and os.clock() - recent[#recent].at < 1 then return end
+		table.insert(recent, placesNow())
+		while os.clock() - recent[1].at > LEAVING_SECONDS do table.remove(recent, 1) end
+	end
+	local function places()
+		local best = placesNow()
+		if closing or best.players == 0 then
+			for i = #recent, 1, -1 do
+				if os.clock() - recent[i].at <= LEAVING_SECONDS and recent[i].players > best.players then best = recent[i] end
+			end
+		end
+		return best
+	end
+
 	local function read()
 		if not SAVE_STATES[D.state] or (D.period or 0) < 1 or D.scrimmage or D.noContest or D.periodOver then return nil end
 		if (D.official or D.state == "OfficialsResume") and D.offResume == "WaitingForPlayers" then return nil end
@@ -131,12 +161,12 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local pt = (h and h.Team and h.Team.Name) or OF.getPossession() or (D.offPoss and D.offPoss.team)
 		if pt == "Home" or pt == "Away" then data.poss = pt end
 		if D.la then data.la = {mode = D.la.mode, team = D.la.team, winner = D.la.winner, armed = D.la.armed} end
+		local where = places()
 		for _, side in ipairs(SIDES) do
-			local on = D.leagueLineup and D.leagueLineup[side] or {}
-			local gk = TM.getKeeper(side)
-			data[string.lower(side)] = {team = setup:GetAttribute(side .. "Team"), kit = setup:GetAttribute(side .. "Kit"), manager = setup:GetAttribute(side .. "Manager") or 0,
-				keeper = gk and gk.UserId or 0, timeouts = C.timeoutsLeft[side], violations = C.teamViolations[side],
-				lineup = {tip = on.tip or 0, left = on.left or 0, right = on.right or 0, gk = on.gk or 0}}
+			local w = where[side]
+			data[string.lower(side)] = {team = setup:GetAttribute(side .. "Team"), kit = setup:GetAttribute(side .. "Kit"), manager = w.manager,
+				keeper = w.keeper, timeouts = C.timeoutsLeft[side], violations = C.teamViolations[side],
+				lineup = table.clone(w.lineup)}
 		end
 		if C.repeatPeriod() == D.period and pd == D.period then for k, n in pairs(C.repeatCounts) do data.repeats[k] = n end end
 		local seen = {}
@@ -698,7 +728,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 	local function tick_()
 		local st = D.state
 		if st ~= lastState then
-			if NO_GAME[st] and match then match, current, returning = nil, nil, nil end -- (the game ended, or was called off)
+			if NO_GAME[st] and match then match, current, returning = nil, nil, nil table.clear(recent) end -- (the game ended, or was called off)
 			if st == "Timeout" then want("timeout") elseif st == "RefControl" and lastState ~= "DeadBall" then want("official") end
 			lastState = st
 		end
@@ -715,6 +745,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 			save("start")
 			return
 		end
+		if not closing then notePlaces() end
 		if D.period ~= lastPeriod then lastPeriod = D.period want("half") end
 		if wanted and os.clock() >= wanted.at then
 			local why = wanted.why
@@ -731,6 +762,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		end
 	end)
 	game:BindToClose(function()
+		closing = true
 		while writing do task.wait(0.1) end
 		if match and not restoring then save("closing") end
 	end)

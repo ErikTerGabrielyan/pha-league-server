@@ -493,6 +493,38 @@ test("a server that shuts down normally saves right at the end", function()
 	yes(math.abs(b.D.remaining - left) < 1, "nothing lost")
 end)
 
+test("a shutdown that removes the players first keeps the managers and lineups", function()
+	for _, gap in {0, 0.4} do -- everyone at once, or one after another (the clipboard starts filling boxes from the bench)
+		M.disk = {}
+		local a = A.game({jobId = "aaaa-1"})
+		A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(9)
+		local c = code(a)
+		for _, side in {"Home", "Away"} do for _, x in A.PEOPLE[side] do a.leave(a.p[x[1]]) if gap > 0 then M.run(gap) end end end
+		a.leave(a.ref)
+		a.close()
+		local d = M.raw.decode(M.disk[saveKey(c, newest(c))])
+		eq(newest(c).why, "closing", "a last save") eq(d.home.manager, 105, "manager " .. gap) eq(d.home.keeper, 104, "keeper " .. gap)
+		M.run(60)
+		local b = fresh("bbbb-2") restore(b, c)
+		eq(b.setup:GetAttribute("HomeManager"), 105, "home manager") eq(b.setup:GetAttribute("AwayManager"), 205, "away manager")
+		yes(b.clip:GetAttribute("HomeLineupFull") and b.clip:GetAttribute("AwayLineupFull"), "lineups full")
+		resumePlay(b)
+		eq(b.TM.getKeeper("Away"), b.p.AwayGK, "keeper") eq(b.D.leagueTip.Home, b.p.HomeTip, "tip taker")
+		eq(b.p.HomeBench.Team.Name, "Home", "bench") eq(b.row("HomeTip").Points.Value, 3, "stats")
+		b.dead = true
+	end
+end)
+
+test("someone who left long before the shutdown isn't put back in a box", function()
+	local a = A.game({jobId = "aaaa-1"})
+	a.leave(a.p.HomeLeft) a.p.HomeLeft = nil
+	M.run(60)
+	a.close()
+	local c for k in M.disk do c = c or k:match("/m_(%w+)$") end
+	local d = M.raw.decode(M.disk[saveKey(c, newest(c))])
+	eq(d.home.lineup.left, 0, "the box stays empty until a dead ball brings the sub on") eq(d.home.lineup.tip, 101, "the others stay")
+end)
+
 test("saves thin out but never lose the goals, and the list stays small", function()
 	local a = A.game({jobId = "aaaa-1"})
 	local c = code(a)
