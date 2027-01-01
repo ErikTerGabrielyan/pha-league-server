@@ -15,8 +15,9 @@ test('the history runs through Season 30 and every champion has a final', () => 
 });
 
 test('nicknames and misspellings count for the real player', () => {
-  for (const n of ['lillard', 'RSC', 'scoduer', '8/20', 'ReallySaltyCrackers67.00']) assert.equal(player(n), undefined, n);
+  for (const n of ['lillard', 'RSC', 'scoduer', '8/20', 'ReallySaltyCrackers67.00', 'bobe_rt(downsetment)']) assert.equal(player(n), undefined, n);
   assert.equal(total(player('buklau_01'), 'f', 'pts'), 1657);
+  assert.equal(player('bobe_rt').f.find((r) => r.s === 14).pts, 112);
   assert.equal(total(player('ReallySaltyCrackers'), 'gk', 'sv'), 2871);
 });
 
