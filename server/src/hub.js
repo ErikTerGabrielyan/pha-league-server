@@ -214,7 +214,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return 'Offer withdrawn.';
       }
       case 'signup': {
-        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note, oldNames: body.oldNames });
+        const r = await signups.add({ user, name: body.name, position: body.position, experience: body.experience, note: body.note, oldNames: body.oldNames, backup: body.backup });
         const sent = await history.fromSignup({ user, name: body.name, oldNames: r.oldNames, dropped: r.dropped }).catch((err) => {
           console.warn(`[signups] old names of ${user}: ${err.message}`); // the signup itself is saved
           return [];

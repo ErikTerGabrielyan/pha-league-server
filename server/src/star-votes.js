@@ -120,7 +120,7 @@ export function createStarVotes({ db, league, linking, signups, settings, stats,
         const v = all.of(r.roblox_user_id);
         const mine = v.get(me) ?? null;
         const self = mineIds.has(r.roblox_user_id);
-        return { id: r.roblox_user_id, name: r.player_name, position: r.position, experience: r.experience, votes: v.size, mine, self, average: v.size && (mine !== null || !open) ? exact(mean(v)) : null, last: past(r.roblox_user_id, r.player_name)?.stars ?? null };
+        return { id: r.roblox_user_id, name: r.player_name, position: r.position, backup: r.backup ?? null, experience: r.experience, votes: v.size, mine, self, average: v.size && (mine !== null || !open) ? exact(mean(v)) : null, last: past(r.roblox_user_id, r.player_name)?.stars ?? null };
       }),
     };
   }

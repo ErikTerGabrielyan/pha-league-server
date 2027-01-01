@@ -435,6 +435,10 @@ export async function migrate(knex) {
   if (!(await knex.schema.hasColumn('signups', 'old_names'))) {
     await knex.schema.alterTable('signups', (t) => t.text('old_names'));
   }
+  // The position they'd play if their first choice is taken, or null.
+  if (!(await knex.schema.hasColumn('signups', 'backup'))) {
+    await knex.schema.alterTable('signups', (t) => t.string('backup', 24));
+  }
   // Applications to own a team, on top of a player signup. Only staff and the player who sent one can read it.
   if (!(await s.hasTable('owner_applications'))) {
     await s.createTable('owner_applications', (t) => {

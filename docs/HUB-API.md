@@ -53,18 +53,19 @@ Everything one Front Office screen needs, for one player.
   "transactions": [{ "at": 1767225600000, "text": "DC Phantoms signed HammerHank (3★)" }],
   "signup": {
     "form": 2,                   // oldNames, Fielder and owner applications work. Missing on older servers
+    "backups": true,             // a signup can name a backup position. Missing on older servers
     "open": true, "season": "Season 1", "count": 2,
     "blocked": null,             // or a sentence saying why this person can't sign up (an alt)
-    "mine": { "position": "Defense", "experience": "New", "note": null, "oldNames": ["OldName"], "at": 1767225600000 },   // or null
+    "mine": { "position": "Defense", "backup": "Goalkeeper", "experience": "New", "note": null, "oldNames": ["OldName"], "at": 1767225600000 },   // or null
     "teams": ["DCP", "NYH"],     // the teams an owner application can name: every team but folded ones, whether or not it plays now
     "owner": { "mine": { "picks": ["DCP", "NYH", "BOS"], "owned": "FBL", "where": null, "why": "...", "roster": null, "at": 1767225600000 } },   // mine is null without an application. Only ever this person's own
     "rated": false,              // true once the board's star ratings for this season are final
-    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New", "stars": null }]   // newest first, up to 200. stars is the final rating
+    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "backup": null, "experience": "New", "stars": null }]   // newest first, up to 200. stars is the final rating
   },
   "ratings": {                   // the board's star vote, or null for anyone who may not vote
     "season": "Season 1", "open": true,
     "voters": 3,                 // how many people have voted
-    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New",
+    "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "backup": null, "experience": "New",
       "votes": 2, "mine": 3.5,   // this person's own vote, or null
       "self": false,             // true for their own row, which they can't rate
       "average": 3.25,           // null until they have voted or the vote has closed
@@ -99,7 +100,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `team_edit` | any of `name`, `color`, `color2` (`#RRGGBB`), `logo` (Roblox image ID or link), `fromTeamId`? | owner/coach, staff | Pending request that only league staff can answer. Accepting changes the team everywhere and renames its Discord role. |
 | `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or for moves #game-times, or #schedule while no game times channel is set). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
-| `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`/`Anywhere`), `experience` (`New`/`Some`/`Veteran`), `oldNames`? (up to 5 usernames; left out = unchanged, `[]` = none), `note`? (up to 100 characters, already filtered by the game) | anyone who linked their Discord, but not alts, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed, `404 not_linked` without a link. An old name with league history also becomes a request in `/history`. Rosters aren't touched. |
+| `signup` | `name` (the Roblox username), `position` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`/`Anywhere`), `backup`? (the same list without `Anywhere`, and different from `position`; left out = unchanged, `""` or `null` = none), `experience` (`New`/`Some`/`Veteran`), `oldNames`? (up to 5 usernames; left out = unchanged, `[]` = none), `note`? (up to 100 characters, already filtered by the game) | anyone who linked their Discord, but not alts, while signups are open | Signed up for the season. Sending it again updates it. `409 signups_closed` when closed, `404 not_linked` without a link. An old name with league history also becomes a request in `/history`. Rosters aren't touched. |
 | `owner_apply` | `name`, `picks` (3 different team codes, best first), `owned` (`No`/`FBL`/`Other`/`Both`), `where`? (up to 100), `why` (up to 300), `roster`? (up to 300). The game filters the text first | anyone signed up as a player, while signups are open | Application to own a team, for staff only. Sending it again replaces it. `409 not_signed_up` without a player signup. |
 | `owner_withdraw` | | the player | Application taken back. The player signup stays. |
 | `rate` | `playerId`, `stars` (a number, 0 to 5 in half stars) | the Board of Directors and up, as Discord says | Their vote on a signed-up player. Sending it again changes it, until staff close the vote. Nobody can rate themselves. |
