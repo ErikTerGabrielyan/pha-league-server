@@ -13,7 +13,7 @@ import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-c
 import { linkElsewhere } from './link-channel.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
-import { handleMoveBars } from './move-bars.js';
+import { handleMoveBars, setUpBars } from './move-bars.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
 import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
@@ -377,6 +377,9 @@ export async function startBot({ linking, league, db, office, backups = null, me
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
+  const barsReady = (c) => setUpBars(c, { settings, media, league, logger });
+  if (client.isReady()) barsReady(client);
+  else client.once(Events.ClientReady, barsReady);
   reminders?.start(client, { office });
   seasonSchedule?.start({ logger });
   return client;

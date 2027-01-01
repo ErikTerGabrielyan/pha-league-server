@@ -172,3 +172,38 @@ export async function handleMoveBars(interaction, { settings, media, league, lin
   const bars = await settings.moveBars();
   return only([`**Bars**: ${bars.on ? `on in <#${config.transactionsChannelId}>` : 'off'}`, `**New sign-ups**: ${bars.on && bars.signups ? 'posted' : 'not posted'}`, `**Background**: ${nameOf(bars.look)}`, ...Object.entries(bars.looks).map(([t, l]) => `**${MOVES[t]}**: ${nameOf(l)}`)].join('\n'));
 }
+
+// How FBL's bars start out. Erik asked for them to be set up without running the commands.
+const FBL_START = { on: true, signups: true };
+let setup = null;
+/** For /health: 'on', 'off', or why the first setup left them off. */
+export const barsStatus = () => setup;
+
+/**
+ * On start, turn FBL's bars on once: only if nobody has used /move-bars yet, the bot may post pictures in
+ * #transactions, and this server can draw one. Posts nothing. After that, /move-bars decides. Never throws.
+ */
+export async function setUpBars(client, { settings, media, league, cfg = config, logger = console }) {
+  let fresh = false;
+  try {
+    if (cfg.leagueShort !== 'FBL' || !cfg.transactionsChannelId || !settings || !media) return;
+    if (!(await settings.get('move_bars'))) {
+      const channel = await client.channels.fetch(cfg.transactionsChannelId).catch(() => null);
+      const lacks = channel?.guild ? lacking(channel, channel.guild.members.me ?? (await channel.guild.members.fetchMe()), true) : ['View Channel'];
+      if (lacks.length) setup = `off: needs ${lacks.join(', ')}`;
+      else {
+        const { file } = await barFiles(media, [await sample('trade', { league, user: client.user })], await settings.moveBars());
+        fs.rmSync(file, { force: true });
+        if (!(await settings.get('move_bars'))) {
+          await settings.set('move_bars', FBL_START); // staff may have chosen meanwhile
+          fresh = true;
+        }
+      }
+    }
+    if (await settings.get('move_bars')) setup = `${(await settings.moveBars()).on ? 'on' : 'off'}${fresh ? ', just set up' : ''}`;
+  } catch (err) {
+    setup = "off: couldn't draw a bar";
+    logger.warn(`[bars] not set up: ${err.message}`);
+  }
+  logger.log(`[bars] ${setup}`);
+}

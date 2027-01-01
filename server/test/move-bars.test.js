@@ -20,7 +20,7 @@ import { config } from '../src/config.js';
 import { checkSetup } from '../src/bot/check-setup.js';
 import { leagueHandlers } from '../src/bot/league-commands.js';
 import { postPlainPick, wireOfficeEvents } from '../src/bot/office-bot.js';
-import { handleMoveBars } from '../src/bot/move-bars.js';
+import { barsStatus, handleMoveBars, setUpBars } from '../src/bot/move-bars.js';
 
 const seed = (f) => JSON.parse(fs.readFileSync(new URL(`../seed/${f}`, import.meta.url), 'utf8'));
 const quiet = { log() {}, warn() {}, error() {} };
@@ -215,5 +215,33 @@ test('backgrounds: a built-in look, one per kind of move, or your own picture', 
   await bars({ sub: 'background', look: 'breakaway' });
   srv.close();
   assert.deepEqual(fs.readdirSync(path.join(media.dir, 'bar-backgrounds')), []);
+  assert.equal(sent.length, 0);
+});
+
+test('FBL starts with bars on, once: only if it can post and draw, and never over what staff chose', async () => {
+  const cfg = { leagueShort: 'FBL', transactionsChannelId: 'transactions' };
+  const c = { ...client, channels: { fetch: async (id) => ({ ...channel(id), guild: { members: { me: {} } } }) } };
+  const go = (over = {}) => setUpBars(c, { settings, media, league, cfg: { ...cfg, ...over }, logger: quiet });
+  await db('bot_settings').where({ key: 'move_bars' }).del();
+  await go({ leagueShort: 'PHA' });
+  assert.equal(await settings.get('move_bars'), null);
+  canAttach = false;
+  await go();
+  assert.equal(barsStatus(), 'off: needs Attach Files');
+  canAttach = true;
+  fail = true;
+  await go();
+  assert.match(barsStatus(), /couldn't draw/);
+  assert.equal(await settings.get('move_bars'), null);
+  fail = false;
+  await go();
+  assert.equal(barsStatus(), 'on, just set up');
+  assert.deepEqual(await settings.get('move_bars'), { on: true, signups: true });
+  await go();
+  assert.equal(barsStatus(), 'on');
+  await settings.setMoveBars({ on: false });
+  await go();
+  assert.equal(barsStatus(), 'off');
+  assert.equal((await settings.moveBars()).on, false);
   assert.equal(sent.length, 0);
 });

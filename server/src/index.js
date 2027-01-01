@@ -52,13 +52,14 @@ const { createLiveFeed } = await import('./live-feed.js');
 const live = createLiveFeed(db);
 
 const { healthStatus } = await import('./bot/check-setup.js');
+const { barsStatus } = await import('./bot/move-bars.js');
 let bot = null;
 const { createMedia } = await import('./media.js');
 const media = createMedia({ db, league });
 const { createDesk } = await import('./media-desk.js');
 const desk = createDesk({ db, league, media, settings });
 const { createLogos } = await import('./logos.js');
-const app = createApi({ addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot, { backups }), onFinal: (g) => office.announceFinal(g), media });
+const app = createApi({ addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), ...(barsStatus() ? { moveBars: barsStatus() } : {}) }), onFinal: (g) => office.announceFinal(g), media });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
