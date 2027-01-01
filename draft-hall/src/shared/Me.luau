@@ -40,7 +40,6 @@ local function button(parent: Instance, text: string, x: number, y: number, w: n
 		Text = text, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BorderSizePixel = 0, BackgroundColor3 = color,
 		TextColor3 = Util.ink(color), FontFace = Ui.fonts.bold, TextSize = 26, AutoButtonColor = true,
 	}, parent)
-	Ui.round(b, 4)
 	b.Activated:Connect(click)
 	return b
 end
@@ -56,7 +55,6 @@ end
 function Me.drafted(last: any, team: any)
 	closeCard()
 	local w, h = 620, 300
-	local bright = Util.onTeam(team)
 	local f = Ui.box(gui, 0, 0, w, h, Util.block(team))
 	card = f
 	f.Name = "Drafted"
@@ -65,18 +63,16 @@ function Me.drafted(last: any, team: any)
 	f.AnchorPoint = Vector2.new(0.5, 1)
 	f.Position = UDim2.new(0.5, 0, 1, h + 20)
 	f.ClipsDescendants = true
-	Ui.round(f, 4)
 	local ink = Util.ink(Util.block(team))
-	Ui.box(f, 0, 176, w, h - 176, C.black)
-	Ui.box(f, 0, 170, w, 6, bright)
-	Ui.crest(f, 24, 20, 130, team)
-	Ui.text(f, { Text = `{Util.ordinal(last.overall)} OVERALL PICK`, X = 176, Y = 22, W = 420, Size = 36, Color = bright })
+	Ui.box(f, 0, 170, w, h - 170, C.panel)
+	Ui.crest(f, 24, 20, 130, team, Util.block(team))
+	Ui.text(f, { Text = `{Util.ordinal(last.overall)} OVERALL PICK`, X = 176, Y = 22, W = 420, Size = 36, Color = ink })
 	Ui.text(f, { Text = "YOU'VE BEEN DRAFTED", X = 176, Y = 58, W = 420, Size = 62, Color = ink, Fit = true })
 	Ui.text(f, { Text = `Welcome to the {team.Name}{if last.byName then `. Picked by {last.byName}` else ""}.`, X = 176, Y = 122, W = 420, Size = 28, Color = ink, Weight = "medium", Fit = true })
 	button(f, "Go on stage", 24, 190, 280, 54, C.accent, function()
 		ask("stage")
 	end)
-	button(f, "Sit with your team", 316, 190, 280, 54, C.light, function()
+	button(f, "Sit with your team", 316, 190, 280, 54, C.dark, function()
 		ask("section")
 		closeCard()
 	end)
@@ -93,13 +89,12 @@ local function toggleChooser()
 	end
 	local options = Config.Draft.Positions
 	local w = 300
-	local f = Ui.box(gui, 0, 0, w, 58 + #options * 44, C.bg, 0.04)
+	local f = Ui.box(gui, 0, 0, w, 58 + #options * 44, C.bg)
 	chooser = f
 	f.Name = "Positions"
 	f.ZIndex = 4
 	f.AnchorPoint = Vector2.new(0.5, 1)
 	f.Position = UDim2.new(0.5, 0, 1, -58)
-	Ui.round(f, 4)
 	Ui.text(f, { Text = "What do you like to play?", X = 14, Y = 10, W = w - 28, Size = 28, Fit = true })
 	for i, option in options do
 		button(f, option, 14, 48 + (i - 1) * 44, w - 28, 38, C.light, function()

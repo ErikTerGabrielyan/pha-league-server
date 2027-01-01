@@ -22,11 +22,10 @@ return {
 				local live = i == d.current
 				local row = Ui.box(root, 18, y, ctx.w - 36, 66, if live then ctx.accent else C.panel)
 				local ink = if live then Util.ink(ctx.accent) else C.text
-				Ui.plate(row, 0, 0, 72, 66, Util.block(team))
-				Ui.text(row, { Text = tostring(s.overall), X = 4, Y = 0, W = 52, H = 66, Size = 42, Align = "Center", Fit = true, Color = Util.ink(Util.block(team)) })
-				Ui.crest(row, 76, 10, 46, team)
+				Ui.text(row, { Text = tostring(s.overall), X = 4, Y = 0, W = 50, H = 66, Size = 42, Align = "Center", Fit = true, Color = ink })
+				Ui.crest(row, 58, 0, 66, team)
 				Ui.text(row, { Text = string.upper(team.Nick), X = 134, Y = 3, W = ctx.w - 36 - 144, Size = 38, Color = ink, Fit = true })
-				Ui.text(row, { Text = if live and d.phase ~= "setup" then "ON THE CLOCK" else `ROUND {s.round}`, X = 134, Y = 37, W = 170, Size = 24, Color = if live then ink else C.muted, Weight = if live then "bold" else "medium" })
+				Ui.text(row, { Text = if live and d.phase ~= "setup" then "ON THE CLOCK" else `Round {s.round}`, X = 134, Y = 37, W = 170, Size = if live then 24 else 28, Color = if live then ink else C.muted, Weight = if live then "bold" else "medium" })
 				y += 73
 			end
 		end

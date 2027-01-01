@@ -17,7 +17,7 @@ return {
 			local row = Ui.box(root, 18, y, ctx.w - 36, 66, C.panel)
 			Ui.head(row, 8, 8, 50, p.id)
 			Ui.text(row, { Text = p.name, X = 70, Y = 3, W = ctx.w - 36 - 80, Size = 36, Fit = true })
-			Ui.stars(row, 70, 37, 23, p.stars, ctx.accent)
+			Ui.stars(row, 70, 37, 23, p.stars)
 		end
 		return nil
 	end,

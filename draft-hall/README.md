@@ -16,7 +16,7 @@ Both files are in `ReplicatedStorage > DraftHall`.
 
 - **Config**: who the admins and hosts are, rounds, seconds per pick, order, star cap, effects, screens, colors, sounds, and the league server.
 - **Teams**: names, colors, logos, jerseys and owners. Paste a Roblox image ID in `Logo` and it replaces the lettered crest everywhere.
-- **The look**: `Config.Theme` has the screen colors (FBL ball yellow, black, white and charcoal), and team colors fill whole blocks. The FBL ball is drawn in code; paste a Roblox image ID in `Config.Event.Logo` to use the real logo on the screens. The carpet runner, sign boards, signs and champion banners are in `build/arena.luau`, and the list of champions is `build/champions.luau`: add a season there and rebuild.
+- **The look**: the screens are styled like a sports broadcast: warm white pages, charcoal bars, FBL yellow blocks, red for live tags, and team colors as solid blocks. `Config.Theme` has those colors and the two fonts (Oswald for headlines, Roboto Condensed for the rest). The FBL ball is drawn in code; paste a Roblox image ID in `Config.Event.Logo` to use the real logo on the screens. The carpet runner, sign boards, signs and champion banners are in `build/arena.luau`, and the list of champions is `build/champions.luau`: add a season there and rebuild.
 - **Scenes**: one module per screen view. Copy one to add your own; the panel lists it by itself.
 
 Change `SaveName` in Config for each new draft.

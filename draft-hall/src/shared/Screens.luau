@@ -12,8 +12,9 @@ local Screens = {}
 
 local SIZES = { Main = Vector2.new(1400, 600), Left = Vector2.new(350, 600), Right = Vector2.new(350, 600) }
 local TOP, BOTTOM = 56, 46
+local LABEL = 130 -- width of the ticker's label
 
-type Screen = { gui: SurfaceGui, base: Frame, holder: Frame?, scene: string?, update: any, since: number, clock: TextLabel? }
+type Screen = { gui: SurfaceGui, base: Frame, holder: Frame?, scene: string?, update: any, since: number, clock: TextLabel?, clockBox: Frame? }
 local screens: { [string]: Screen } = {}
 local state: any = nil
 local overlay: Frame? = nil
@@ -45,7 +46,7 @@ function Screens.attach(which: string, part: BasePart)
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	local base = Ui.box(gui, 0, 0, size.X, size.Y, C.bg)
-	screens[which] = { gui = gui, base = base, holder = nil, scene = nil, update = nil, since = 0, clock = nil }
+	screens[which] = { gui = gui, base = base, holder = nil, scene = nil, update = nil, since = 0, clock = nil, clockBox = nil }
 end
 
 local function context(which: string, w: number, h: number): any
@@ -72,39 +73,43 @@ local function bars(holder: Frame, screen: Screen, accent: Color3, w: number, h:
 	local top, bottom = 0, 0
 	if s.showTopBar then
 		top = TOP
-		local bar = Ui.box(holder, 0, 0, w, TOP, C.white)
+		local bar = Ui.box(holder, 0, 0, w, TOP, C.dark)
 		bar.ZIndex = 5
-		Ui.box(bar, 0, TOP - 6, w, 6, accent)
-		local tag = Ui.plate(bar, 0, 0, 330, TOP - 6, C.black)
-		Ui.ball(tag, 12, 4, TOP - 14)
-		Ui.box(tag, 68, 9, 5, TOP - 24, accent).Rotation = 12
-		Ui.text(tag, { Text = string.upper(s.title), X = 86, Y = 0, W = 220, H = TOP - 6, Size = 38, Fit = true })
-		Ui.text(bar, { Text = string.upper(s.subtitle), X = 346, Y = 0, W = if d.league.practice then 350 else 500, H = TOP - 6, Size = 32, Color = C.black, Fit = true })
-		local slot = d.slots[d.current]
+		local tag = Ui.plate(bar, 0, 0, 320, TOP - 4, accent)
+		Ui.ball(tag, 12, 4, TOP - 12)
+		Ui.text(tag, { Text = string.upper(s.title), X = 68, Y = 0, W = 230, H = TOP - 4, Size = 40, Color = Util.ink(accent), Fit = true })
+		Ui.box(bar, 0, TOP - 4, w, 4, accent)
 		local practice = d.league.practice
+		Ui.text(bar, { Text = string.upper(s.subtitle), X = 344, Y = 0, W = if practice then 340 else 490, H = TOP - 4, Size = 34, Color = C.white, Fit = true })
+		local slot = d.slots[d.current]
 		if practice then
-			Ui.tag(bar, 706, 8, 150, TOP - 22, "PRACTICE", Color3.fromRGB(216, 38, 44))
+			Ui.tag(bar, 706, 10, 130, TOP - 24, "PRACTICE", C.bad)
 		end
-		local right = if d.phase == "done" then "DRAFT COMPLETE" elseif slot then `ROUND {slot.round} OF {d.rounds}  ·  PICK {slot.overall}` else ""
-		Ui.text(bar, { Text = right, X = w - 540, Y = 0, W = 380, H = TOP - 6, Size = 32, Align = "Right", Color = C.black, Fit = true })
-		local plate = Ui.plate(bar, w - 146, 0, 146, TOP - 6, C.black, "left")
-		screen.clock = Ui.text(plate, { Text = "", X = 14, Y = 0, W = 122, H = TOP - 6, Size = 46, Align = "Center", Color = accent })
+		local right = if d.phase == "done" then "DRAFT COMPLETE" elseif slot then `ROUND {slot.round} OF {d.rounds}, PICK {slot.overall}` else ""
+		Ui.text(bar, { Text = right, X = w - 540, Y = 0, W = 380, H = TOP - 4, Size = 34, Align = "Right", Color = C.white, Fit = true })
+		local box = Ui.box(bar, w - 140, 0, 140, TOP - 4, C.dark)
+		Ui.box(bar, w - 141, 10, 2, TOP - 24, C.muted)
+		screen.clockBox = box
+		screen.clock = Ui.text(box, { Text = "", X = 10, Y = 0, W = 120, H = TOP - 4, Size = 48, Align = "Center", Color = C.white })
 	end
 	if s.showTicker then
 		bottom = BOTTOM
-		local bar = Ui.box(holder, 0, h - BOTTOM, w, BOTTOM, accent)
-		bar.ZIndex = 5
+		local strip = Ui.box(holder, 0, h - BOTTOM, w, BOTTOM, C.panel)
+		strip.ZIndex = 5
+		Ui.rule(strip, 0, 0, w, C.dark)
+		Ui.tag(strip, 0, 2, LABEL, BOTTOM - 2, "LATEST", accent)
+		local bar = Ui.box(strip, LABEL, 2, w - LABEL, BOTTOM - 2)
 		bar.ClipsDescendants = true
 		local parts = {}
 		if s.ticker ~= "" then
-			table.insert(parts, string.upper(s.ticker))
+			table.insert(parts, s.ticker)
 		end
 		for i = #d.picks, math.max(1, #d.picks - 9), -1 do
 			local p = d.picks[i]
-			table.insert(parts, `{p.overall}. {p.team}  {p.name}`)
+			table.insert(parts, `Pick {p.overall}: {p.name} to {state.rosters[p.team].team.Name}`)
 		end
-		local text = table.concat(parts, "     •     ")
-		local label = Ui.text(bar, { Text = text, X = 0, Y = 0, W = 4000, H = BOTTOM, Size = 32, Color = Util.ink(accent) })
+		local text = table.concat(parts, "     |     ")
+		local label = Ui.text(bar, { Text = text, X = 0, Y = 0, W = 4000, H = BOTTOM - 2, Size = 36, Color = C.text, Weight = "medium" })
 		label.TextTruncate = Enum.TextTruncate.None
 		label.Name = "Ticker"
 	end
@@ -126,7 +131,7 @@ local function draw(which: string)
 	fresh = fresh or screen.gui:GetAttribute("Key") ~= key
 	screen.gui:SetAttribute("Key", key)
 	screen.scene = name
-	screen.clock = nil
+	screen.clock, screen.clockBox = nil, nil
 
 	local holder = Ui.box(screen.base, 0, 0, size.X, size.Y, C.bg)
 	holder.ClipsDescendants = true
@@ -198,6 +203,9 @@ function Screens.step(now: number)
 		local age = os.clock() - screen.since
 		if screen.clock then
 			local d = state.draft
+			if screen.clockBox then
+				screen.clockBox.BackgroundColor3 = if d.phase == "live" and not d.pickIn and left <= 10 then C.bad else C.dark
+			end
 			screen.clock.Text = if d.phase == "live" or d.phase == "paused" then Util.clock(left) else ""
 		end
 		if screen.update then
@@ -220,7 +228,7 @@ function Screens.step(now: number)
 			local ticker = holder:FindFirstChild("Ticker", true) :: TextLabel?
 			if ticker then
 				local span = ticker.TextBounds.X
-				local w = screen.gui.CanvasSize.X
+				local w = screen.gui.CanvasSize.X - LABEL
 				if span > w - 40 then
 					ticker.Position = UDim2.fromOffset(w - (now * 90) % (span + w), 0)
 				else
@@ -252,17 +260,17 @@ function Screens.pickIn(team: any)
 	end
 	local size = SIZES.Main
 	local a = Util.block(team)
-	local on = Util.onTeam(team)
 	local o = Ui.box(main.gui, 0, 0, size.X, size.Y, a)
 	o.ZIndex = 10
-	Ui.crest(o, 80, 60, 210, team)
-	Ui.text(o, { Text = string.upper(team.City), X = 330, Y = 66, W = 980, Size = 70, Color = Util.ink(a), Fit = true })
-	Ui.text(o, { Text = string.upper(team.Nick), X = 330, Y = 128, W = 980, Size = 140, Color = on, Fit = true })
-	local plate = Ui.box(o, 0, 310, size.X, 230, C.black)
+	Ui.crest(o, 80, 50, 210, team, a)
+	Ui.text(o, { Text = string.upper(team.City), X = 330, Y = 52, W = 980, Size = 74, Color = Util.ink(a), Fit = true })
+	Ui.text(o, { Text = string.upper(team.Nick), X = 330, Y = 120, W = 980, Size = 150, Color = Util.ink(a), Fit = true })
 	local accent = Util.color(state.screen.accent)
-	Ui.box(plate, 0, 0, size.X, 10, accent)
-	Ui.ball(plate, 70, 40, 160)
-	Ui.text(plate, { Text = "THE PICK IS IN", X = 280, Y = 14, W = 1060, H = 210, Size = 200, Color = accent, Fit = true })
+	local plate = Ui.box(o, 0, 310, size.X, 230, accent)
+	Ui.tag(plate, 80, 22, 190, 46, "BREAKING", C.bad)
+	Ui.ball(plate, 90, 76, 140)
+	Ui.text(plate, { Text = "THE PICK IS IN", X = 330, Y = 10, W = 980, H = 210, Size = 200, Color = Util.ink(accent), Fit = true })
+	Ui.box(o, 0, 540, size.X, size.Y - 540, C.dark)
 	o.Position = UDim2.fromOffset(size.X, 0)
 	overlay, overlaySince = o, os.clock()
 end

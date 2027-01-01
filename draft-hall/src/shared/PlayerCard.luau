@@ -71,19 +71,19 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	local tint = if team then Util.block(team) else C.light
 
 	-- Left: the player's real avatar in front of the team's color.
-	Ui.plate(root, 0, 0, 490, h, tint)
+	Ui.box(root, 0, 0, 470, h, tint)
 	if team then
-		Ui.crest(root, 26, 24, 92, team)
+		Ui.crest(root, 24, 24, 92, team, tint)
 	end
 	local picture = Ui.avatar(root, 235 - h * 0.49, h * 0.04, h * 0.98, player.id)
 	local hero = Hero.over(picture, root, 0, h * 0.03, 470, h * 0.97, player.id, if team then team.Code else "")
 
 	-- Right: who they are.
 	local x, rw = 502, w - 502 - 34
-	Ui.tag(root, x, 12, 400, 40, kicker, accent)
+	Ui.tag(root, x, 12, 330, 40, kicker, accent)
 	Ui.text(root, { Text = line, X = x, Y = 54, W = rw, Size = 36, Fit = true })
 	Ui.text(root, { Text = player.name, X = x, Y = 84, W = rw, Size = 132, Fit = true })
-	Ui.stars(root, x, 212, 34, player.stars, accent)
+	Ui.stars(root, x, 212, 34, player.stars)
 	local plays = Util.position({ position = player.position, plays = profile.plays })
 	local seasons = career.seasons or 0
 	local from = {}
@@ -93,7 +93,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 		end
 	end
 	Ui.text(root, {
-		Text = if seasons == 0 then `{string.upper(plays)}  ·  FIRST FBL SEASON` else `{string.upper(plays)}  ·  {seasons} SEASON{if seasons == 1 then "" else "S"}  ·  {table.concat(from, "  ")}`,
+		Text = if seasons == 0 then `{plays}, first FBL season` else `{plays}, {seasons} season{if seasons == 1 then "" else "s"} ({table.concat(from, ", ")})`,
 		X = x + 270, Y = 212, W = rw - 270, Size = 34, Color = C.muted, Weight = "medium", Align = "Right", Fit = true,
 	})
 
@@ -104,11 +104,11 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	for i, s in tiles do
 		local t = Ui.box(root, x + (i - 1) * (tw + gap), 256, tw, 106, if i == 1 then accent else C.panel)
 		local ink = if i == 1 then Util.ink(accent) else C.text
-		Ui.box(t, 0, 0, tw, 5, if i == 1 then C.white else C.light)
+		Ui.box(t, 0, 0, tw, 4, C.text)
 		local value = Ui.text(t, { Text = Util.commas(s.value), X = 14, Y = 6, W = tw - 28, Size = 68, Color = ink })
 		Ui.text(t, { Text = s.label, X = 14, Y = 70, W = tw - 28, Size = 26, Color = if i == 1 then ink else C.muted })
 		if s.rank and s.rank <= 100 then
-			Ui.text(t, { Text = `#{s.rank} EVER`, X = 14, Y = 12, W = tw - 28, Size = 24, Color = ink, Align = "Right" })
+			Ui.text(t, { Text = `#{s.rank} ever`, X = 14, Y = 12, W = tw - 28, Size = 24, Color = ink, Align = "Right" })
 		end
 		numbers[i] = { label = value, value = s.value }
 	end
@@ -119,7 +119,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 	local half = (rw - 24) / 2
 	local rowsFit = math.max(1, (h - y - 10) // 28)
 	if #honors == 0 then
-		Ui.text(root, { Text = if seasons == 0 then "NEW TO THE LEAGUE" else "STILL CHASING A FIRST AWARD", X = x, Y = y, W = half, Size = 28, Color = C.muted, Weight = "medium", Fit = true })
+		Ui.text(root, { Text = if seasons == 0 then "New to the league" else "Still chasing a first award", X = x, Y = y, W = half, Size = 28, Color = C.muted, Weight = "medium", Fit = true })
 	end
 	for i, text in honors do
 		if i > rowsFit then
@@ -128,7 +128,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 		if i == rowsFit and #honors > rowsFit then
 			text = `+{#honors - rowsFit + 1} MORE AWARDS`
 		end
-		Ui.box(root, x + 3, y + (i - 1) * 28 + 6, 5, 18, if i == 1 then accent else C.muted).Rotation = 12
+		Ui.box(root, x, y + (i - 1) * 28 + 9, 10, 10, if i == 1 then C.bad else C.muted)
 		Ui.text(root, { Text = text, X = x + 20, Y = y + (i - 1) * 28, W = half - 20, Size = 28, Fit = true, Weight = if i == 1 then "bold" else "medium" })
 	end
 	local keeper = PlayerCard.isKeeper(career)
@@ -144,6 +144,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 				break
 			end
 			local ry = y + i * 27
+			Ui.rule(root, hx, ry - 1, rw - half - 24, if i == 1 then C.text else nil)
 			Ui.text(root, { Text = r.label, X = hx, Y = ry, W = 60, Size = 27, Color = C.muted, Weight = "medium" })
 			Ui.text(root, { Text = r.t, X = hx + 62, Y = ry, W = 70, Size = 27 })
 			for c, key in columns do

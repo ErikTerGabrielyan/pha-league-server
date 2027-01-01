@@ -60,8 +60,8 @@ end
 local STYLES = {
 	main = { C.accent, Util.ink(C.accent) },
 	plain = { C.light, C.text },
-	danger = { Color3.fromRGB(150, 28, 32), C.white },
-	on = { C.accent, Util.ink(C.accent) },
+	danger = { C.bad, C.white },
+	on = { C.dark, C.white },
 }
 
 local function paint(b: TextButton, style: string)
@@ -76,11 +76,10 @@ local function button(parent: Instance, text: string, x: number, y: number, w: n
 		Size = UDim2.fromOffset(w, h),
 		BorderSizePixel = 0,
 		FontFace = Ui.fonts.medium,
-		TextSize = 20,
+		TextSize = 18,
 		AutoButtonColor = true,
 	}, parent)
 	paint(b, style)
-	Ui.round(b, 4)
 	b.Activated:Connect(click)
 	return b
 end
@@ -115,16 +114,15 @@ local function field(parent: Instance, hint: string, x: number, y: number, w: nu
 		Text = "",
 		Position = UDim2.fromOffset(x, y),
 		Size = UDim2.fromOffset(w, 34),
-		BackgroundColor3 = C.black,
+		BackgroundColor3 = C.panel,
 		BorderSizePixel = 0,
 		TextColor3 = C.text,
 		FontFace = Ui.fonts.regular,
-		TextSize = 20,
+		TextSize = 18,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ClearTextOnFocus = false,
 	}, parent)
-	Ui.round(box, 4)
 	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, box)
 	if submit then
 		box.FocusLost:Connect(function(enter)
@@ -175,11 +173,10 @@ local function playerList(parent: Instance, y: number, h: number, row: (Frame, a
 		for _, p in state.prospects do
 			if want == "" or string.find(string.lower(p.name), want, 1, true) then
 				local r = Ui.box(list, 0, n * 50, IW - 10, 46, C.panel)
-				Ui.round(r, 4)
 				Ui.head(r, 5, 5, 36, p.id)
 				Ui.text(r, { Text = p.name, X = 50, Y = 2, W = 180, Size = 25, Fit = true })
 				local line = if p.rookie then "New to FBL" elseif p.keeper then `{Util.commas(p.sv)} saves` else `{Util.commas(p.pts)} pts`
-				Ui.text(r, { Text = `{if p.stars then Util.stars(p.stars) .. "★" else "Not rated"}  ·  {line}`, X = 50, Y = 24, W = 180, Size = 19, Color = C.muted, Weight = "regular" })
+				Ui.text(r, { Text = `{if p.stars then Util.stars(p.stars) .. "★" else "Not rated"}, {line}`, X = 50, Y = 24, W = 180, Size = 19, Color = C.muted, Weight = "regular" })
 				row(r, p)
 				n += 1
 			end
@@ -202,7 +199,6 @@ end
 -- ---------------------------------------------------------------- tabs
 local function draftTab(page: Frame)
 	local card = Ui.box(page, 0, 0, IW, 84, C.panel)
-	Ui.round(card, 4)
 	local crest = Ui.box(card, 10, 12, 60, 60)
 	local who = Ui.text(card, { Text = "", X = 82, Y = 8, W = 220, Size = 36, Fit = true })
 	local what = Ui.text(card, { Text = "", X = 82, Y = 46, W = 220, Size = 22, Color = C.muted, Weight = "medium", Fit = true })
@@ -280,7 +276,7 @@ local function draftTab(page: Frame)
 		local slot = d.slots[d.current]
 		local team = slot and state.rosters[slot.team].team
 		who.Text = if team then team.Name elseif d.phase == "done" then "Draft complete" else "No teams in the order"
-		what.Text = if d.pickIn then "Pick is in, waiting for the reveal" elseif slot then `Round {slot.round}, pick {slot.overall}{if d.phase == "paused" then "  ·  paused" elseif d.phase == "setup" then "  ·  not started" else ""}` else ""
+		what.Text = if d.pickIn then "Pick is in, waiting for the reveal" elseif slot then `Round {slot.round}, pick {slot.overall}{if d.phase == "paused" then ", paused" elseif d.phase == "setup" then ", not started" else ""}` else ""
 		if shownTeam ~= (team and team.Code) then
 			shownTeam = team and team.Code
 			crest:ClearAllChildren()
@@ -302,14 +298,14 @@ local function draftTab(page: Frame)
 				end
 			end
 			sync.Text = if not l.enabled then "League server: off"
-				elseif l.practice then `PRACTICE  ·  {if l.online then l.season or "connected" else "not connected"}`
+				elseif l.practice then `PRACTICE, {if l.online then l.season or "connected" else "not connected"}`
 				elseif failed > 0 then why
-				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting{if l.online then "" else "  ·  not connected"}`
-				else `LIVE  ·  {if l.online then l.season or "connected" else "not connected"}`
+				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting{if l.online then "" else ", not connected"}`
+				else `LIVE, {if l.online then l.season or "connected" else "not connected"}`
 			-- Why it isn't connected needs more room than the line above has.
 			trouble.Text = if l.enabled and not l.online then l.message else ""
 			shift(if trouble.Text ~= "" then 62 else 0)
-			sync.TextColor3 = if failed > 0 then C.bad elseif l.practice then C.accent elseif l.online then C.good else C.muted
+			sync.TextColor3 = if failed > 0 then C.bad elseif l.practice then C.text elseif l.online then C.good else C.muted
 		end
 		if reveal then
 			paint(reveal, if d.pickIn then "main" else "plain")
@@ -362,7 +358,7 @@ local function screenTab(page: Frame)
 			local b = button(list, o.Title, ((i - 1) % cols) * (bw + 6), y + ((i - 1) // cols) * 36, bw, 32, "plain", function()
 				set(key, o.Name)
 			end)
-			b.TextSize = 18
+			b.TextSize = 16
 			made[o.Name] = b
 		end
 		y += math.ceil(#options / cols) * 36 + 8
@@ -413,7 +409,7 @@ local function screenTab(page: Frame)
 		local b = button(list, t[2], ((i - 1) % 2) * (bw + 6), y + ((i - 1) // 2) * 36, bw, 32, "plain", function()
 			set(t[1], not state.screen[t[1]])
 		end)
-		b.TextSize = 18
+		b.TextSize = 16
 		table.insert(refreshers, function()
 			paint(b, if state.screen[t[1]] then "on" else "plain")
 		end)
@@ -511,8 +507,7 @@ local function orderTab(page: Frame)
 				inDraft[code] = true
 				local team = state.rosters[code].team
 				local r = Ui.box(list, 0, y, w, 42, C.panel)
-				Ui.round(r, 4)
-				Ui.text(r, { Text = tostring(i), X = 8, Y = 0, W = 28, H = 42, Size = 28, Align = "Center", Color = C.accent })
+				Ui.text(r, { Text = tostring(i), X = 8, Y = 0, W = 28, H = 42, Size = 28, Align = "Center" })
 				Ui.crest(r, 42, 5, 32, team)
 				Ui.text(r, { Text = team.Name, X = 84, Y = 0, W = w - 220, H = 42, Size = 26, Fit = true })
 				button(r, "Up", w - 132, 5, 40, 32, "plain", function()
@@ -548,7 +543,7 @@ local function orderTab(page: Frame)
 					act("tradeSlot", { overall = d.current, team = code }, `{code} now has pick {d.current}.`)
 				end
 			end)
-			b.TextSize = 18
+			b.TextSize = 16
 		end
 		y += math.ceil(#codes / 2) * 36
 		list.CanvasSize = UDim2.fromOffset(0, y)
@@ -628,7 +623,6 @@ local function lotteryTab(page: Frame)
 		if running then
 			for i, p in players do
 				local r = Ui.box(list, 0, (i - 1) * 46, w, 42, C.panel)
-				Ui.round(r, 4)
 				Ui.head(r, 5, 4, 34, tostring(p.UserId))
 				Ui.text(r, { Text = p.Name, X = 48, Y = 0, W = w - 160, H = 42, Size = 25, Fit = true })
 				local here = l.picker and l.picker.id == tostring(p.UserId)
@@ -647,14 +641,13 @@ local function lotteryTab(page: Frame)
 			local team = state.rosters[code].team
 			local n = d.lotteryBalls[code] or 1
 			local r = Ui.box(list, 0, (i - 1) * 46, w, 42, C.panel)
-			Ui.round(r, 4)
 			Ui.crest(r, 6, 5, 32, team)
 			Ui.text(r, { Text = team.Name, X = 48, Y = 0, W = w - 236, H = 42, Size = 25, Fit = true })
 			Ui.text(r, { Text = `{math.round(n / total * 1000) / 10}%`, X = w - 184, Y = 0, W = 70, H = 42, Size = 22, Align = "Right", Color = C.muted, Weight = "medium" })
 			button(r, "-", w - 106, 5, 30, 32, "plain", function()
 				act("lotteryBalls", { team = code, balls = n - 1 })
 			end)
-			Ui.text(r, { Text = tostring(n), X = w - 74, Y = 0, W = 34, H = 42, Size = 26, Align = "Center", Color = C.accent })
+			Ui.text(r, { Text = tostring(n), X = w - 74, Y = 0, W = 34, H = 42, Size = 26, Align = "Center" })
 			button(r, "+", w - 38, 5, 30, 32, "plain", function()
 				act("lotteryBalls", { team = code, balls = n + 1 })
 			end)
@@ -708,16 +701,16 @@ local function toggleView(b: TextButton)
 end
 
 local function build(gui: ScreenGui)
-	local frame = Ui.box(gui, 0, 0, W, H, C.bg, 0.04)
+	local frame = Ui.box(gui, 0, 0, W, H, C.bg)
 	window = frame
 	frame.Name = "Panel"
 	frame.Active = true
 	frame.Visible = false
 	frame.AnchorPoint = Vector2.new(1, 0.5)
 	frame.Position = UDim2.new(1, -12, 0.5, 0)
-	Ui.box(frame, 0, 0, W, 40, C.white)
-	Ui.box(frame, 0, 40, W, 5, C.accent)
-	local plate = Ui.plate(frame, 0, 0, 262, 40, C.black)
+	Ui.box(frame, 0, 0, W, 41, C.dark)
+	Ui.box(frame, 0, 41, W, 4, C.accent)
+	local plate = Ui.plate(frame, 0, 0, 252, 41, C.accent)
 	Ui.ball(plate, 10, 4, 32)
 	local scale = Ui.new("UIScale", {}, frame)
 	local camera = workspace.CurrentCamera
@@ -728,7 +721,7 @@ local function build(gui: ScreenGui)
 	fit()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 
-	Ui.text(plate, { Text = "DRAFT CONTROLS", X = 50, Y = 0, W = 200, H = 40, Size = 30 })
+	Ui.text(plate, { Text = "DRAFT CONTROLS", X = 50, Y = 0, W = 180, H = 41, Size = 32, Color = Util.ink(C.accent), Fit = true })
 	button(frame, "Close", W - PAD - 70, 6, 70, 28, "plain", toggle)
 	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order", "Lottery" } else { "Draft", "Screen" }
 	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab, Lottery = lotteryTab }

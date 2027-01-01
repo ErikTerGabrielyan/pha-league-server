@@ -39,10 +39,10 @@ return {
 		local function callout(x: number, w: number, label: string, p: any)
 			local team = ctx.rosters[p.team].team
 			local box = Ui.box(root, x, 14, w, head - 18, C.panel)
-			Ui.plate(box, 0, 0, 82, head - 18, Util.block(team))
-			Ui.head(box, 10, 6, 50, p.id, C.black)
+			Ui.box(box, 0, 0, 70, head - 18, Util.block(team))
+			Ui.head(box, 10, 6, 50, p.id, C.panel)
 			Ui.tag(box, w - 246, 14, 232, 34, label, ctx.accent)
-			Ui.text(box, { Text = `{p.name}  ·  {team.Code}, {Util.ordinal(p.overall)}`, X = 92, Y = 0, W = w - 350, H = head - 18, Size = 40, Fit = true })
+			Ui.text(box, { Text = `{p.name}, {team.Code}, {string.lower(Util.ordinal(p.overall))}`, X = 92, Y = 0, W = w - 350, H = head - 18, Size = 40, Fit = true })
 		end
 		local top = 0
 		if rated[1] then
@@ -71,14 +71,14 @@ return {
 		local ch = (ctx.h - top - 24 + gap) / rows - gap
 		for i, code in codes do
 			local team = ctx.rosters[code].team
-			local bright = Util.bright(team)
+			local deep = Util.deep(team)
 			local x = 40 + ((i - 1) % cols) * (cw + gap)
 			local y = top + 10 + ((i - 1) // cols) * (ch + gap)
 			local card = Ui.box(root, x, y, cw, ch, C.panel)
 			card.ClipsDescendants = true
 			local color = Util.block(team)
 			Ui.box(card, 0, 0, cw, 48, color)
-			Ui.crest(card, 8, 6, 36, team)
+			Ui.crest(card, 6, 6, 36, team, color)
 			Ui.text(card, { Text = string.upper(team.Nick), X = 54, Y = 3, W = cw - 64, H = 42, Size = 38, Color = Util.ink(color), Fit = true })
 			local mine = byTeam[code] or {}
 			local rowH = 27
@@ -90,11 +90,11 @@ return {
 					break
 				end
 				if n % 2 == 0 then
-					Ui.box(card, 0, ry, cw, rowH, C.white, 0.94)
+					Ui.box(card, 0, ry, cw, rowH, C.bg)
 				end
-				Ui.text(card, { Text = tostring(p.overall), X = 10, Y = ry, W = 34, Size = 24, H = 26, Color = bright, Align = "Center" })
+				Ui.text(card, { Text = tostring(p.overall), X = 10, Y = ry, W = 34, Size = 24, H = 26, Color = deep, Align = "Center" })
 				Ui.text(card, { Text = p.name, X = 50, Y = ry, W = cw - 118, H = 26, Size = 26, Weight = "medium", Fit = true })
-				Ui.text(card, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = cw - 66, Y = ry, W = 56, H = 26, Size = 24, Align = "Right", Color = if p.stars then bright else C.muted })
+				Ui.text(card, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = cw - 66, Y = ry, W = 56, H = 26, Size = 24, Align = "Right", Color = if p.stars then C.text else C.muted })
 			end
 			if #mine == 0 then
 				Ui.text(card, { Text = "No picks", X = 14, Y = 54, W = cw - 28, Size = 28, Color = C.muted, Weight = "medium" })

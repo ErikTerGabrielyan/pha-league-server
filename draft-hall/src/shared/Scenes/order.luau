@@ -10,7 +10,7 @@ return {
 	For = "main",
 	Build = function(root: Frame, ctx: any): any
 		local d = ctx.draft
-		Ui.heading(root, 40, 14, ctx.w - 80, "DRAFT ORDER", `{d.rounds} ROUNDS  ·  {if d.snake then "SNAKE" else "SAME ORDER EVERY ROUND"}`, ctx.accent)
+		Ui.heading(root, 40, 14, ctx.w - 80, "DRAFT ORDER", `{d.rounds} rounds, {if d.snake then "snake order" else "same order every round"}`, ctx.accent)
 		local n = #d.order
 		local cols = if n > 12 then 3 else 2
 		local rows = math.max(1, math.ceil(n / cols))
@@ -22,10 +22,11 @@ return {
 			local x = 40 + ((i - 1) // rows) * (cw + gap)
 			local y = 70 + ((i - 1) % rows) * (ch + gap)
 			local row = Ui.box(root, x, y, cw, ch, C.panel)
-			Ui.plate(row, 0, 0, 116 + ch * 0.86, ch, Util.block(team))
-			Ui.text(row, { Text = tostring(i), X = 20, Y = 0, W = 70, H = ch, Size = ch * 0.8, Fit = true, Color = Util.ink(Util.block(team)) })
-			Ui.crest(row, 100, ch * 0.14, ch * 0.72, team)
-			Ui.text(row, { Text = string.upper(team.Name), X = 130 + ch * 0.86, Y = 0, W = cw - ch * 0.86 - 146, H = ch, Size = math.min(54, ch * 0.7), Fit = true })
+			Ui.box(row, 0, 0, 84, ch, C.dark)
+			Ui.box(row, 84, 0, ch, ch, Util.block(team))
+			Ui.text(row, { Text = tostring(i), X = 6, Y = 0, W = 72, H = ch, Size = ch * 0.8, Fit = true, Align = "Center", Color = C.white })
+			Ui.crest(row, 84, 0, ch, team)
+			Ui.text(row, { Text = string.upper(team.Name), X = 104 + ch, Y = 0, W = cw - ch - 120, H = ch, Size = math.min(54, ch * 0.7), Fit = true })
 		end
 		return nil
 	end,

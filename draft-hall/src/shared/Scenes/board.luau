@@ -22,14 +22,14 @@ return {
 		local ch = (ctx.h - y0 - 14 + gap) / rows - gap
 		for r = 0, rows - 1 do
 			local y = y0 + r * (ch + gap)
-			Ui.text(root, { Text = `R{first + r}`, X = 14, Y = y, W = 60, H = ch, Size = 46, Color = if first + r == now then ctx.accent else C.muted })
+			Ui.text(root, { Text = `R{first + r}`, X = 14, Y = y, W = 60, H = ch, Size = 46, Color = if first + r == now then C.text else C.muted })
 		end
 		for _, s in d.slots do
 			local r = s.round - first
 			if r >= 0 and r < rows then
 				local x, y = x0 + (s.index - 1) * (cw + gap), y0 + r * (ch + gap)
 				local team = ctx.rosters[s.team].team
-				local bright = Util.bright(team)
+				local deep = Util.deep(team)
 				local pick = ctx.picked[s.overall]
 				local live = s.overall == d.current and d.phase ~= "setup"
 				local cell = Ui.box(root, x, y, cw, ch, if pick then Util.block(team) elseif live then ctx.accent else C.panel)
@@ -40,12 +40,12 @@ return {
 				local ink = if solid then Util.ink(cell.BackgroundColor3) else C.text
 				local small = math.min(30, ch * 0.36)
 				Ui.text(cell, { Text = `{s.overall}`, X = 14, Y = 4, W = 60, Size = small, Color = if solid then ink else C.muted })
-				Ui.text(cell, { Text = team.Code, X = 10, Y = 4, W = cw - 20, Size = small, Align = "Right", Color = if solid then ink else bright })
+				Ui.text(cell, { Text = team.Code, X = 10, Y = 4, W = cw - 20, Size = small, Align = "Right", Color = if solid then ink else deep })
 				if pick then
 					local face = math.min(ch - small - 14, 46)
 					local wide = cw >= 150 and face >= 26
 					if wide then
-						Ui.head(cell, 14, ch - face - 8, face, pick.id, bright)
+						Ui.head(cell, 14, ch - face - 8, face, pick.id, C.panel)
 					end
 					local nx = if wide then 22 + face else 14
 					-- With room for it: their name, their career, and who picked them.

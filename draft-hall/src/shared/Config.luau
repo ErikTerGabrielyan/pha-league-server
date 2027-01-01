@@ -9,7 +9,7 @@ return {
 		Title = "FBL DRAFT",
 		Subtitle = "FLICKBALL LEAGUE",
 		Logo = "", -- Roblox image ID for the league logo. Empty = "FBL" in the league yellow.
-		Ticker = "WELCOME TO THE FBL DRAFT", -- first item on the strip along the bottom
+		Ticker = "Welcome to the FBL Draft", -- first item on the strip along the bottom
 	},
 
 	-- Who can do what. Use Roblox user IDs (they never change), in { }, separated by commas.
@@ -104,19 +104,22 @@ return {
 		ShowTopBar = true,
 		ShowTicker = true,
 		AutoScenes = true, -- switch to the clock when the draft starts and after every pick
-		Brightness = 1.4,
+		Brightness = 1,
 	},
 
 	Theme = {
 		Accent = "#FBE30C", -- the FBL ball yellow
-		Background = "#1C1C1C",
-		Panel = "#2A2A2A",
-		PanelLight = "#3D3D3D",
-		Text = "#FFFFFF",
-		Muted = "#B8B8B4",
-		Good = "#3EF08A",
-		Bad = "#FF4D5E",
-		Font = "rbxasset://fonts/families/Oswald.json",
+		Background = "#F2F1ED", -- warm white, like newsprint
+		Panel = "#FFFFFF", -- cards and table rows
+		PanelLight = "#E7E5DF", -- quiet buttons and tabs
+		Line = "#D6D4CD", -- the thin lines in tables
+		Dark = "#1B1D22", -- header bars and the clock
+		Text = "#15171C",
+		Muted = "#5B5F68",
+		Good = "#1E7F4A",
+		Bad = "#C8202F",
+		Font = "rbxasset://fonts/families/Oswald.json", -- headlines, names and numbers
+		BodyFont = "rbxasset://fonts/families/RobotoCondensed.json", -- everything smaller
 	},
 
 	-- Sound IDs. Built-in Roblox sounds to start with; paste your own as "rbxassetid://123". "" = silent.

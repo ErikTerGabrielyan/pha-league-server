@@ -22,10 +22,9 @@ return {
 			local p = picks[i]
 			local team = ctx.rosters[p.team].team
 			local row = Ui.box(root, 18, y, ctx.w - 36, 74, C.panel)
-			Ui.plate(row, 0, 0, 76, 74, Util.block(team))
-			Ui.head(row, 8, 12, 50, p.id, Util.block(team))
+			Ui.head(row, 0, 0, 74, p.id, Util.block(team))
 			Ui.text(row, { Text = p.name, X = 82, Y = 6, W = ctx.w - 36 - 92, Size = 38, Fit = true })
-			Ui.text(row, { Text = `{Util.ordinal(p.overall)}  ·  {string.upper(team.Nick)}{if p.byName then `  ·  {p.byName}` else ""}`, X = 82, Y = 41, W = ctx.w - 36 - 92, Size = 25, Color = Util.bright(team), Weight = "medium", Fit = true })
+			Ui.text(row, { Text = `{string.lower(Util.ordinal(p.overall))}, {team.Name}`, X = 82, Y = 41, W = ctx.w - 36 - 92, Size = 28, Color = Util.deep(team), Weight = "medium", Fit = true })
 			y += 81
 		end
 		return nil

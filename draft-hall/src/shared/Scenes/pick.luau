@@ -15,7 +15,7 @@ return {
 			return nil
 		end
 		local team = ctx.rosters[pick.team].team
-		local count = PlayerCard.build(root, ctx.w, ctx.h, pick, team, `ROUND {pick.round}  ·  {Util.ordinal(pick.overall)} OVERALL PICK`, `{string.upper(team.Name)} SELECT{if pick.byName then `  ·  PICKED BY {string.upper(pick.byName)}` else ""}`, ctx.accent)
+		local count = PlayerCard.build(root, ctx.w, ctx.h, pick, team, `ROUND {pick.round}, {Util.ordinal(pick.overall)} OVERALL`, `{string.upper(team.Name)} SELECT{if pick.byName then ` (PICKED BY {string.upper(pick.byName)})` else ""}`, ctx.accent)
 		-- Count the stats up the first time this pick is shown.
 		return function(_: number, age: number)
 			count(1 - (1 - math.clamp((age - 0.6) / 1.6, 0, 1)) ^ 3)

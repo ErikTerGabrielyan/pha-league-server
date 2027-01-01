@@ -10,12 +10,12 @@ return {
 	Build = function(root: Frame, ctx: any): any
 		local w, h = ctx.w, ctx.h
 		local s = ctx.screen
-				local band = 122
-		Ui.box(root, 0, h - band, w, band, C.black)
-		Ui.box(root, 0, h - band, w, 8, ctx.accent)
-		Ui.ball(root, w / 2 - 70, 12, 140)
-		Ui.text(root, { Text = string.upper(s.title), X = 60, Y = 140, W = w - 120, Size = 170, Align = "Center", Fit = true })
-		Ui.tag(root, w / 2 - 260, 306, 520, 58, string.upper(s.subtitle), ctx.accent)
+		local band = 132
+		Ui.box(root, 0, h - band, w, band, C.dark)
+		Ui.ball(root, 70, 54, 250)
+		Ui.text(root, { Text = string.upper(s.title), X = 370, Y = 44, W = w - 440, Size = 200, Fit = true })
+		Ui.box(root, 370, 250, w - 440, 8, ctx.accent)
+		Ui.text(root, { Text = string.upper(s.subtitle), X = 370, Y = 268, W = w - 440, Size = 64, Color = C.muted, Weight = "medium", Fit = true })
 		-- Everyone taking part.
 		local n = #ctx.draft.order
 		if n > 0 then
@@ -23,7 +23,7 @@ return {
 			local step = size2 + math.min(60, (w - 160 - n * size2) / math.max(n, 1))
 			local x = w / 2 - (n * step - (step - size2)) / 2
 			for i, code in ctx.draft.order do
-				Ui.crest(root, x + (i - 1) * step, h - (band - 8 + size2) / 2, size2, ctx.rosters[code].team)
+				Ui.crest(root, x + (i - 1) * step, h - (band + size2) / 2, size2, ctx.rosters[code].team, C.dark)
 			end
 		end
 		return nil

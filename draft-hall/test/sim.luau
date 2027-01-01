@@ -141,6 +141,7 @@ local function dump(client, root)
 			o.ax, o.ay = p.TextXAlignment.Name, p.TextYAlignment.Name
 			o.wrap, o.fit, o.weight = p.TextWrapped, p.TextScaled, p.FontFace.Weight.Name
 			o.trunc = p.TextTruncate.Name
+			o.body = p.FontFace.Family:find("RobotoCondensed") ~= nil
 			o.italic = p.FontFace.Style.Name == "Italic"
 			if p:IsA("TextBox") then o.placeholder = p.PlaceholderText end
 		elseif p:IsA("ImageLabel") then
@@ -1012,13 +1013,13 @@ for name, how in {
 	local admin = w.join(ERIK, "GoatedErik")
 	w.frames(3)
 	local panel = texts(w.clients[admin].gui)
-	check(panel:find("PRACTICE  ·  not connected", 1, true) and panel:find(how.want, 1, true), `{name}: the panel says why: {w.draft.league.message}`)
+	check(panel:find("PRACTICE, not connected", 1, true) and panel:find(how.want, 1, true), `{name}: the panel says why: {w.draft.league.message}`)
 	if name == "key" then
 		fixed = true
 		Mock.advance(25)
 		w.frames(3)
 		panel = texts(w.clients[admin].gui)
-		check(panel:find("PRACTICE  ·  Season 31", 1, true) and not panel:find("Wrong key", 1, true), "and it connects by itself once that's fixed")
+		check(panel:find("PRACTICE, Season 31", 1, true) and not panel:find("Wrong key", 1, true), "and it connects by itself once that's fixed")
 	end
 	if name == "studio" then snap(w.clients[admin], "offline") end
 	clean("offline: " .. name)

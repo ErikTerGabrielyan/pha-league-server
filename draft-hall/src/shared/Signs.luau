@@ -7,6 +7,8 @@ local Util = require(script.Parent.Util)
 local Who = require(script.Parent.Who)
 local C = Ui.color
 
+local EMPTY = Color3.fromRGB(61, 61, 61) -- carpet and trim of a section nobody has
+
 local Signs = {}
 
 type Sign = { part: BasePart, gui: SurfaceGui, frame: Frame, slot: number, draw: (Frame, any, boolean) -> (), key: string }
@@ -32,31 +34,30 @@ end
 -- Part of the desk in front of the owner.
 local function desk(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local bright = Util.onTeam(team)
-	local color = Util.block(team)
+	local color = if live then C.accent else Util.block(team)
 	Ui.box(f, 0, 0, 400, 100, color)
-	Ui.crest(f, 12, 14, 72, team)
+	Ui.crest(f, 12, 14, 72, team, color)
 	Ui.text(f, { Text = string.upper(team.City), X = 100, Y = 8, W = 290, Size = 32, Color = Util.ink(color), Fit = true })
-	Ui.text(f, { Text = if live then "ON THE CLOCK" else string.upper(team.Nick), X = 100, Y = 36, W = 290, Size = 54, Color = if live then bright else Util.ink(color), Fit = true })
+	Ui.text(f, { Text = if live then "ON THE CLOCK" else string.upper(team.Nick), X = 100, Y = 36, W = 290, Size = 54, Color = Util.ink(color), Fit = true })
 end
 
 -- The team's business card: logo, name and who runs it.
 local function card(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local a, bright = Util.block(team), Util.onTeam(team)
+	local a = Util.block(team)
 	local ink = Util.ink(a)
 	Ui.box(f, 0, 0, 700, 246, a)
-	Ui.crest(f, 48, 44, 170, team)
+	Ui.crest(f, 48, 38, 170, team, a)
 	Ui.text(f, { Text = string.upper(team.City), X = 246, Y = 52, W = 426, Size = 60, Color = ink, Fit = true })
 	Ui.text(f, { Text = string.upper(team.Nick), X = 246, Y = 106, W = 426, Size = 100, Color = ink, Fit = true })
-	Ui.box(f, 0, 246, 700, 8, bright)
+	Ui.box(f, 0, 246, 700, 154, if live then C.accent else C.panel)
 	local owner = Who.owner(entry)
 	if live then
-		Ui.text(f, { Text = "ON THE CLOCK", X = 48, Y = 266, W = 604, H = 122, Size = 104, Color = C.accent, Fit = true })
+		Ui.text(f, { Text = "ON THE CLOCK", X = 48, Y = 266, W = 604, H = 122, Size = 104, Color = Util.ink(C.accent), Fit = true })
 	elseif owner then
 		Ui.head(f, 48, 278, 96, owner.id or "", C.light)
 		Ui.text(f, { Text = owner.name, X = 164, Y = 274, W = 488, Size = 64, Fit = true })
-		Ui.text(f, { Text = "TEAM OWNER", X = 164, Y = 336, W = 300, Size = 38, Color = C.accent })
+		Ui.text(f, { Text = "Team owner", X = 164, Y = 336, W = 300, Size = 42, Color = C.muted, Weight = "medium" })
 	else
 		Ui.text(f, { Text = "OWNER TO BE ANNOUNCED", X = 48, Y = 300, W = 604, Size = 50, Fit = true })
 	end
@@ -70,7 +71,7 @@ local function banner(f: Frame, entry: any, _live: boolean)
 		Ui.box(f, 0, 22 + i * 34, 480, 16, bright)
 		Ui.box(f, 0, 694 + i * 34, 480, 16, bright)
 	end
-	Ui.crest(f, 85, 160, 310, team)
+	Ui.crest(f, 85, 160, 310, team, a)
 	Ui.text(f, { Text = string.upper(team.City), X = 30, Y = 500, W = 420, Size = 68, Align = "Center", Color = Util.ink(a), Fit = true })
 	Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 566, W = 420, Size = 116, Align = "Center", Color = Util.ink(a), Fit = true })
 end
@@ -83,14 +84,13 @@ end
 -- The tablets on the owner's table: when their next pick is.
 local function tablet(f: Frame, entry: any, live: boolean)
 	local team = entry.team
-	local bright = Util.onTeam(team)
 	local color = Util.block(team)
 	Ui.box(f, 0, 0, 360, 178, color)
-	Ui.crest(f, 18, 24, 84, team)
+	Ui.crest(f, 18, 24, 84, team, color)
 	Ui.text(f, { Text = if live then "YOU'RE UP" else "NEXT PICK", X = 118, Y = 28, W = 226, Size = 44, Color = Util.ink(color), Fit = true })
 	local pick = nextPick(team.Code)
-	Ui.text(f, { Text = if pick then `#{pick.overall}` else "DONE", X = 118, Y = 68, W = 226, Size = 100, Color = bright, Fit = true })
-	Ui.text(f, { Text = if pick then `ROUND {pick.round}` else "NO PICKS LEFT", X = 18, Y = 188, W = 324, Size = 40, Color = C.accent, Fit = true })
+	Ui.text(f, { Text = if pick then `#{pick.overall}` else "DONE", X = 118, Y = 68, W = 226, Size = 100, Color = Util.ink(color), Fit = true })
+	Ui.text(f, { Text = if pick then `Round {pick.round}` else "No picks left", X = 18, Y = 188, W = 324, Size = 44, Color = C.white, Weight = "medium", Fit = true })
 end
 
 -- The league's logo on the podium.
@@ -143,9 +143,9 @@ local function refresh()
 	for part, section in strips do
 		local entry = at(section)
 		if part.Name == "SectionCarpet" then
-			part.Color = if entry then Util.block(entry.team):Lerp(C.black, 0.25) else C.light
+			part.Color = if entry then Util.block(entry.team):Lerp(C.black, 0.25) else EMPTY
 		else
-			part.Color = if entry then Util.block(entry.team) else C.light
+			part.Color = if entry then Util.block(entry.team) else EMPTY
 		end
 	end
 end
@@ -184,7 +184,7 @@ function Signs.add(part: Instance)
 			ResetOnSpawn = false,
 			MaxDistance = kind.near or 400,
 		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-		local frame = Ui.box(gui, 0, 0, kind.w, kind.h, C.black)
+		local frame = Ui.box(gui, 0, 0, kind.w, kind.h, C.dark)
 		if kind.clear then -- let the marble show around the logo
 			frame.BackgroundTransparency = 1
 		end

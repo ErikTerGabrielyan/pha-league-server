@@ -30,10 +30,9 @@ local barCount = 0
 local function addButton(text: string, click: () -> ()): TextButton
 	barCount += 1
 	local b = Ui.new("TextButton", {
-		Text = text, Size = UDim2.fromOffset(150, 36), BackgroundColor3 = Ui.color.light, TextColor3 = Ui.color.text, BorderSizePixel = 0,
-		FontFace = Ui.fonts.medium, TextSize = 20, LayoutOrder = barCount,
+		Text = text, Size = UDim2.fromOffset(150, 36), BackgroundColor3 = Ui.color.dark, TextColor3 = Ui.color.white, BorderSizePixel = 0,
+		FontFace = Ui.fonts.medium, TextSize = 18, LayoutOrder = barCount,
 	}, bar)
-	Ui.round(b, 4)
 	b.Activated:Connect(click)
 	return b
 end
@@ -53,7 +52,7 @@ local function onState(channel: string, data: any)
 			if team then
 				Screens.pickIn(team)
 				Effects.pickIn(team)
-				Effects.toast(hud, `The {team.Nick} pick is in`, Util.glow(team))
+				Effects.toast(hud, `The {team.Nick} pick is in`, Util.block(team))
 			end
 		elseif data.name == "reveal" then
 			local team = state.rosters and state.rosters[data.data.team].team
@@ -63,7 +62,7 @@ local function onState(channel: string, data: any)
 				if data.data.id == tostring(player.UserId) then
 					Me.drafted(last, team)
 				else
-					Effects.toast(hud, `{string.lower(Util.ordinal(last.overall))} pick: {last.name} to {team.Nick}`, Util.glow(team))
+					Effects.toast(hud, `{string.lower(Util.ordinal(last.overall))} pick: {last.name} to {team.Nick}`, Util.block(team))
 				end
 			end
 		elseif data.name == "lottery" then
@@ -72,9 +71,9 @@ local function onState(channel: string, data: any)
 				Effects.reveal(entry.team)
 				LotteryShow.announce(entry.team, data.data.place)
 				if data.data.place == 1 then
-					Effects.toast(hud, `{entry.team.Name} win the first pick`, Util.glow(entry.team))
+					Effects.toast(hud, `{entry.team.Name} win the first pick`, Util.block(entry.team))
 				else
-					Effects.toast(hud, `Pick {data.data.place}: {entry.team.Name}`, Util.glow(entry.team))
+					Effects.toast(hud, `Pick {data.data.place}: {entry.team.Name}`, Util.block(entry.team))
 				end
 			end
 		elseif data.name == "timeUp" then
@@ -85,7 +84,7 @@ local function onState(channel: string, data: any)
 			local team = state.rosters and state.rosters[data.data.team].team
 			if team then
 				Effects.jersey(team)
-				Effects.toast(hud, `{data.data.from} hands {data.data.to} the {team.Nick} jersey`, Util.glow(team))
+				Effects.toast(hud, `{data.data.from} hands {data.data.to} the {team.Nick} jersey`, Util.block(team))
 			end
 		elseif data.name == "takeBack" then
 			Screens.clearOverlay()

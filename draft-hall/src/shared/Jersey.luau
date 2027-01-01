@@ -109,7 +109,7 @@ function Jersey.prints(m: Model, team: any, which: string, face: Enum.NormalId, 
 		local on = if Util.block(t) == color then Util.onTeam(t) else Util.bright(t)
 		local f = Ui.box(gui("HeldJerseyFront", m:FindFirstChild("Torso") :: BasePart, Vector2.new(540, 600), 0.6), 0, 0, 540, 600, color)
 		Ui.box(f, 170, 0, 200, 26, on) -- collar
-		Ui.crest(f, 160, 80, 220, t)
+		Ui.crest(f, 160, 80, 220, t, color)
 		Ui.text(f, { Text = string.upper(team.Nick), X = 30, Y = 320, W = 480, Size = 110, Align = "Center", Color = Util.ink(color), Fit = true })
 		Ui.box(f, 0, 470, 540, 26, on)
 		Ui.box(f, 0, 512, 540, 12, on)
@@ -137,7 +137,7 @@ function Jersey.crest(character: Model, team: any, which: string)
 	local g = Ui.new("SurfaceGui", {
 		Name = "JerseyCrest", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(400, h), LightInfluence = 0.8,
 	}, chest)
-	Ui.crest(g, 200 - size / 2, h * 0.1, size, t)
+	Ui.crest(g, 200 - size / 2, h * 0.1, size, t, Util.color(t.Primary))
 	Ui.text(g, { Text = string.upper(team.Nick), X = 30, Y = h * 0.1 + size + 8, W = 340, Size = h * 0.2, Align = "Center", Color = Util.ink(Util.color(t.Primary)), Fit = true })
 end
 

@@ -189,7 +189,6 @@ local function makeBanner(place: number, code: string): any
 	pole.CFrame = spot * CFrame.new(0, 0, -0.2)
 	local foot = solid("BannerFoot", Vector3.new(2.4, 0.2, 1.4), Color3.fromRGB(46, 30, 22), Enum.Material.Wood)
 	foot.CFrame = CFrame.new(spot.Position.X, spot.Position.Y - 4, spot.Position.Z)
-	local on = Util.onTeam(team)
 	local guis = {}
 	for _, face in { Enum.NormalId.Back, Enum.NormalId.Front } do
 		local g = Ui.new("SurfaceGui", {
@@ -198,12 +197,11 @@ local function makeBanner(place: number, code: string): any
 		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 		local f = Ui.box(g, 0, 0, 480, 592, Util.block(team))
 		local ink = Util.ink(Util.block(team))
-		Ui.box(f, 0, 428, 480, 164, C.black)
-		Ui.box(f, 0, 420, 480, 8, on)
-		Ui.crest(f, 130, 36, 220, team)
+		Ui.box(f, 0, 420, 480, 172, C.accent)
+		Ui.crest(f, 130, 36, 220, team, Util.block(team))
 		Ui.text(f, { Text = string.upper(team.City), X = 20, Y = 268, W = 440, Size = 46, Align = "Center", Color = ink, Fit = true })
 		Ui.text(f, { Text = string.upper(team.Nick), X = 20, Y = 312, W = 440, Size = 92, Align = "Center", Color = ink, Fit = true })
-		Ui.text(f, { Text = `PICK {place}`, X = 20, Y = 442, W = 440, Size = 130, Align = "Center", Color = C.accent, Fit = true })
+		Ui.text(f, { Text = `PICK {place}`, X = 20, Y = 442, W = 440, Size = 130, Align = "Center", Color = Util.ink(C.accent), Fit = true })
 		table.insert(guis, g)
 	end
 	return { board = board, bar = bar, guis = guis, pole = pole, foot = foot, home = spot, team = code }
@@ -378,25 +376,24 @@ local function buildMine(): any
 	local dish = Ui.box(middle, 0, 0, DISH, DISH, C.black, 1)
 	dish.AnchorPoint = Vector2.new(0.5, 0.5)
 	dish.Position = UDim2.fromScale(0.5, 0.5)
-	Ui.new("UIStroke", { Color = C.muted, Thickness = 2, Transparency = 0.5 }, dish)
+	Ui.new("UIStroke", { Color = C.quiet, Thickness = 2, Transparency = 0.5 }, dish)
 	Ui.round(dish, DISH / 2)
-	local title = Ui.text(middle, { Text = "YOUR EYES ARE CLOSED", X = 0, Y = 0, W = 900, Size = 44, Align = "Center" })
+	local title = Ui.text(middle, { Text = "YOUR EYES ARE CLOSED", X = 0, Y = 0, W = 900, Size = 44, Align = "Center", Color = C.white })
 	title.AnchorPoint = Vector2.new(0.5, 0)
 	title.Position = UDim2.new(0.5, 0, 0.5, -DISH / 2 - 84)
-	local line = Ui.text(middle, { Text = "", X = 0, Y = 0, W = 900, Size = 30, Align = "Center", Color = C.muted, Weight = "medium" })
+	local line = Ui.text(middle, { Text = "", X = 0, Y = 0, W = 900, Size = 32, Align = "Center", Color = C.quiet, Weight = "medium" })
 	line.AnchorPoint = Vector2.new(0.5, 0)
 	line.Position = UDim2.new(0.5, 0, 0.5, DISH / 2 + 22)
-	local mark = Ui.box(dish, 0, 0, 46, 46, C.text, 0.72)
+	local mark = Ui.box(dish, 0, 0, 46, 46, C.white, 0.72)
 	mark.AnchorPoint = Vector2.new(0.5, 0.5)
 	mark.ZIndex = 23
 	Ui.round(mark, 23)
-	Ui.new("UIStroke", { Color = C.text, Thickness = 2, Transparency = 0.2 }, mark)
+	Ui.new("UIStroke", { Color = C.white, Thickness = 2, Transparency = 0.2 }, mark)
 
-	local card = Ui.box(root, 0, 0, 460, 150, C.bg, 0.05)
+	local card = Ui.box(root, 0, 0, 460, 150, C.bg)
 	card.AnchorPoint = Vector2.new(0.5, 1)
 	card.Position = UDim2.new(0.5, 0, 1, -64)
 	Ui.new("UIScale", { Scale = math.clamp(math.min(v.Y / 700, (v.X - 20) / 460), 0.5, 1.25) }, card)
-	Ui.round(card, 4)
 	Ui.box(card, 0, 0, 460, 6, C.accent)
 	local top = Ui.text(card, { Text = "", X = 20, Y = 10, W = 420, Size = 30, Align = "Center", Fit = true })
 	top.Name = "Title"
@@ -405,13 +402,12 @@ local function buildMine(): any
 			Text = text, Position = UDim2.fromOffset(x, 62), Size = UDim2.fromOffset(w, 68), BorderSizePixel = 0, BackgroundColor3 = color,
 			TextColor3 = Util.ink(color), FontFace = Ui.fonts.bold, TextSize = 28, AutoButtonColor = true,
 		}, card)
-		Ui.round(b, 4)
 		b.Activated:Connect(click)
 	end
 	button("Close your eyes", 20, 300, C.accent, function()
 		ask("lotteryEyes")
 	end)
-	button("Pass", 332, 108, C.light, function()
+	button("Pass", 332, 108, C.dark, function()
 		ask("lotteryPass")
 	end)
 
@@ -471,7 +467,7 @@ local function feel(t: number)
 	touching = best
 	m.hand.Position = UDim2.fromScale(0.5 + hand.X / 2, 0.5 - hand.Y / 2)
 	m.line.Text = if best then `You've got hold of one. {if UserInputService.MouseEnabled then "Click to take it." else "Let go to take it."}` else "Move your hand around and feel for a ball."
-	m.line.TextColor3 = if best then BAND else C.muted
+	m.line.TextColor3 = if best then BAND else C.quiet
 	if t - lastSent > 0.06 then
 		lastSent = t
 		Hand:FireServer(handTo.X, handTo.Y)

@@ -65,6 +65,17 @@ function Util.block(team: any): Color3
 	return c
 end
 
+-- A team's color for words on a white panel: the darker of its two colors that still has some color in it, or ink.
+function Util.deep(team: any): Color3
+	for _, c in { Util.color(team.Primary), Util.color(team.Secondary) } do
+		local _, s = c:ToHSV()
+		if Util.luma(c) < 0.42 and s > 0.35 then
+			return c
+		end
+	end
+	return Color3.fromRGB(21, 23, 28)
+end
+
 -- Text and lines on top of that block: the second color, or black or white, when the bright one is too close
 -- to the background.
 function Util.onTeam(team: any): Color3

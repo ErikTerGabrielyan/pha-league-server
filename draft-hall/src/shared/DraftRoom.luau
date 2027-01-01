@@ -27,6 +27,7 @@ local window: Frame? = nil
 local openButton: TextButton? = nil
 local header: Frame, detail: Frame, foot: Frame, list: ScrollingFrame
 local clock: TextLabel? = nil
+local clockBox: Frame? = nil
 local search: TextBox
 local chips: { [string]: TextButton } = {}
 local filter, sort = "all", "stars"
@@ -74,7 +75,6 @@ local function button(parent: Instance, text: string, x: number, y: number, w: n
 		Text = text, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BorderSizePixel = 0,
 		BackgroundColor3 = color, TextColor3 = Util.ink(color), FontFace = Ui.fonts.bold, TextSize = size, AutoButtonColor = true,
 	}, parent)
-	Ui.round(b, 4)
 	b.Activated:Connect(click)
 	return b
 end
@@ -201,42 +201,40 @@ local function drawHeader(entry: any?, up: boolean)
 	local d = state.draft
 	local slot = d.slots[d.current]
 	local team = if entry then entry.team else nil
-	local bright = if team then Util.bright(team) else C.accent
 	if team then
-		Ui.plate(header, 0, 0, 690, HEAD - 6, Util.block(team))
-		Ui.crest(header, 16, 9, 68, team)
+		Ui.crest(header, 0, 0, HEAD - 4, team, C.dark)
 	else
-		Ui.ball(header, 16, 9, 68)
+		Ui.ball(header, 12, 10, 68)
 	end
-	Ui.box(header, 0, HEAD - 6, W, 6, C.accent)
-	local ink = if team then Util.ink(Util.block(team)) else C.text
+	Ui.box(header, 0, HEAD - 4, W, 4, C.accent)
 	local live = d.phase == "live" or d.phase == "paused"
 	local title = if d.phase == "done" then "THE DRAFT IS COMPLETE"
 		elseif not live then "SCOUTING"
 		elseif d.pickIn and up then "YOUR PICK IS IN"
 		elseif up then "YOU'RE ON THE CLOCK"
 		else "SCOUTING"
-	Ui.text(header, { Text = title, X = 100, Y = 2, W = 540, Size = 54, Color = if up and live and team then Util.onTeam(team) else ink, Fit = true })
+	Ui.text(header, { Text = title, X = 106, Y = 2, W = 560, Size = 56, Color = C.white, Fit = true })
 	local line = if not slot then ""
-		elseif up then `{string.upper(team.Name)}  ·  ROUND {slot.round}, PICK {slot.overall}`
-		else `{state.rosters[slot.team].team.Nick} up now  ·  round {slot.round}, pick {slot.overall}`
+		elseif up then `{team.Name}, round {slot.round}, pick {slot.overall}`
+		else `{state.rosters[slot.team].team.Nick} are up now, round {slot.round}, pick {slot.overall}`
 	if not live then
-		line = `{#state.prospects} players on the board  ·  save the ones you like to your list`
+		line = `{#state.prospects} players on the board. Save the ones you like to your list`
 	end
 	if live and not up and team then
 		for i = d.current + 1, #d.slots do
 			if d.slots[i].team == team.Code and not d.slots[i].skipped then
-				line ..= `  ·  you're up in {i - d.current}`
+				line ..= `. You're up in {i - d.current}.`
 				break
 			end
 		end
 	end
-	Ui.text(header, { Text = line, X = 100, Y = 51, W = 540, Size = 28, Color = ink, Weight = "medium", Fit = true })
+	Ui.text(header, { Text = line, X = 106, Y = 52, W = 560, Size = 30, Color = C.quiet, Weight = "medium", Fit = true })
 	if entry then
-		Ui.cap(header, 706, 24, 194, entry.used, d.cap, bright)
+		Ui.cap(header, 690, 24, 200, entry.used, d.cap, C.accent, true)
 	end
-	clock = Ui.text(header, { Text = "", X = 910, Y = 6, W = 160, H = HEAD - 14, Size = 78, Align = "Right", Color = C.accent })
-	button(header, "X", W - 60, 22, 44, 44, 26, C.light, function()
+	clockBox = Ui.box(header, 912, 0, 180, HEAD - 4, C.dark)
+	clock = Ui.text(clockBox :: Frame, { Text = "", X = 10, Y = 0, W = 160, H = HEAD - 4, Size = 78, Align = "Center", Color = C.white })
+	button(header, "X", W - 66, 22, 44, 44, 26, C.light, function()
 		DraftRoom.close()
 	end)
 end
@@ -254,11 +252,9 @@ local function drawList(entry: any?)
 	for _, c in list:GetChildren() do
 		c:Destroy()
 	end
-	local bright = if entry then Util.bright(entry.team) else C.accent
 	for i, p in found do
 		if p.takenBy then
-			local row = Ui.box(list, 0, (i - 1) * ROW, LIST - 14, ROW - 5, C.black)
-			Ui.round(row, 4)
+			local row = Ui.box(list, 0, (i - 1) * ROW, LIST - 14, ROW - 5, C.light)
 			Ui.crest(row, 12, 6, 41, p.takenBy)
 			Ui.text(row, { Text = p.name, X = 64, Y = 3, W = 290, Size = 28, Fit = true, Color = C.muted })
 			Ui.text(row, { Text = `Drafted {string.lower(Util.ordinal(p.overall))} by the {p.takenBy.Nick}`, X = 64, Y = 29, W = 290, Size = 19, Color = C.muted, Weight = "regular", Fit = true })
@@ -269,15 +265,14 @@ local function drawList(entry: any?)
 			Text = "", AutoButtonColor = not on, BorderSizePixel = 0, BackgroundColor3 = if on then C.light else C.panel,
 			Position = UDim2.fromOffset(0, (i - 1) * ROW), Size = UDim2.fromOffset(LIST - 14, ROW - 5),
 		}, list)
-		Ui.round(row, 4)
 		if on then
-			Ui.box(row, 0, 6, 4, ROW - 17, bright)
+			Ui.box(row, 0, 0, 6, ROW - 5, C.accent)
 		end
 		local ok = fits(p, entry)
 		Ui.head(row, 12, 6, 41, p.id)
 		Ui.text(row, { Text = p.name, X = 64, Y = 3, W = if filter == "saved" then 142 else 176, Size = 28, Fit = true, Color = if ok then C.text else C.muted })
 		Ui.text(row, { Text = Util.position(p), X = 64, Y = 29, W = 176, Size = 19, Color = C.muted, Weight = "regular" })
-		Ui.text(row, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = 244, Y = 3, W = 116, Size = 28, Align = "Right", Color = if not ok then C.bad elseif p.stars then bright else C.muted })
+		Ui.text(row, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = 244, Y = 3, W = 116, Size = 28, Align = "Right", Color = if not ok then C.bad elseif p.stars then C.text else C.muted })
 		local stat = if not ok then "Over your cap"
 			elseif p.rookie then "First season"
 			elseif p.keeper then `{Util.commas(p.sv)} saves`
@@ -285,7 +280,7 @@ local function drawList(entry: any?)
 		Ui.text(row, { Text = stat, X = 244, Y = 29, W = 116, Size = 19, Align = "Right", Color = if ok then C.muted else C.bad, Weight = "regular" })
 		local save = Ui.new("TextButton", {
 			Text = if savedAt(p.id) then "★" else "☆", BackgroundTransparency = 1, FontFace = Ui.fonts.bold, TextSize = 30,
-			TextColor3 = if savedAt(p.id) then C.accent else C.muted, Position = UDim2.fromOffset(LIST - 52, 0), Size = UDim2.fromOffset(38, ROW - 5),
+			TextColor3 = if savedAt(p.id) then C.text else C.muted, Position = UDim2.fromOffset(LIST - 52, 0), Size = UDim2.fromOffset(38, ROW - 5),
 		}, row)
 		save.Activated:Connect(function()
 			local at = savedAt(p.id)
@@ -329,17 +324,15 @@ local function drawDetail(entry: any?, p: any?)
 		Ui.text(detail, { Text = "Choose a player to see everything about them.", X = 0, Y = h / 2 - 20, W = w, Size = 34, Align = "Center", Color = C.muted, Weight = "medium", Fit = true })
 		return
 	end
-	local bright = if entry then Util.bright(entry.team) else C.accent
 	local profile = profiles[p.id]
 	-- Who they are.
-	local face = Ui.box(detail, 0, 0, 190, 190, C.panel)
+	local face = Ui.box(detail, 0, 0, 190, 190, C.light)
 	face.BackgroundColor3 = if entry then Util.block(entry.team) else C.light
 	Ui.avatar(face, 0, 0, 190, p.id)
 	Ui.text(detail, { Text = p.name, X = 208, Y = -4, W = w - 208, Size = 66, Fit = true })
-	local place = Ui.box(detail, 208, 66, 200, 32, C.light)
-	Ui.round(place, 4)
-	Ui.text(place, { Text = string.upper(Util.position(p)), X = 10, Y = 0, W = 180, H = 32, Size = 24, Align = "Center", Fit = true })
-	Ui.stars(detail, 424, 67, 30, p.stars, C.accent)
+	local place = Ui.box(detail, 208, 66, 200, 32, C.dark)
+	Ui.text(place, { Text = string.upper(Util.position(p)), X = 10, Y = 0, W = 180, H = 32, Size = 24, Align = "Center", Color = C.white, Fit = true })
+	Ui.stars(detail, 424, 67, 30, p.stars)
 	if not profile then
 		Ui.text(detail, { Text = if profile == false then "Loading their history..." else "Their history didn't load. Choose them again to retry.", X = 208, Y = 112, W = w - 208, Size = 28, Color = C.muted, Weight = "medium" })
 		return
@@ -348,7 +341,7 @@ local function drawDetail(entry: any?, p: any?)
 	local seasons = career.seasons or 0
 	local about = if seasons == 0 then "First FBL season" else `{seasons} season{if seasons == 1 then "" else "s"}, {Util.commas(career.gp or 0)} games`
 	if profile.teams then
-		about ..= `  ·  {table.concat(profile.teams, " ", 1, math.min(#profile.teams, 9))}`
+		about ..= `. Played for {table.concat(profile.teams, ", ", 1, math.min(#profile.teams, 9))}`
 	end
 	Ui.text(detail, { Text = about, X = 208, Y = 106, W = w - 208, Size = 27, Color = C.muted, Weight = "medium", Fit = true })
 	local more = {}
@@ -373,7 +366,7 @@ local function drawDetail(entry: any?, p: any?)
 	for i, k in keys do
 		local t = Ui.box(detail, (i - 1) * (tw + 8), 202, tw, 88, if i == 1 then C.accent else C.panel)
 		local ink = if i == 1 then Util.ink(C.accent) else C.text
-		Ui.box(t, 0, 0, tw, 4, if i == 1 then C.white else C.light)
+		Ui.box(t, 0, 0, tw, 3, C.text)
 		Ui.text(t, { Text = Util.commas(career[k[1]] or 0), X = 10, Y = 6, W = tw - 20, Size = 46, Color = ink })
 		Ui.text(t, { Text = k[2], X = 10, Y = 56, W = tw - 20, Size = 21, Color = if i == 1 then ink else C.muted, Fit = true })
 		local rank = ranks[k[1]]
@@ -392,7 +385,7 @@ local function drawDetail(entry: any?, p: any?)
 		}, detail)
 	end
 	local honors = PlayerCard.honors(profile)
-	Ui.text(detail, { Text = "ACCOLADES", X = 0, Y = y, W = half, Size = 28, Color = bright })
+	Ui.text(detail, { Text = "ACCOLADES", X = 0, Y = y, W = half, Size = 30 })
 	local left = scroller(0, half, math.max(#honors, 1), 27)
 	if #honors == 0 then
 		Ui.text(left, { Text = "None yet", X = 0, Y = 0, W = half, Size = 25, Color = C.muted, Weight = "medium" })
@@ -401,14 +394,16 @@ local function drawDetail(entry: any?, p: any?)
 		Ui.text(left, { Text = text, X = 0, Y = (i - 1) * 27, W = half - 14, Size = 25, Weight = "medium", Fit = true })
 	end
 
+	Ui.rule(detail, 0, y + 30, half, C.text)
 	local columns = if (career.sv or 0) > 0 then { "gp", "pts", "ast", "tka", "int", "sv", "ga" } else { "gp", "pts", "ast", "tka", "int" }
 	local x0 = half + 14
 	local rw = w - x0
-	Ui.text(detail, { Text = "SEASONS", X = x0, Y = y, W = 120, Size = 28, Color = bright })
+	Ui.text(detail, { Text = "SEASONS", X = x0, Y = y, W = 120, Size = 30 })
 	local cw = (rw - 120 - 10) / #columns
 	for c, k in columns do
 		Ui.text(detail, { Text = string.upper(k), X = x0 + 110 + (c - 1) * cw, Y = y + 5, W = cw, Size = 22, Align = "Right", Color = C.muted, Weight = "medium" })
 	end
+	Ui.rule(detail, x0, y + 30, rw, C.text)
 	local rows = profile.rows or {}
 	local right = scroller(x0, rw, math.max(#rows, 1), 27)
 	if #rows == 0 then
@@ -416,9 +411,7 @@ local function drawDetail(entry: any?, p: any?)
 	end
 	for i, r in rows do
 		local ry = (i - 1) * 27
-		if i % 2 == 0 then
-			Ui.box(right, 0, ry, rw - 8, 27, C.panel)
-		end
+		Ui.rule(right, 0, ry + 25, rw - 8)
 		Ui.text(right, { Text = r.label, X = 4, Y = ry, W = 50, Size = 24, Color = C.muted, Weight = "medium" })
 		Ui.text(right, { Text = r.t, X = 56, Y = ry, W = 60, Size = 24 })
 		for c, k in columns do
@@ -443,12 +436,13 @@ end
 
 local function drawFoot(entry: any?, p: any?)
 	foot:ClearAllChildren()
-	Ui.box(foot, 0, 0, W, FOOT, C.black)
+	Ui.box(foot, 0, 0, W, FOOT, C.panel)
+	Ui.rule(foot, 0, 0, W, C.text)
 	local live = canPickNow()
 	if confirming and p and live then
 		local slot = state.draft.slots[state.draft.current]
 		Ui.text(foot, { Text = `Draft {p.name} {string.lower(Util.ordinal(slot.overall))} overall?`, X = 20, Y = 0, W = W - 540, H = FOOT, Size = 40, Fit = true })
-		button(foot, "NOT YET", W - 500, 12, 170, FOOT - 24, 28, C.light, function()
+		button(foot, "NOT YET", W - 500, 12, 170, FOOT - 24, 28, C.dark, function()
 			confirming = false
 			render()
 		end)
@@ -505,8 +499,8 @@ render = function()
 	drawFoot(entry, p)
 	for name, b in chips do
 		local on = name == `filter:{filter}` or name == `sort:{sort}`
-		b.BackgroundColor3 = if on then C.accent else C.light
-		b.TextColor3 = if on then Util.ink(C.accent) else C.text
+		b.BackgroundColor3 = if on then C.dark else C.light
+		b.TextColor3 = if on then C.white else C.text
 	end
 end
 
@@ -596,12 +590,14 @@ function DraftRoom.step(t: number)
 		local left = Screens.timeLeft(t)
 		local d = state.draft
 		clock.Text = if d.phase == "live" or d.phase == "paused" then Util.clock(left) else ""
-		clock.TextColor3 = if d.phase == "live" and left <= 10 then C.bad else C.text
+		if clockBox then
+			clockBox.BackgroundColor3 = if d.phase == "live" and not d.pickIn and left <= 10 then C.bad else C.dark
+		end
 	end
 end
 
 function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextButton)
-	local frame = Ui.box(gui, 0, 0, W, H, C.bg, 0.02)
+	local frame = Ui.box(gui, 0, 0, W, H, C.bg)
 	window = frame
 	Players.LocalPlayer:GetAttributeChangedSignal("DraftPhoto"):Connect(function()
 		if state and state.draft and state.rosters and state.prospects and state.screen then
@@ -624,14 +620,13 @@ function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextBu
 	fit()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 
-	header = Ui.box(frame, 0, 0, W, HEAD, C.black)
+	header = Ui.box(frame, 0, 0, W, HEAD, C.dark)
 	header.ClipsDescendants = true
 	search = Ui.new("TextBox", {
 		PlaceholderText = "Search players still on the board", PlaceholderColor3 = C.muted, Text = "", ClearTextOnFocus = false,
 		Position = UDim2.fromOffset(14, HEAD + 12), Size = UDim2.fromOffset(LIST - 14, 38), BackgroundColor3 = C.panel, BorderSizePixel = 0,
-		TextColor3 = C.text, FontFace = Ui.fonts.regular, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.text, FontFace = Ui.fonts.regular, TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left,
 	}, frame)
-	Ui.round(search, 4)
 	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, search)
 	search:GetPropertyChangedSignal("Text"):Connect(function()
 		render()
@@ -639,7 +634,7 @@ function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextBu
 	local function chipRow(kind: string, y: number, options: { any }, set: (string) -> ())
 		local cw = (LIST - 14 - (#options - 1) * 5) / #options
 		for i, o in options do
-			local b = button(frame, o[2], 14 + (i - 1) * (cw + 5), y, cw, 28, 19, C.light, function()
+			local b = button(frame, o[2], 14 + (i - 1) * (cw + 5), y, cw, 28, 17, C.light, function()
 				set(o[1])
 				render()
 			end)
