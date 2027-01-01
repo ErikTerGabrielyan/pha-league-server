@@ -10,6 +10,7 @@ const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.Manage
 
 const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
 const moveOption = (o) => o.setName('move').setDescription('Only for one kind of move').addChoices(...Object.entries(MOVES).map(([value, name]) => ({ name, value })));
+const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
@@ -339,13 +340,22 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('off').setDescription('Go back to plain posts'))
     .addSubcommand((s) =>
       s
-        .setName('background')
-        .setDescription('Switch the background: pick a look or attach your own picture')
-        .addStringOption((o) => o.setName('look').setDescription('A built-in background').addChoices(...Object.entries(LOOKS).map(([value, name]) => ({ name, value }))))
-        .addAttachmentOption((o) => o.setName('image').setDescription('Your own picture, best at 1200 by 240 pixels'))
-        .addStringOption(moveOption)
+        .setName('add')
+        .setDescription('Add a background to the group a kind of move picks from at random')
+        .addStringOption(whichMove)
+        .addStringOption((o) => o.setName('background').setDescription('A built-in texture or picture').addChoices(...Object.entries(LOOKS).map(([value, name]) => ({ name, value }))))
+        .addAttachmentOption((o) => o.setName('image').setDescription('Or your own picture, best at 1200 by 240 pixels'))
+        .addBooleanOption((o) => o.setName('keep_colors').setDescription("Keep your picture's own colors instead of the team's (default no)"))
     )
-    .addSubcommand((s) => s.setName('preview').setDescription('See a sample bar, only you, without posting it').addStringOption(moveOption)),
+    .addSubcommand((s) =>
+      s
+        .setName('remove')
+        .setDescription('Take a background out of a group')
+        .addStringOption(whichMove)
+        .addStringOption((o) => o.setName('background').setDescription('Its name, as /move-bars status shows it').setRequired(true).setMaxLength(60))
+    )
+    .addSubcommand((s) => s.setName('reset').setDescription('Go back to the backgrounds the bars came with').addStringOption(moveOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See samples, only you, without posting them').addStringOption(moveOption)),
 
   new SlashCommandBuilder()
     .setName('media')

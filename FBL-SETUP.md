@@ -83,8 +83,10 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
 | Stop either one | `/posts off` |
 | Put a picture bar on every move in #transactions | `/move-bars on` (add `signups:False` to leave out new sign-ups) |
-| Switch the bars' background | `/move-bars background look:...` or attach your own `image` (1200 by 240 fits best). Add `move:` for one kind of move |
-| See a sample bar without posting it | `/move-bars preview` |
+| See which backgrounds each kind of move picks from | `/move-bars status` |
+| Add a background to a group | `/move-bars add move:... background:...` or attach your own `image` (1200 by 240 fits best). It takes the team's colors unless you set `keep_colors:True` |
+| Take one out, or go back to the ones it came with | `/move-bars remove move:... background:...`, `/move-bars reset` |
+| See sample bars without posting them | `/move-bars preview` (add `move:` to see that kind's whole group) |
 | Go back to plain move posts | `/move-bars off` |
 | Open season signups | `/signups open` |
 | See who signed up | `/signups list` |

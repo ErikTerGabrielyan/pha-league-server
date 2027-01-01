@@ -14,13 +14,13 @@ import { createOffice } from '../src/office.js';
 import { createDraft } from '../src/draft.js';
 import { createHub } from '../src/hub.js';
 import { createSignups } from '../src/signups.js';
-import { createMedia, pruneCache, wireMedia } from '../src/media.js';
+import { PICTURES, createMedia, pruneCache, wireMedia } from '../src/media.js';
 import { createSettings } from '../src/settings.js';
 import { config } from '../src/config.js';
 import { checkSetup } from '../src/bot/check-setup.js';
 import { leagueHandlers } from '../src/bot/league-commands.js';
 import { postPlainPick, wireOfficeEvents } from '../src/bot/office-bot.js';
-import { barsStatus, handleMoveBars, setUpBars } from '../src/bot/move-bars.js';
+import { GROUPS, LOOKS, barsStatus, handleMoveBars, setUpBars } from '../src/bot/move-bars.js';
 
 const seed = (f) => JSON.parse(fs.readFileSync(new URL(`../seed/${f}`, import.meta.url), 'utf8'));
 const quiet = { log() {}, warn() {}, error() {} };
@@ -191,30 +191,74 @@ test('a sign-up is posted once: not for changes, not for leaving and coming back
   assert.equal(sent.length, 1);
 });
 
-test('backgrounds: a built-in look, one per kind of move, or your own picture', async () => {
-  await bars({ sub: 'background', look: 'playbook' });
-  await bars({ sub: 'background', look: 'away', move: 'trade' });
-  const look = async (type) => { const i = await bars({ sub: 'preview', move: type }); assert.equal(i.files.length, 1); return drawn.at(-1).d.bars[0].background; };
-  assert.equal(await look('sign'), 'playbook');
-  assert.equal(await look('trade'), 'away');
+const shown = async (type) => { const i = await bars({ sub: 'preview', move: type }); assert.equal(i.files.length, 1); return drawn.at(-1).d.bars.map((b) => b.background); };
+
+test('each kind of move picks from its own group at random, never the same one twice in a row', async () => {
+  const pictures = Object.keys(PICTURES);
+  const names = Object.values(GROUPS).flat();
+  assert.equal(new Set(names).size, names.length); // no background belongs to two kinds
+  const html = fs.readFileSync(new URL('../media/templates/move.html', import.meta.url), 'utf8');
+  for (const n of names) {
+    assert.ok(LOOKS[n], n);
+    if (pictures.includes(n)) assert.ok(fs.existsSync(new URL(`../media/assets/bar-backgrounds/${n}.jpg`, import.meta.url)), n);
+    else assert.match(html, new RegExp(`^  ${n}: \\(primary`, 'm'));
+  }
+  const nameOf = (b) => b.src?.match(/([\w-]+)\.jpg$/)[1] ?? b;
+  const used = { trade: [], release: [] };
+  for (let n = 0; n < 12; n++) {
+    await bars({ sub: 'preview' });
+    const row = drawn.at(-1).d.bars;
+    assert.deepEqual(row.map((b) => b.type), ['signup', 'draft', 'sign', 'trade', 'release']);
+    for (const b of row) assert.ok(GROUPS[b.type].includes(nameOf(b.background)), `${b.type} ${nameOf(b.background)}`);
+    for (const t of Object.keys(used)) used[t].push(nameOf(row.find((b) => b.type === t).background));
+  }
+  for (const list of Object.values(used)) list.forEach((x, n) => assert.notEqual(x, list[n - 1]));
+  assert.equal(sent.length, 0);
+});
+
+test('an old setting from before the groups still turns bars on', async () => {
+  const now = await settings.get('move_bars');
+  await settings.set('move_bars', { on: true, signups: true, look: 'playbook', looks: { trade: 'away' } });
+  assert.deepEqual(await settings.moveBars(), { on: true, signups: true, groups: {} });
+  await settings.set('move_bars', now);
+});
+
+test('staff add, remove and reset backgrounds, with their own pictures recolored unless they say not to', async () => {
+  assert.match((await bars({ sub: 'add', move: 'trade', background: 'confetti' })).said, /pick from: Playbook, Swap arrows, Split, Field from above, Confetti/);
+  assert.deepEqual((await shown('trade')).at(-1), 'confetti');
+  assert.equal((await shown('sign')).length, 4); // the other groups stay as they were
+  assert.match((await bars({ sub: 'add', move: 'trade', background: 'confetti' })).said, /already use/);
+  await bars({ sub: 'remove', move: 'trade', background: 'field from above' });
+  assert.deepEqual(await shown('trade'), ['playbook', 'swap', 'split', 'confetti']);
 
   const srv = http.createServer((_q, r) => r.end('PICTURE')).listen(0);
   await new Promise((r) => srv.once('listening', r));
   const url = `http://127.0.0.1:${srv.address().port}/bg.png`;
-  assert.match((await bars({ sub: 'background', image: { url, size: 9, contentType: 'text/html' } })).said, /PNG/);
-  assert.match((await bars({ sub: 'background', image: { url, size: 9e6, contentType: 'image/png' } })).said, /4 MB/);
-  await bars({ sub: 'background', image: { url, size: 7, contentType: 'image/png' } });
-  assert.equal(await look('trade'), `data:image/png;base64,${Buffer.from('PICTURE').toString('base64')}`); // for all moves, so the trade choice went
-  // Clearing out the cache never takes staff's picture with it.
+  assert.match((await bars({ sub: 'add', move: 'trade', image: { url, size: 9, contentType: 'text/html' } })).said, /PNG/);
+  assert.match((await bars({ sub: 'add', move: 'trade', image: { url, size: 9e6, contentType: 'image/png' } })).said, /4 MB/);
+  await bars({ sub: 'add', move: 'trade', image: { url, size: 7, contentType: 'image/png' } });
+  await bars({ sub: 'add', move: 'trade', keep_colors: true, image: { url, size: 7, contentType: 'image/png' } });
+  const src = `data:image/png;base64,${Buffer.from('PICTURE').toString('base64')}`;
+  assert.deepEqual((await shown('trade')).slice(-2), [{ src, recolor: true }, { src, recolor: false }]);
+  // Clearing out the cache never takes staff's pictures with it.
   const old = path.join(media.dir, 'games');
   fs.mkdirSync(old, { recursive: true });
   fs.writeFileSync(path.join(old, 'x.png'), 'x');
   pruneCache(media.dir, 0);
   assert.equal(fs.existsSync(old), false);
-  assert.match(await look('trade'), /^data:/);
-  await bars({ sub: 'background', look: 'breakaway' });
+  assert.equal((await shown('trade')).length, 6);
+  const saved = () => fs.readdirSync(path.join(media.dir, 'bar-backgrounds')).length;
+  assert.equal(saved(), 2);
+  await bars({ sub: 'remove', move: 'trade', background: 'Your picture 1' });
+  assert.equal(saved(), 1);
+  assert.match((await bars({ sub: 'status' })).said, /\*\*Trades\*\*: Playbook, Swap arrows, Split, Confetti, Your picture 1 \(own colors\)/);
   srv.close();
-  assert.deepEqual(fs.readdirSync(path.join(media.dir, 'bar-backgrounds')), []);
+  await bars({ sub: 'reset' });
+  assert.equal(saved(), 0);
+  assert.equal((await shown('trade')).length, 4);
+  for (const b of ['swap', 'split', 'overhead']) await bars({ sub: 'remove', move: 'trade', background: b });
+  assert.match((await bars({ sub: 'remove', move: 'trade', background: 'playbook' })).said, /only background/);
+  await bars({ sub: 'reset', move: 'trade' });
   assert.equal(sent.length, 0);
 });
 

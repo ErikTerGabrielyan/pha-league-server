@@ -69,6 +69,8 @@ export function mediaDir() {
 
 /** Staff's own bar backgrounds. They live beside the cache but can't be drawn again, so pruning leaves them alone. */
 export const BACKGROUNDS_DIR = 'bar-backgrounds';
+/** The pictures that come with the bars, in media/assets/bar-backgrounds. */
+export const PICTURES = { sunset: 'Stadium at sunset', stadium: 'Stadium from above', 'draft-hall': 'Draft hall', 'war-room': 'Draft table', net: 'Net', pitch: 'Field', overhead: 'Field from above', 'empty-seats': 'Empty seats', bench: 'Bench' };
 
 /** Delete the oldest cached folders/files until the cache is under the cap (default 100 MB). */
 export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) {
@@ -402,10 +404,11 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
 
   /**
    * Bars for #transactions, one per move, stacked in one image. moves: [{ type, player, robloxUserId, team, from,
-   * role, round, pick, season }] with team objects. background: a built-in look or the path of an image.
+   * role, round, pick, season, background }] with team objects. background: { look } for a built-in one, or
+   * { file, recolor } for an image, which takes the team's colors unless recolor is false.
    * Every call gets a file of its own, so two moves at once can't swap pictures. The caller deletes it.
    */
-  async function renderBars(moves, { background = 'breakaway' } = {}) {
+  async function renderBars(moves) {
     const teams = {};
     const teamOut = (t) => {
       if (!t) return null;
@@ -416,10 +419,13 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       return t.code;
     };
     const faces = config.robloxLookup === false ? [] : await load('avatars.js').headshots(moves.map((m) => ({ id: m.robloxUserId, name: m.player })));
-    const look = path.isAbsolute(background) ? `data:image/${path.extname(background).slice(1).replace('jpg', 'jpeg')};base64,${fs.readFileSync(background).toString('base64')}` : background;
+    const backgroundOut = ({ look = 'breakaway', file, recolor = true } = {}) => {
+      if (file) return { src: `data:image/${path.extname(file).slice(1).replace('jpg', 'jpeg')};base64,${fs.readFileSync(file).toString('base64')}`, recolor };
+      return PICTURES[look] ? { src: `../assets/bar-backgrounds/${look}.jpg`, recolor } : look;
+    };
     const bars = moves.map((m, i) => {
       const team = teamOut(m.team), from = teamOut(m.from);
-      return { id: `bar${i}`, type: m.type, player: m.player, avatar: faces[i] ?? null, background: look, team, from, to: team, role: m.role ?? null, round: m.round ?? null, pick: m.pick ?? null, season: m.season ?? null };
+      return { id: `bar${i}`, type: m.type, player: m.player, avatar: faces[i] ?? null, background: backgroundOut(m.background), team, from, to: team, role: m.role ?? null, round: m.round ?? null, pick: m.pick ?? null, season: m.season ?? null };
     });
     const file = path.join(dir, 'bars', `${crypto.randomUUID()}.png`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
