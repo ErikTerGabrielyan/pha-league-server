@@ -2,7 +2,7 @@
 // (the PHA game and the hub/Front Office place), so a move made in one shows up in the others right away.
 // Every change also fires an event ('schedule', 'offer', 'transaction') that the bot turns into Discord posts and DMs.
 import { EventEmitter } from 'node:events';
-import { LeagueError } from './league.js';
+import { LeagueError, notPlayedYet } from './league.js';
 
 export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
 const MAX_OPEN_REQUESTS = 10;
@@ -179,7 +179,7 @@ export function createOffice(db, league, linking, opts = {}) {
 
   /** Upcoming games (and ones live now), soonest first. team = code to filter. */
   async function upcoming({ team, limit = 20, includeLive = true } = {}) {
-    const q = db('games').whereIn('status', includeLive ? ['scheduled', 'live'] : ['scheduled']);
+    const q = db('games').whereIn('status', includeLive ? ['scheduled', 'live'] : ['scheduled']).where(notPlayedYet(db));
     if (team) {
       const t = await league.getTeam(team);
       q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));

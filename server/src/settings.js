@@ -40,7 +40,11 @@ export function createSettings(db) {
     await set('draft_pool', who);
   }
 
-  return { get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  /** The media bot's switch. The channel is remembered while it's off. */
+  const mediaBot = async () => ({ on: false, channel: '', ...(await get('media_bot')) });
+  const setMediaBot = async (patch) => set('media_bot', { ...(await mediaBot()), ...patch });
+
+  return { mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */

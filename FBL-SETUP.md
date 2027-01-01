@@ -70,6 +70,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | See what the bot posts and where | `/posts status` |
 | See the graphics without posting them | `/posts preview` |
 | Post score graphics and recaps | `/posts on what:Score graphics and recaps channel:#...` |
+| Have the bot cover season games by itself | `/media on channel:#...` (then `/media status`) |
+| See what the media bot would post | `/media preview` |
 | Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
 | Stop either one | `/posts off` |
 | Open season signups | `/signups open` |

@@ -29,10 +29,46 @@ final score image, plus the box score and POTG attached. It posts only the first
 never posts for `/import-results` backfills. A corrected or re-sent result refreshes the cached images but doesn't
 post again. The bot needs Send Messages, Embed Links and Attach Files in that channel.
 
+## The media bot (season games only)
+
+`/media on channel:#...` has the bot cover actual season games by itself. It is off until staff turn it on.
+
+| Post | When |
+| --- | --- |
+| Matchup preview | up to 3 hours before a game on `/schedule`: records, streaks, the season series, players to watch |
+| Recap | after the game: the three images above, with league storylines |
+| Weekly roundup | Mondays at noon Eastern: Players of the Week, standings, and the week in a few lines |
+
+A game is covered when the current season isn't a test season, both teams are in the league now, and the result matches a game on
+`/schedule`: the same two teams, up to 5 hours after its start time (or an hour early). Every game those teams play that night counts.
+Anything the arena calls a scrimmage never reaches the server as a result. `/media on` during a test season is fine: it waits, and
+starts once `/new-season` makes a real one.
+
+- `/media status`: the switch, and the last posts and skipped games with the reason
+- `/media preview`: see a recap, matchup or roundup privately, test season or not
+- `/media post`: post a skipped game by hand
+- `/media off`
+
+A covered game isn't posted again by `/posts on what:Score graphics and recaps`; that one still handles the games the media bot leaves
+alone. A corrected result edits the post. If the images can't be made, the words go out without them. A post Discord refuses is tried
+up to three times. `/import-results` never posts. What was posted is kept in the `media_posts` table.
+
+Owners can put a game on `/schedule` between themselves with `/gm game`, and those count as season games too. For a friendly, leave it
+off the schedule or set the arena to Scrimmage.
+
+Results now point at their schedule entry (`games.schedule_id`), and a played entry leaves `/schedule list`, the hub and `/public/live`.
+
+### Storylines
+
+`server/src/storylines.js` works these out from saved games, with no AI: win and losing streaks, streaks ended, upsets, first wins,
+first place, the night's and the season's series, season highs, scoring streaks, career milestones (test seasons don't count), playing a
+former team, and the biggest win. When live coverage recorded the game and ends on the official score, also comebacks, scoring runs and
+the winning goal.
+
 ## Recaps
 
 With `ANTHROPIC_API_KEY` set, Claude (`claude-opus-5-6`) writes the headline, the recap and 2 to 4 storylines,
-using only the box score. It is told not to invent plays. Without a key, or if the call fails, a built-in template
+using only the box score and the storylines above. It is told not to invent plays. Without a key, or if the call fails, a built-in template
 writes them from the same numbers, so a post always goes out. Set `FBL_RECAP_WRITER=template` to force the template.
 
 ## Running cost

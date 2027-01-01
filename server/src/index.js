@@ -55,6 +55,8 @@ const { healthStatus } = await import('./bot/check-setup.js');
 let bot = null;
 const { createMedia } = await import('./media.js');
 const media = createMedia({ db, league });
+const { createDesk } = await import('./media-desk.js');
+const desk = createDesk({ db, league, media, settings });
 const { createLogos } = await import('./logos.js');
 const app = createApi({ addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot, { backups }), onFinal: (g) => office.announceFinal(g), media });
 app.listen(config.port, () => {
@@ -68,7 +70,7 @@ backups.startDaily();
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office, backups, media, settings }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups, media, desk, settings }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });

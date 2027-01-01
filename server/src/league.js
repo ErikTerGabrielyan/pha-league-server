@@ -33,6 +33,29 @@ export function winnerOf(g) {
   return h > a ? 'home' : a > h ? 'away' : null;
 }
 
+// A result is stamped when it's posted, at the end of the game. Two teams often play a few games in one night.
+const PLAYED_UP_TO_MS = 5 * 3600_000; // after the scheduled start
+const EARLY_MS = 3600_000;
+
+/**
+ * The /schedule entry a result was played for, or null: same two teams (either one at home), around that time.
+ * An entry nobody has played yet comes first, so two entries on one night each get their game.
+ */
+export async function scheduleEntryFor(db, { season, home, away, at }) {
+  const rows = await db('games')
+    .where({ season, status: 'scheduled' })
+    .whereIn('home', [home, away])
+    .whereIn('away', [home, away])
+    .whereBetween('starts_at', [at - PLAYED_UP_TO_MS, at + EARLY_MS])
+    .orderBy('starts_at');
+  if (!rows.length) return null;
+  const played = new Set((await db('games').whereIn('schedule_id', rows.map((r) => r.id)).select('schedule_id')).map((r) => r.schedule_id));
+  return (rows.find((r) => !played.has(r.id)) ?? rows.at(-1)).id;
+}
+
+/** Leaves out /schedule entries that already have a result. */
+export const notPlayedYet = (db) => (q) => q.whereNotIn('id', db('games').whereNotNull('schedule_id').select('schedule_id'));
+
 export function createLeague(db, opts = {}) {
   const now = opts.now ?? (() => Date.now());
   // Tests pass their own; null turns the Roblox lookup off.
@@ -569,6 +592,7 @@ export function createLeague(db, opts = {}) {
       starts_at: existing?.starts_at ?? (r.postedAt ?? now()),
       updated_at: now(),
     };
+    row.schedule_id = existing?.schedule_id ?? (await scheduleEntryFor(db, { season, home: home.code, away: away.code, at: Number(row.starts_at) }));
     // The results tables cut names at 14 characters (FearIsAlwaysNe). Restore the full name when exactly
     // one known player (award winners, rosters, earlier games) starts with it.
     const known = new Set(Object.values(r.awards ?? {}).map((a) => a?.player).filter(Boolean));
@@ -668,8 +692,8 @@ export function createLeague(db, opts = {}) {
     const { number: season } = await currentSeason();
     // The current season's games, and anything live right now.
     const games = await db('games')
-      .where('season', season)
-      .orWhere({ status: 'live' })
+      .where((q) => q.where('season', season).orWhere({ status: 'live' }))
+      .where(notPlayedYet(db))
       .orderBy('starts_at', 'asc');
     const box = await boxFor(games.filter((g) => g.status !== 'scheduled').map((g) => g.id));
     const txs = await db('transactions').where({ season }).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(200);
@@ -941,7 +965,7 @@ export function createLeague(db, opts = {}) {
     const { number: season } = await currentSeason();
     const left = await db('roster').where({ season, team: t.code }).whereNull('left_at').count({ c: '*' }).first();
     if (Number(left?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} still has ${left.c} player(s). Release or trade them first.`);
-    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', ['scheduled', 'live']).count({ c: '*' }).first();
+    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', ['scheduled', 'live']).where(notPlayedYet(db)).count({ c: '*' }).first();
     if (Number(games?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} has ${games.c} upcoming game(s). Cancel them with /schedule cancel first.`);
     await db('teams').where({ code: t.code }).update({ active: false, owner_roblox_id: null });
     return t;

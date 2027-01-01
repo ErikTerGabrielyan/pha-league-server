@@ -343,6 +343,29 @@ export async function migrate(knex) {
     });
   }
 
+  // The /schedule entry a result was played for. Set on the result; the entry itself stays as it was.
+  if (!(await knex.schema.hasColumn('games', 'schedule_id'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('schedule_id', 32).index();
+    });
+  }
+
+  // What the media bot posted, or why it skipped a game. One row per thing, so a restart never posts it twice.
+  if (!(await s.hasTable('media_posts'))) {
+    await s.createTable('media_posts', (t) => {
+      t.string('kind', 10).notNullable(); // recap | preview | weekly
+      t.string('ref', 64).notNullable(); // game ID, game ID + day, or the week's Monday
+      t.string('status', 10).notNullable(); // posting | posted | skipped | failed
+      t.string('note', 300); // why it was skipped or failed
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+      t.string('fingerprint', 40); // of the result it showed, so only a real correction edits the post
+      t.integer('attempts').notNullable().defaultTo(0);
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['kind', 'ref']);
+    });
+  }
+
   // The position a player says they prefer, set in the draft hall.
   if (!(await s.hasTable('player_positions'))) {
     await s.createTable('player_positions', (t) => {

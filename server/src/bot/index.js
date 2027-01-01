@@ -12,6 +12,7 @@ import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
+import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
 import { createSettings } from '../settings.js';
 import { createSignups } from '../signups.js';
@@ -224,7 +225,7 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
@@ -266,6 +267,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       try {
         const field = interaction.options.getFocused(true).name;
         if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
+        else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && (interaction.commandName === 'gm' || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
         else if (league) await leagueAutocomplete(interaction, { league });
       } catch (err) {
@@ -314,6 +316,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
       if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
+      if (interaction.commandName === 'media' && settings) return await handleMedia(interaction, { desk, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
@@ -343,9 +346,10 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, logger });
-  if (media) wireMedia(client, { office, league, db, logger, media, settings, plainPick: (ev) => postPlainPick(client, ev) });
+  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev) });
+  desk?.start(client);
   return client;
 }
