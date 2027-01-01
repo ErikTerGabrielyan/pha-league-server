@@ -687,7 +687,10 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local function finished(r) return string.format("FBL-%s already finished %d-%d, so it can't be restored. That keeps its result from counting twice.", code, r.final.h, r.final.a) end
 		if rec.status == "finished" then return stop(finished(rec)) end
 		if #rec.list == 0 then return stop("FBL-" .. code .. " has no saves yet.") end
-		local e, why = pick(rec.list, spec)
+		local what = code .. spec
+		local c = confirm[p]
+		local sure = c and c.what == what and os.clock() - c.at < CONFIRM_SECONDS
+		local e, why = pick(rec.list, sure and "#" .. c.n or spec) -- (typed again: exactly the save the first message named, not a newer one)
 		if not e then return stop(why) end
 		-- read and check it before changing anything. Without a time or number, a damaged newest save falls back to the one before.
 		local data, bad = nil, "it can't be read"
@@ -706,10 +709,8 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local here = match ~= nil and match.code == code and not NO_GAME[D.state] and D.state ~= "PostGame"
 		local busyHere = not NO_GAME[D.state]
 		local busyThere = rec.owner ~= ME and os.time() - rec.seen < 45
-		local what = code .. spec
-		local c = confirm[p]
-		if (busyHere or busyThere) and not (c and c.what == what and os.clock() - c.at < CONFIRM_SECONDS) then
-			confirm[p] = {what = what, at = os.clock()}
+		if (busyHere or busyThere) and not sure then
+			confirm[p] = {what = what, at = os.clock(), n = e.n}
 			return stop(string.format("That goes back to %s (%s). %s Type it again within %d seconds to do it.", scoreText(e), ago(e.at),
 				busyHere and "The game being played here stops." or "It's still being played in another server, which will stop.", CONFIRM_SECONDS))
 		end

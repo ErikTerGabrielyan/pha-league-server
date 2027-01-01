@@ -256,6 +256,40 @@ test("an exact save number can be picked, and a wrong one is refused", function(
 	eq(b.D.state, "GameRestored", "state") eq(score(b), "0-0", "score")
 end)
 
+test("typing it again restores the save the first message named, even if newer ones came in", function()
+	local a = A.game({jobId = "aaaa-1"})
+	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
+	local c = code(a)
+	local named = newest(c)
+	a.say(a.ref, "/restore FBL-" .. c) M.run(2)
+	A.goal(a, "HomeTip", 1) M.run(3)
+	yes(newest(c).n > named.n and newest(c).h == 4, "a newer save came in")
+	restore(a, c)
+	eq(a.D.state, "GameRestored", "restored: " .. a.last(a.ref)) eq(score(a), "3-0", "score")
+	eq(newest(c).k, named.e .. "_" .. named.n, "the named save")
+	resumePlay(a) a.say(a.ref, "/restore FBL-" .. c) M.run(25) -- too late to count as typed again
+	local n = #a.said.RefOne restore(a, c) yes(a.last(a.ref):find("Type it again", 1, true) and #a.said.RefOne > n, "asks again") eq(a.D.state, "Live", "still live")
+end)
+
+test("timeouts and violations come back with the values they had", function()
+	local a = A.game({jobId = "aaaa-1"})
+	A.hold(a, "HomeTip") M.run(0.5) a.say(a.p.HomeTip, "timeout") A.to(a, "Timeout", 5) A.to(a, "Live") M.run(2)
+	for _ = 1, 2 do
+		M.as(a, function() a.D.pending = {kind = "traveling", team = "Away", player = a.p.AwayTip, offense = "Home"} end)
+		A.to(a, "DeadBall", 5) A.to(a, "Live") M.run(2)
+	end
+	M.run(12)
+	local c = code(a)
+	local d = M.raw.decode(M.disk[saveKey(c, newest(c))])
+	eq(d.home.timeouts, 2, "saved home timeouts") eq(d.away.timeouts, 3, "saved away timeouts") eq(d.away.violations, 2, "saved violations") eq(d.home.violations, 0, "home violations")
+	a.crash() M.run(60)
+	local b = fresh("bbbb-2") restore(b, c) resumePlay(b)
+	for _ = 1, 3 do A.goal(b, "HomeTip", 3) A.to(b, "Live") M.run(12) end
+	finishGame(b)
+	local r = b.results[1]
+	eq(r.home.timeouts, 1, "home timeouts used") eq(r.away.timeouts, 0, "away") eq(r.away.vio, 2, "away violations") eq(r.home.vio, 0, "home violations")
+end)
+
 test("only officials can use it", function()
 	local a = A.game({jobId = "aaaa-1"})
 	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
