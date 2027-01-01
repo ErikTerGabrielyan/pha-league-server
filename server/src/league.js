@@ -50,10 +50,21 @@ export async function scheduleEntryFor(db, { id, season, home, away, at }) {
     .whereIn('away', [home, away])
     .whereBetween('starts_at', [at - PLAYED_UP_TO_MS, at + EARLY_MS])
     .orderBy('starts_at');
-  if (!rows.length || rows.some((r) => r.id === id)) return null;
+  if (!rows.length) {
+    // The two teams played a postponed game without setting its new time first.
+    const late = await db('games').where({ season, status: 'postponed' }).whereIn('home', [home, away]).whereIn('away', [home, away]).where(notPlayedYet(db)).orderBy('starts_at').first();
+    return late && late.id !== id ? late.id : null;
+  }
+  if (rows.some((r) => r.id === id)) return null;
   const played = new Set((await db('games').whereIn('schedule_id', rows.map((r) => r.id)).select('schedule_id')).map((r) => r.schedule_id));
   return (rows.find((r) => !played.has(r.id)) ?? rows.at(-1)).id;
 }
+
+/**
+ * A game not played yet is 'scheduled' (everyone sees it), 'planned' (built, but its week isn't released, so only
+ * staff see it) or 'postponed' (waiting for a new time; starts_at is the old one). Anything public reads 'scheduled'.
+ */
+export const TO_PLAY = ['scheduled', 'planned', 'postponed'];
 
 /** Leaves out /schedule entries that already have a result. */
 export const notPlayedYet = (db) => (q) => q.whereNotIn('id', db('games').whereNotNull('schedule_id').select('schedule_id'));
@@ -699,6 +710,7 @@ export function createLeague(db, opts = {}) {
     // The current season's games, and anything live right now.
     const games = await db('games')
       .where((q) => q.where('season', season).orWhere({ status: 'live' }))
+      .whereNotIn('status', ['planned', 'postponed'])
       .where(notPlayedYet(db))
       .orderBy('starts_at', 'asc');
     const box = await boxFor(games.filter((g) => g.status !== 'scheduled').map((g) => g.id));
@@ -971,8 +983,8 @@ export function createLeague(db, opts = {}) {
     const { number: season } = await currentSeason();
     const left = await db('roster').where({ season, team: t.code }).whereNull('left_at').count({ c: '*' }).first();
     if (Number(left?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} still has ${left.c} player(s). Release or trade them first.`);
-    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', ['scheduled', 'live']).where(notPlayedYet(db)).count({ c: '*' }).first();
-    if (Number(games?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} has ${games.c} upcoming game(s). Cancel them with /schedule cancel first.`);
+    const games = await db('games').where((q) => q.where({ home: t.code }).orWhere({ away: t.code })).whereIn('status', [...TO_PLAY, 'live']).where(notPlayedYet(db)).count({ c: '*' }).first();
+    if (Number(games?.c ?? 0) > 0) throw new LeagueError('conflict', `${t.name} has ${games.c} upcoming game(s). Cancel them with /schedule cancel, or take back a built season with /schedule clear, first.`);
     await db('teams').where({ code: t.code }).update({ active: false, owner_roblox_id: null });
     return t;
   }

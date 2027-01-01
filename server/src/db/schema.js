@@ -158,7 +158,7 @@ export async function migrate(knex) {
       t.integer('week');
       t.string('home', 6).notNullable();
       t.string('away', 6).notNullable();
-      t.string('status', 10).notNullable().defaultTo('scheduled'); // scheduled | live | final
+      t.string('status', 10).notNullable().defaultTo('scheduled'); // planned | scheduled | postponed | live | final (TO_PLAY in league.js)
       t.integer('home_score').notNullable().defaultTo(0);
       t.integer('away_score').notNullable().defaultTo(0);
       t.integer('period');
@@ -244,7 +244,7 @@ export async function migrate(knex) {
       t.string('to_player', 20); // sign: Roblox user ID of the player who answers
       t.string('game_id', 32); // move
       t.text('payload'); // JSON: sign {name, stars, role} | trade {give:[ids], get:[ids]} | move {at}
-      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | withdrawn | expired | void
+      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | countered | withdrawn | expired | void
       t.string('made_by', 64);
       t.bigInteger('created_at').notNullable();
       t.bigInteger('expires_at').notNullable();

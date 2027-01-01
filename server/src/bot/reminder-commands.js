@@ -7,7 +7,7 @@ import { lacking } from './post-commands.js';
 import { theme } from './theme.js';
 
 const only = (i, content) => i.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-const KIND = { checkin: 'Check-in', last_call: 'Last call' };
+const KIND = { checkin: 'Check-in', last_call: 'Last call', tipoff: 'Tip-off', today: 'Games today' };
 const hoursText = (h) => `${h} hour${h === 1 ? '' : 's'}`;
 
 export async function handleReminders(interaction, { reminders, settings }) {
@@ -81,4 +81,31 @@ export async function reminderAutocomplete(interaction, { office, league, db }) 
     value: g.id,
   }));
   await interaction.respond(choices.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 25));
+}
+
+/** /game-times: where changed times, each day's games and the tip-off posts go. */
+export async function handleGameTimes(interaction, { reminders, settings }) {
+  if (!isStaff(interaction)) return only(interaction, `Only ${config.transactionRoleNames.join(' or ')} can use /game-times.`);
+  const sub = interaction.options.getSubcommand();
+  if (sub === 'off') {
+    await settings.setGameTimes({ channel: '' });
+    return only(interaction, `Game time posts are off.${config.scheduleChannelId ? ` Changed games are posted in <#${config.scheduleChannelId}> again.` : ''}`);
+  }
+  if (sub === 'preview') {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    return interaction.editReply((await reminders.tipoffPreview(interaction.channel)) ?? 'Nothing is scheduled, so there is no tip-off post to show yet.');
+  }
+  const channel = interaction.options.getChannel('channel', true);
+  if (config.resultsChannelIds.includes(channel.id)) return only(interaction, `<#${channel.id}> is where the game posts results. Pick another channel for game times.`);
+  const lacks = lacking(channel, interaction.guild.members.me, true);
+  if (lacks.length) return only(interaction, `I can't post in <#${channel.id}> yet. Give me ${lacks.join(', ')} there, then try again.`);
+  const was = await settings.gameTimes();
+  const minutes = interaction.options.getInteger('minutes') ?? was.minutes;
+  const ping = interaction.options.getBoolean('ping') ?? was.ping;
+  await settings.setGameTimes({ channel: channel.id, minutes, ping });
+  const { season } = await reminders.status();
+  return only(
+    interaction,
+    `<#${channel.id}> now gets new times, postponed and cancelled games, each day's games at 10 AM Eastern${minutes ? `, and a tip-off graphic ${minutes} minutes before each game${ping ? ' that pings both teams' : ', without a ping'}` : ''}.${season.test ? ` The daily list and tip-off posts wait until **${season.name}**, a test season, is over.` : ''}`
+  );
 }

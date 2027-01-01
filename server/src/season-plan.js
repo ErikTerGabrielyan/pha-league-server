@@ -1,7 +1,7 @@
 // Works out a season's games from what staff choose: teams, groups, how often teams play and which nights.
 // Pure functions, no database and no Discord. Nothing about the season's shape is fixed here.
 import { LeagueError } from './league.js';
-import { parseLeagueTime } from './office.js';
+import { LEAGUE_TZ, parseLeagueTime } from './office.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_MS = 86_400_000;
@@ -48,7 +48,9 @@ export function parseDay(text) {
   if (!t || t.getUTCMonth() !== +m[2] - 1 || t.getUTCDate() !== +m[3]) throw bad(`"${text}" isn't a date. Write dates as YYYY-MM-DD, like 2027-02-05.`);
   return Math.round(t.getTime() / DAY_MS);
 }
-const dayText = (d) => new Date(d * DAY_MS).toISOString().slice(0, 10);
+/** The league's date at a moment, as parseDay counts days. */
+export const leagueDay = (ms) => parseDay(new Intl.DateTimeFormat('en-CA', { timeZone: LEAGUE_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms));
+export const dayText = (d) => new Date(d * DAY_MS).toISOString().slice(0, 10);
 
 /** Everyone plays everyone once: rounds of pairs, where nobody plays twice in a round. */
 function circle(teams) {

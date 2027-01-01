@@ -279,15 +279,15 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
 
 
   /** The card shown before a game. Not cached: the records on it change with every result. */
-  async function renderMatchup(m) {
+  async function renderMatchup(m, template = 'matchup') {
     const teams = {};
     for (const code of [m.away, m.home]) {
       const t = m.teams[code];
       const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
       teams[code] = rest;
     }
-    const file = path.join(dir, 'matchup.png');
-    await r().render('matchup', { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
+    const file = path.join(dir, `${template}.png`);
+    await r().render(template, { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
     return file;
   }
 
