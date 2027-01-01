@@ -241,7 +241,27 @@ test('trouble: no permission, a failed send, a failed picture', async () => {
   failSend = true;
   assert.match((await tap(D('200'), i.ids[0])).said, /Nothing was used up/);
   failSend = false;
+  // A team's post that is still up stays up when its replacement can't be sent.
+  await act('100', 'lfp_post', { positions: ['Goalkeeper'] });
+  await settle();
+  const old = (await portal.open())[0].id;
+  clock += DAY + 1;
+  i = await run(D('100'), 'lfp', { need: 'Defense' });
+  failSend = true;
+  assert.match((await tap(D('100'), i.ids[0])).said, /Nothing was used up/);
+  failSend = false;
+  assert.deepEqual((await portal.open()).map((p) => p.id), [old]);
+  assert.equal(sent[0].msg.edits.length, 0);
+  sent.length = 0;
   failDraw = true;
+  i = await run(D('100'), 'lfp', { need: 'Defense', message: 'Come play' });
+  assert.match(i.said, /can't draw the picture[^]*Toronto Wizards\*\* are looking[^]*> Come play/);
+  i = await tap(D('100'), i.ids[1]);
+  assert.match(i.said, /can't draw/);
+  assert.match((await tap(D('100'), i.ids[0])).said, /Posted/);
+  assert.match(sent[0].m.content, /> Come play/);
+  await settle();
+  sent.length = 0;
   await act('200', 'lft_post', { position: 'Goalkeeper', note: 'Hello' });
   await settle();
   assert.match(sent[0].m.content, /> Hello/);

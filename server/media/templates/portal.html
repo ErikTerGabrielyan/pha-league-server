@@ -19,15 +19,15 @@
   .round { position: absolute; right: 44px; top: 44px; width: 66px; height: 66px; }
   .name { margin-top: 12px; height: 104px; display: flex; align-items: center; font: 900 104px/1 "Shoulders"; color: #fff; white-space: nowrap; }
   .name span, .big span { transform-origin: left center; }
-  .stars { display: flex; align-items: center; gap: 12px; height: 42px; font: 900 40px/1 "Shoulders"; color: #fff; }
+  .stars { margin-top: 8px; display: flex; align-items: center; gap: 12px; height: 42px; font: 900 40px/1 "Shoulders"; color: #fff; }
   .stars svg { width: 38px; height: 38px; }
   .stars em { font: 700 24px/1 "Barlow"; font-style: normal; color: #b9bdc4; }
-  .spots { display: flex; gap: 10px; margin-top: 16px; height: 60px; }
+  .spots { display: flex; gap: 10px; margin-top: 12px; height: 60px; }
   .spot { display: flex; align-items: center; gap: 12px; padding: 0 24px 2px 18px; font: 800 32px/1 "Barlow"; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); background: #f4f4f2; color: #141414; white-space: nowrap; }
   .spot small { font: 700 20px/1 "Barlow"; opacity: .7; }
   .spot.more { background: #3a3a3a; color: #f4f4f2; }
 
-  .table { margin-top: 18px; border-top: 4px solid var(--hot); background: rgba(255,255,255,.07); }
+  .table { margin-top: 16px; border-top: 4px solid var(--hot); background: rgba(255,255,255,.07); }
   .cap { display: flex; justify-content: space-between; gap: 20px; padding: 9px 16px 0; font: 700 22px/1.1 "Barlow"; color: #c9ccd2; white-space: nowrap; }
   .cap b { color: var(--hot); font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
   .cells { display: flex; padding: 6px 0 12px; }
@@ -140,7 +140,7 @@ function team() {
       <div class="tag">LOOKING FOR PLAYERS</div>
       <div class="need">Positions needed</div>
       <div class="spots">${d.positions.map((p) => `<div class="spot">${E(p)}</div>`).join("")}</div>
-      <div class="need">${d.people.length > 1 || !d.owner ? "Owner and key players" : "Owner"}</div>
+      <div class="need">${!d.owner ? "Key players" : d.people.length ? "Owner and key players" : "Owner"}</div>
       <div class="folks">${d.owner ? folk(d.owner, true) : ""}${d.people.map((p) => folk(p)).join("")}</div>
     </div>${say}`;
 }

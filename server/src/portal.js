@@ -235,21 +235,32 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
     return { kind, link: who.link, author: who.link.robloxUserId, team: who.team, note: text, background: background ?? anyLook(kind), card: await teamCard(who.team, list) };
   }
 
-  /** Put a prepared post up. via: 'discord' when the bot sends the picture itself. */
-  const post = (draft, { via = 'hub' } = {}) => inTurn(async () => {
+  /**
+   * Put a prepared post up. send(post) is how Discord's own commands put it in the channel: if that fails, the post never
+   * counted and the one before it stays up.
+   */
+  const post = (draft, { send = null } = {}) => inTurn(async () => {
     await may(draft.kind, draft.author, draft.team); // it may have changed since the preview
     const { number: season } = await league.currentSeason();
     const before = (await open()).filter((p) => p.kind === draft.kind && (draft.kind === 'lft' ? p.author === draft.author : p.team === draft.team));
     const row = { season, kind: draft.kind, roblox_user_id: draft.author, discord_user_id: draft.link.discordUserId, team: draft.team, note: draft.note, background: draft.background, card: JSON.stringify(draft.card), created_at: now() };
     const [id] = await db('portal_posts').insert(row).returning('id');
     const made = await byId(typeof id === 'object' ? id.id : id);
+    if (send) {
+      try {
+        await send(made);
+      } catch (err) {
+        if (!(await byId(made.id)).messageId) {
+          await db('portal_posts').where({ id: made.id }).del();
+          throw err;
+        }
+      }
+    }
     for (const p of before) await close(p, 'There is a newer post');
-    office.announce('portal', { action: 'posted', post: made, via });
+    office.announce('portal', { action: 'posted', post: made, sent: !!send });
     return made;
   });
 
-  /** A post Discord couldn't take never counted. */
-  const undo = (id) => db('portal_posts').where({ id }).del();
   const posted = (id, { channelId, messageId }) => db('portal_posts').where({ id }).update({ channel_id: channelId, message_id: messageId });
 
   /** Take a post down: its author, anyone who runs the team, or staff. The limit still counts. */
@@ -319,5 +330,5 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
     };
   }
 
-  return { prepare, post, undo, posted, open, byId, takeDown, interest, view, may, assertFree };
+  return { prepare, post, posted, open, byId, takeDown, interest, view, may, assertFree };
 }
