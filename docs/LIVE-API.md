@@ -6,7 +6,7 @@ everyone watching on the website, and stores it when it ends so it can be watche
 It never writes to `games` or `stat_lines`. Official results still come only from `POST /v1/results`.
 
 - Arena script: `live-coverage/roblox/LiveCoverage.server.luau`
-- Server: `server/src/live-feed.js`, with its own table, `live_games`
+- Server: `server/src/live-feed.js`, with its own tables, `live_games` and `live_clips`
 - Test without Roblox: `live-coverage/README.md`
 
 ## `POST /v1/live/:id`
@@ -31,6 +31,7 @@ Needs `X-FBL-Game-Key`. `:id` is made by the arena (`live-20261231013000-abc123`
 | `frames` | seconds since the start, period, scoreboard clock (seconds, counting up), home score, away score, ball x, ball z, ball height, who has the ball (0 = nobody), then `[person, x, z, ...]` |
 | `plays` | numbered from 1. `type`: `goal`, `save`, `miss`, `takeaway`, `interception`, `turnover`, `timeout`, `period`, `final` |
 | `box` | only when it changed: name, user ID, side, in goal, then PTS, AST, SM, SA, TKA, INT, TO, SV, GA |
+| `clip` | a piece of a goal's close-up, see below |
 | `final` | `true` at the final whistle, `"stopped"` if the game was abandoned |
 
 Coordinates are in studs: x is 0 at Home's goal line and 240 at Away's, z is 0 to 188 across the field.
@@ -38,6 +39,28 @@ Coordinates are in studs: x is 0 at Home's goal line and 240 at Away's, z is 0 t
 The answer is `{ "ok": true, "plays": 12 }`: how many plays the server has. The arena sends the plays after that number, so a lost
 request or a server restart fills itself in. Sending a batch twice changes nothing. `404 no_team` means one of the names isn't a current
 league team (a custom or past team, for example), and the arena stops trying until the next match.
+
+### Close-ups of goals
+
+Around each goal (10 seconds before to 4 seconds after) the arena also records 20 frames a second, with what the normal frames leave out:
+facing, jumps, each player's camera, and the ball's height and speed. They're sent in pieces of up to 40 frames once the server has the goal:
+
+```json
+"clip": { "n": 7, "from": 0, "done": false, "frames": [[101.35, 1, 120.5, 94, 4.2, 61, -3.5, 12, [[1, 118, 94, 3, 90, [88, -9, -10, 0.5, 4, 70]]]]] }
+```
+
+`n` is the goal's number in `plays`, `from` how many frames came before, `done` the last piece. A frame is: seconds, who has the ball,
+ball x, z, height, ball speed along x, z and up (studs a second), then a list of people:
+`[person, x, z, height, facing, [camera facing, pitch, offset x, z, up, field of view] or 0]`.
+Angles are degrees: 0 faces +z, 90 faces +x. A standing player's height is 3. The camera's offset is from the player. It's 0 for
+someone whose game hasn't sent it. Camera angles come from players' own devices, so use them for pictures only, never for rulings.
+
+If a piece goes missing, for example because the server restarted, that close-up is dropped and the rest of the game is not affected.
+
+## `GET /public/games/:id/clips/:n`
+
+One goal's close-up: `{ game, home, away, play, roster, frames }`. About 30 KB in the database. The replay's `clips` lists the goals that have one.
+`404 no_clip` if there is none.
 
 ## `GET /public/games/:id/stream`
 

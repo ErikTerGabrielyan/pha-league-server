@@ -236,6 +236,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     });
     if (live) {
       pub.get('/games/:id/stream', live.stream);
+      pub.get('/games/:id/clips/:n', (req, res, next) => live.clip(req, res).catch(next));
       pub.get('/games/:id/replay', (req, res, next) => live.replay(req, res).catch(next));
     }
     app.use('/public', pub);

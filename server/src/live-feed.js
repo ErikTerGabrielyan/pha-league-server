@@ -26,6 +26,8 @@ const BOX = ['pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga'];
 const MAX_FRAMES = 4 * 60 * 120; // two hours of game
 const MAX_PLAYS = 3000;
 const MAX_VIEWERS = 1000;
+const MAX_CLIPS = 80;
+const MAX_CLIP_FRAMES = 400;
 
 export function createLiveFeed(db, opts = {}) {
   const now = opts.now ?? (() => Date.now());
@@ -42,6 +44,13 @@ export function createLiveFeed(db, opts = {}) {
 
   function tables() {
     ready ??= (async () => {
+      if (!(await db.schema.hasTable('live_clips')))
+        await db.schema.createTable('live_clips', (t) => {
+          t.string('game', 40).notNullable(); // live_games.id
+          t.integer('n').notNullable(); // the goal's number in the play-by-play
+          t.binary('data').notNullable(); // gzipped JSON: the close-up around that goal
+          t.primary(['game', 'n']);
+        });
       if (await db.schema.hasTable('live_games')) return;
       await db.schema.createTable('live_games', (t) => {
         t.string('id', 40).primary();
@@ -146,12 +155,12 @@ export function createLiveFeed(db, opts = {}) {
     if (!home || !away || home === away) {
       throw new LeagueError('no_team', `Live coverage needs two league teams, got "${text(body.game?.home, 64)}" and "${text(body.game?.away, 64)}".`);
     }
-    const g = { id, job: text(body.game?.job, 40), home, away, status: 'live', startedAt: now(), at: now(), savedAt: now(), roster: [], frames: [], plays: [], box: [], viewers: new Set(), resultId: null };
+    const g = { id, job: text(body.game?.job, 40), home, away, status: 'live', startedAt: now(), at: now(), savedAt: now(), roster: [], frames: [], plays: [], box: [], clips: [], filming: null, viewers: new Set(), resultId: null };
     // The server restarted mid-game: pick up from the last save, and the arena sends the plays after that again.
     const row = await db('live_games').where({ id }).first();
     if (row) {
       const d = JSON.parse(await gunzip(row.data));
-      Object.assign(g, { home: row.home, away: row.away, status: row.status === 'final' ? 'final' : 'live', startedAt: Number(row.started_at), resultId: row.result_id, roster: d.roster, frames: d.frames, plays: d.plays, box: d.box });
+      Object.assign(g, { home: row.home, away: row.away, status: row.status === 'final' ? 'final' : 'live', startedAt: Number(row.started_at), resultId: row.result_id, roster: d.roster, frames: d.frames, plays: d.plays, box: d.box, clips: d.clips ?? [] });
     }
     games.set(id, g);
     return g;
@@ -160,7 +169,7 @@ export function createLiveFeed(db, opts = {}) {
   async function dataOf(g, { from = -Infinity, to = Infinity } = {}) {
     return {
       id: g.id, home: g.home, away: g.away, status: g.status, startedAt: g.startedAt, result: g.resultId,
-      roster: g.roster, frames: g.frames.filter((f) => f[0] >= from && f[0] <= to), plays: g.plays, box: g.box, boxScore: boxOf(g),
+      roster: g.roster, frames: g.frames.filter((f) => f[0] >= from && f[0] <= to), plays: g.plays, box: g.box, clips: g.clips, boxScore: boxOf(g),
     };
   }
 
@@ -169,6 +178,42 @@ export function createLiveFeed(db, opts = {}) {
     g.savedAt = now();
     const row = { job: g.job, home: g.home, away: g.away, status: g.status, started_at: g.startedAt, updated_at: g.at, result_id: g.resultId, data: await gzip(JSON.stringify(await dataOf(g))) };
     await db('live_games').insert({ id: g.id, ...row }).onConflict('id').merge(row);
+  }
+
+  // ------------------------------------------------------------------ close-ups around goals, for replay videos
+  const deg = (v, by) => r1(num(v, -by, by));
+  /** One person: [who, x, z, height, facing, camera or 0]. The camera: [facing, pitch, offset x, z, up, field of view]. */
+  const person = (p) => [Math.trunc(num(p[0], 1, 80)), r2(num(p[1], -60, 300)), r2(num(p[2], -40, 230)), r2(num(p[3], -20, 200)), deg(p[4], 180),
+    Array.isArray(p[5]) ? [deg(p[5][0], 180), deg(p[5][1], 90), ...[2, 3, 4].map((i) => r1(num(p[5][i], -150, 150))), Math.trunc(num(p[5][5], 1, 120))] : 0];
+
+  /** A close-up arrives in pieces. One that lost a piece (the server restarted halfway) is dropped. */
+  async function film(g, c) {
+    if (!c || typeof c !== 'object') return;
+    const play = g.plays[c.n - 1];
+    if (play?.type !== 'goal' || g.clips.includes(play.n) || g.clips.length >= MAX_CLIPS) return;
+    if (!c.from) g.filming = { n: play.n, frames: [] };
+    const f = g.filming;
+    if (f?.n !== play.n || Number(c.from) !== f.frames.length) return;
+    for (const x of list(c.frames).slice(0, 80)) {
+      if (!Array.isArray(x) || f.frames.length >= MAX_CLIP_FRAMES) continue;
+      f.frames.push([Math.round(num(x[0], 0, 86_400) * 1000) / 1000, Math.trunc(num(x[1], 0, 80)), r2(num(x[2], -60, 300)), r2(num(x[3], -40, 230)), r2(num(x[4], -5, 200)),
+        ...[5, 6, 7].map((i) => r1(num(x[i], -1000, 1000))), list(x[8]).slice(0, 30).filter(Array.isArray).map(person)]);
+    }
+    if (!c.done) return;
+    g.filming = null;
+    const data = await gzip(JSON.stringify({ game: g.id, home: g.home, away: g.away, play, roster: g.roster, frames: f.frames }));
+    await db('live_clips').insert({ game: g.id, n: play.n, data }).onConflict(['game', 'n']).merge({ data });
+    g.clips.push(play.n);
+    events.emit('clip', { id: g.id, n: play.n });
+  }
+
+  /** GET /public/games/:id/clips/:n - the close-up of one goal, by live ID or by the official game's ID. */
+  async function clip(req, res) {
+    await tables();
+    const game = [...games.values()].find((x) => x.resultId === req.params.id)?.id ?? (await db('live_games').select('id').where({ result_id: req.params.id }).first())?.id ?? req.params.id;
+    const row = await db('live_clips').where({ game, n: Math.trunc(num(req.params.n, 0, MAX_PLAYS)) }).first();
+    if (!row) return res.status(404).json({ error: 'no_clip', message: 'There is no close-up of that play.' });
+    res.type('json').send(await gunzip(row.data));
   }
 
   // ------------------------------------------------------------------ from the arena
@@ -217,6 +262,8 @@ export function createLiveFeed(db, opts = {}) {
       g.plays.push(play);
       plays.push(play);
     }
+
+    await film(g, b.clip);
 
     let boxed = false;
     if (Array.isArray(b.box)) {
@@ -334,5 +381,5 @@ export function createLiveFeed(db, opts = {}) {
   /** Save every game in progress, e.g. when Railway is about to restart the server. */
   const saveAll = () => Promise.allSettled([...games.values()].filter((g) => g.status === 'live').map(save));
 
-  return { ingest, linkResult, decorate, stream, replay, saveAll, events, stop: () => clearInterval(timer) };
+  return { ingest, linkResult, decorate, stream, replay, clip, saveAll, events, stop: () => clearInterval(timer) };
 }

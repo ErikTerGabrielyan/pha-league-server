@@ -149,6 +149,33 @@ test('the final whistle saves a replay, and the official result links to it', as
   assert.equal((await post(`/v1/live/${ID}`, batch({ frames: [frame(9)] }))).body.ended, true);
 });
 
+test('the close-up of a goal arrives in pieces and is kept apart from the replay', async () => {
+  const id = 'live-20261231-film01', shot = (t) => [t, 1, 100, 90, 4, 50, 0, 12, [[1, 100, 90, 3, 91, [90, -10, -8, 0, 4, 70]], [4, 236, 94, 3, 999, 0]]];
+  const send = (clip, plays = []) => post(`/v1/live/${id}`, batch({ plays, clip }));
+  const seen = [];
+  live.events.on('clip', (e) => seen.push(e));
+  await send({ n: 1, from: 0, frames: [shot(1)], done: true }); // no such goal yet
+  assert.equal((await fetch(`${base}/public/games/${id}/clips/1`)).status, 404);
+
+  await send({ n: 1, from: 0, frames: [shot(1), shot(1.05), 'junk'] }, [goal(1, 1.1)]);
+  await send({ n: 1, from: 2, frames: [shot(1.1)], done: true });
+  await send({ n: 1, from: 0, frames: [shot(9)], done: true }); // sent twice: the first one stays
+  const c = await get(`/public/games/${id}/clips/1`);
+  assert.deepEqual(c.frames.map((f) => f[0]), [1, 1.05, 1.1]);
+  assert.deepEqual(c.frames[0][8][0], [1, 100, 90, 3, 91, [90, -10, -8, 0, 4, 70]]);
+  assert.ok(Math.abs(c.frames[0][8][1][4]) <= 180);
+  assert.deepEqual([c.play.p, c.play.pts, c.home], ['GoatedErik', 3, 'PHI']);
+  assert.deepEqual(seen, [{ id, n: 1 }]);
+
+  await send({ n: 2, from: 0, frames: [shot(2)] }, [goal(2, 2)]);
+  await send({ n: 2, from: 5, frames: [shot(2.5)], done: true }); // a piece went missing
+  assert.equal((await fetch(`${base}/public/games/${id}/clips/2`)).status, 404);
+  await live.saveAll();
+  live.stop();
+  live = make();
+  assert.deepEqual((await get(`/public/games/${id}/replay`)).clips, [1]); // still listed after a restart
+});
+
 test('a game the arena stops talking about leaves the live list', async () => {
   const id = 'live-20261231-zzz999';
   await post(`/v1/live/${id}`, batch({ frames: [frame(1)] }));

@@ -1,7 +1,10 @@
 -- LiveCoverage: sends each league game to the league server while it's being played, so the website can show it live:
 -- where the ball and every player are (4 times a second), the play-by-play and the live box score.
 -- READ-ONLY, like BallLog: it only listens, so it can't change play, and if the league server is down the game carries on.
--- Put it in ServerScriptService as a Script named "LiveCoverage". No other script needs changing.
+-- Around every goal it also keeps a close-up, 20 times a second: where everyone faces and points their camera, jumps, and the
+-- ball's path and speed. Goal replay videos are made from that.
+-- Put it in ServerScriptService as a Script named "LiveCoverage". No other script needs changing. LiveCoverageCamera, a small
+-- LocalScript, goes with it; without it everything works except camera directions.
 -- OFF until SERVER_URL is filled in. The key is the experience secret "fbl_game_key": never write it in a script.
 -- Scrimmages, /testauto matches and games between custom teams are never sent.
 local HttpService = game:GetService("HttpService")
@@ -15,6 +18,9 @@ local SECRET_NAME = "fbl_game_key"
 local FRAMES_A_SECOND = 4
 local SEND_EVERY = 1 -- seconds: one web request a second (Roblox allows 500 a minute)
 local KEEP_FRAMES = 60 * FRAMES_A_SECOND -- held back while the league server can't be reached; older ones are dropped
+local CLOSE_RATE = 20 -- close-up samples a second
+local CLOSE_BEFORE, CLOSE_AFTER = 10, 4 -- seconds kept before and after a goal
+local CLOSE_SEND = 40 -- close-up samples in one request
 local SIDELINE, GOAL_DEPTH = 3, 25 -- studs past the lines, and into the goals, that still count as on the field
 
 local GD = game:GetService("ServerScriptService"):WaitForChild("GameDirector")
@@ -31,6 +37,8 @@ local FIELD = Config.Field
 local live = nil -- the game being sent
 local refused = false -- the league server turned this match down: nothing more is sent until the next one
 local shot = nil -- a shot in the air: {p = roster number, at}
+local recent = {} -- the last CLOSE_BEFORE seconds of close-up samples
+local looks = {} -- [player] = {at, yaw, pitch, camera offset, field of view}, from LiveCoverageCamera
 local called = nil -- the last call an official made on a player: {why, at}
 
 -- Studio only: a StringValue "LeagueServerTest" in ServerStorage (Value = key, attribute Url) points at a test server.
@@ -117,6 +125,71 @@ local function sample()
 	if #live.frames > KEEP_FRAMES then table.remove(live.frames, 1) end
 end
 
+-- ===== the close-up around a goal =====
+local lookEvent = Instance.new("UnreliableRemoteEvent")
+lookEvent.Name = "LiveCoverageLook"
+lookEvent.Parent = RS
+local function angles(v) return round(math.deg(math.atan2(v.X, v.Z))), round(math.deg(math.asin(math.clamp(v.Y, -1, 1)))) end
+-- Clients send this, so nothing in it is trusted: it's only ever drawn in a replay.
+lookEvent.OnServerEvent:Connect(function(p, dir, offset, fov)
+	if not live or typeof(dir) ~= "Vector3" or typeof(offset) ~= "Vector3" or type(fov) ~= "number" then return end
+	local size, far = dir.Magnitude, offset.Magnitude
+	if not (size > 0.9 and size < 1.1 and far < 150 and fov > 1 and fov < 120) then return end -- also false for NaN
+	local yaw, pitch = angles(dir)
+	looks[p] = {at = os.clock(), yaw = yaw, pitch = pitch, off = offset, fov = math.floor(fov)}
+end)
+Players.PlayerRemoving:Connect(function(p) looks[p] = nil end)
+
+-- {seconds, who has the ball, ball x, z, height, ball speed along x, z and up,
+--  {person, x, z, height, facing, [camera facing, pitch, offset x, z and up, field of view] or 0, ...}}
+local function closeUp()
+	local tool = BM.getBall()
+	local handle = tool and tool:FindFirstChild("Handle")
+	local b, v = handle and handle.Position, handle and handle.AssemblyLinearVelocity
+	if not b then return nil end
+	local spots = {}
+	for _, team in ipairs({"Home", "Away"}) do
+		for _, p in ipairs(TM.players(team)) do
+			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			local i = root and numberOf(p)
+			if i then
+				local look = looks[p]
+				local seen = look and os.clock() - look.at < 1 and look.off
+				table.insert(spots, {i, round(root.Position.X - FIELD.MinX, 2), round(root.Position.Z - FIELD.MinZ, 2), round(root.Position.Y - FIELD.FloorY, 2),
+					(angles(root.CFrame.LookVector)), seen and {look.yaw, look.pitch, round(seen.X), round(seen.Z), round(seen.Y), look.fov} or 0})
+			end
+		end
+	end
+	local holder = BM.getHolder()
+	return {round(since(), 3), holder and numberOf(holder) or 0, round(b.X - FIELD.MinX, 2), round(b.Z - FIELD.MinZ, 2), round(b.Y - FIELD.FloorY, 2),
+		round(v.X), round(v.Z), round(v.Y), spots}
+end
+
+task.spawn(function()
+	local complained = false
+	while true do
+		task.wait(1 / CLOSE_RATE)
+		local filming = false
+		for _, c in ipairs(live and live.clips or {}) do filming = filming or not c.closed end
+		if live and (filming or not live.over) then
+			local ok, f = pcall(closeUp)
+			if not ok and not complained then
+				complained = true
+				warn("[LiveCoverage] no close-ups: " .. tostring(f))
+			end
+			local now = since()
+			if ok and f then table.insert(recent, f) end
+			while recent[1] and recent[1][1] < now - CLOSE_BEFORE do table.remove(recent, 1) end
+			for _, c in ipairs(live.clips) do
+				if not c.closed then
+					if ok and f then table.insert(c.frames, f) end
+					c.closed = now >= c.till
+				end
+			end
+		end
+	end
+end)
+
 -- ===== the live box score =====
 local STATS = {"Points", "Assists", "fieldGoalsMade", "fieldGoalsAttempted", "Takes", "Interceptions", "turnovers", "Saves", "GoalsAllowed"}
 local function readBox()
@@ -146,13 +219,20 @@ local function send(game_, url, key)
 	local frames, plays = table.clone(game_.frames), {}
 	for n = game_.got + 1, math.min(#game_.plays, game_.got + 100) do table.insert(plays, game_.plays[n]) end
 	-- the last batch has to carry the last play
-	local ending = game_.over and game_.got + #plays == #game_.plays
+	local clip, part = game_.clips[1], nil
+	if clip and clip.n <= game_.got and #frames <= 20 then -- a close-up goes in pieces, once the game itself is up to date
+		part = {n = clip.n, from = clip.sent, frames = table.move(clip.frames, clip.sent + 1, math.min(#clip.frames, clip.sent + CLOSE_SEND), 1, {})}
+		part.done = clip.closed and clip.sent + #part.frames == #clip.frames or nil
+		if #part.frames == 0 and not part.done then part = nil end
+	end
+	local ending = game_.over and game_.got + #plays == #game_.plays and (#game_.clips == 0 or (#game_.clips == 1 and part and part.done))
 	local body = HttpService:JSONEncode({
 		game = {home = game_.home, away = game_.away, job = game_.job},
 		roster = game_.roster,
 		frames = frames,
 		plays = plays,
 		box = (boxText ~= game_.boxSent or ending) and rows or nil,
+		clip = part,
 		final = ending and game_.over or nil,
 	})
 	local ok, res = pcall(function()
@@ -171,6 +251,10 @@ local function send(game_, url, key)
 		while game_.frames[1] and game_.frames[1][1] <= newest do table.remove(game_.frames, 1) end
 		game_.got = tonumber(reply.plays) or game_.got -- if the league server restarted, this goes back and they're sent again
 		game_.boxSent = boxText
+		if part then
+			clip.sent += #part.frames
+			if part.done then table.remove(game_.clips, 1) end
+		end
 		return true, reply.ended or ending
 	end
 	-- a refusal from the league server itself names an error; its host's own error pages (during an update, say) don't
@@ -205,7 +289,10 @@ local function run(game_, url, key)
 			wait_ = math.min(10, SEND_EVERY * 2 ^ lost)
 		end
 	end
-	if live == game_ then live = nil end
+	if live == game_ then
+		live = nil
+		lookEvent:SetAttribute("On", false)
+	end
 end
 
 local function start()
@@ -217,11 +304,13 @@ local function start()
 	if not url then return end
 	local job = string.sub(game.JobId ~= "" and game.JobId or "studio", 1, 6) -- the same ending the results report's game ID has
 	shot, called = nil, nil
+	table.clear(recent)
 	live = {
 		id = "live-" .. os.date("!%Y%m%d%H%M%S") .. "-" .. job, job = job, home = TeamNames.name("Home"), away = TeamNames.name("Away"),
-		t0 = os.clock(), roster = {}, numbers = {}, frames = {}, plays = {}, box = {}, got = 0, boxSent = "", period = 0, over = nil,
+		t0 = os.clock(), roster = {}, numbers = {}, frames = {}, plays = {}, box = {}, clips = {}, got = 0, boxSent = "", period = 0, over = nil,
 	}
 	print("[LiveCoverage] sending " .. live.home .. " vs " .. live.away)
+	lookEvent:SetAttribute("On", true)
 	task.spawn(run, live, url, key)
 end
 
@@ -287,6 +376,7 @@ OF.GoalScored:Connect(function(team, points, scorer, assister, own, dist)
 	local h, a = sb.HomeScore.Value, sb.AwayScore.Value -- the scoreboard changes a moment after this
 	addPlay("goal", {side = team == "Home" and "H" or "A", p = scorer and numberOf(scorer) or nil, a = assister and numberOf(assister) or nil,
 		pts = points, own = own or nil, dist = dist and round(dist, 0) or nil, sc = {h + (team == "Home" and points or 0), a + (team == "Away" and points or 0)}})
+	if not live.over then table.insert(live.clips, {n = #live.plays, till = since() + CLOSE_AFTER, frames = table.clone(recent), sent = 0, closed = false}) end
 end)
 
 local CALLS = {SelfPass = "Self pass", Traveling = "Traveling", Spiking = "Spiking", Deselecting = "Put the ball away", WallBall = "Wall ball",

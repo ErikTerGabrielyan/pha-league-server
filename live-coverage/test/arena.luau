@@ -10,7 +10,7 @@ local task = require("@lune/task")
 
 local URL, KEY = process.args[1], process.args[2]
 local SPEED, HALF = tonumber(process.args[3]) or 1, (tonumber(process.args[4]) or 10) * 60
-local MODE = process.args[5] or "" -- "scrimmage": a game that must not be sent; "casual": teams the league server refuses
+local MODE = process.args[5] or "" -- "scrimmage": a game that must not be sent; "casual": teams the league server refuses; a .json file: one play to act out (see play.py)
 local began = os.clock()
 local function clock() return (os.clock() - began) * SPEED end
 local function wait_(n) return task.wait((n or 0) / SPEED) end
@@ -41,7 +41,7 @@ local function module(name, result) return node(name, { result = result }) end
 local Teams = { Home = { Name = "Home" }, Away = { Name = "Away" } }
 local players = {}
 local function player(name, id, team, slot)
-	local root = { Name = "HumanoidRootPart", Position = { X = -262.8, Y = 824, Z = 114.5 } }
+	local root = { Name = "HumanoidRootPart", Position = { X = -262.8, Y = 824, Z = 114.5 }, CFrame = { LookVector = { X = 1, Y = 0, Z = 0 } } }
 	local p = node(name, { class = "Player", UserId = id, Team = Teams[team], Character = node("char", {}, { root }), slot = slot, root = root, phase = id % 7 })
 	table.insert(players, p)
 	return p
@@ -61,6 +61,12 @@ local Config = { Field = { FloorY = 821.4, MinX = -382.8, MaxX = -142.8, MinZ = 
 local BM = { PossessionChanged = signal(), Released = signal() }
 local ball, holder, release, history = { X = -262.8, Y = 822.4, Z = 114.5 }, nil, nil, {}
 function BM.getPosition() return holder and holder.root.Position or ball end
+local function V(x, y, z) return { X = x, Y = y, Z = z, Magnitude = math.sqrt(x * x + y * y + z * z), vector = true } end
+local was, speed = nil, V(0, 0, 0) -- the ball's speed, measured as it moves
+function BM.getBall()
+	local b = BM.getPosition()
+	return node("Flickball", {}, { node("Handle", { Position = V(b.X, b.Y, b.Z), AssemblyLinearVelocity = speed }) })
+end
 function BM.getHolder() return holder end
 function BM.getLastRelease() return release end
 function BM.getRecentHolders() return history end
@@ -93,18 +99,20 @@ local services = {
 			return { Success = res.ok, StatusCode = res.statusCode, Body = res.body }
 		end,
 	},
-	Players = { GetPlayers = function() return players end, GetPlayerByUserId = function(_, id) for _, p in players do if p.UserId == id then return p end end return nil end },
+	Players = { PlayerRemoving = signal(), GetPlayers = function() return players end, GetPlayerByUserId = function(_, id) for _, p in players do if p.UserId == id then return p end end return nil end },
 	ReplicatedStorage = node("RS", {}, { module("TeamNames", TeamNames), node("ScoreboardRemotes", {}, { sb }), node("GameStats", {}, { statsFolder }), setup }),
 	RunService = { IsStudio = function() return true end },
 	ServerScriptService = node("SSS", {}, { GD }),
 	ServerStorage = node("SS", {}, { test }),
 }
+local remote -- what LiveCoverageCamera talks to
 local env = {
 	game = { JobId = "abc123de-0000", GetService = function(_, n) return services[n] end },
 	require = function(m) return m.result end,
 	task = { wait = wait_, spawn = task.spawn, delay = function(n, ...) return task.delay(n / SPEED, ...) end },
 	os = { clock = clock, date = os.date, time = os.time },
-	typeof = function(v) return type(v) == "table" and getmetatable(v) == Node and "Instance" or typeof(v) end,
+	Instance = { new = function(class) remote = node(class) remote.OnServerEvent = signal() return remote end },
+	typeof = function(v) if type(v) == "table" and v.vector then return "Vector3" end return type(v) == "table" and getmetatable(v) == Node and "Instance" or typeof(v) end,
 	_G = {},
 }
 local Director = { state = "Positioning", period = 0 }
@@ -155,7 +163,7 @@ end
 local running, left = false, HALF
 task.spawn(function() -- the clock, and everyone moving
 	local at = clock()
-	while true do
+	while string.sub(MODE, -5) ~= ".json" do
 		task.wait(0.05)
 		local dt = math.min(0.5, clock() - at)
 		at = clock()
@@ -262,6 +270,57 @@ local function play()
 		running = true
 		give(keepers[other(t)])
 	end
+end
+
+-- Act out one play from a file, so a replay can be made from a known movement. Each line of the file is one moment:
+-- {seconds, holder, ball {x, z, height}, ball speed {x, z, up}, people {{x, z, height, facing, camera facing, pitch, offset x, z, up, fov}, ...}}
+if string.sub(MODE, -5) == ".json" then
+	local film = serde.decode("json", fs.readFile(MODE))
+	local F = Config.Field
+	local function dir(yaw, pitch) local y, p = math.rad(yaw), math.rad(pitch) return V(math.sin(y) * math.cos(p), math.sin(p), math.cos(y) * math.cos(p)) end
+	TeamNames.name = function(t) return film[t] end
+	table.clear(players)
+	for _, r in film.roster do
+		local p = player(r[1], r[2], r[3] == "H" and "Home" or "Away", 1)
+		if r[4] == 1 then keepers[p.Team.Name] = p end
+	end
+	running = false
+	Director.period, sb.Minutes.Value, sb.HomeScore.Value, sb.AwayScore.Value = 2, 18, film.score[1], film.score[2]
+	local function show(f)
+		ball, speed = V(f[3][1] + F.MinX, f[3][3] + F.FloorY, f[3][2] + F.MinZ), V(f[4][1], f[4][3], f[4][2])
+		for i, q in f[5] do
+			local p = players[i]
+			p.root.Position = V(q[1] + F.MinX, q[3] + F.FloorY, q[2] + F.MinZ)
+			p.root.CFrame = { LookVector = dir(q[4], 0) }
+			if remote:GetAttribute("On") and q[5] then remote.OnServerEvent:Fire(p, dir(q[5], q[6]), V(q[7], q[9], q[8]), q[10]) end
+		end
+		local now = players[f[2]]
+		if now ~= holder then
+			if holder then release = { player = holder, team = holder.Team.Name, time = clock() } end
+			give(now)
+		end
+		BM.getPosition = function() return ball end
+	end
+	show(film.frames[1])
+	setState("TipOff")
+	setState("Live")
+	local t0, done, n = clock(), false, 1
+	while n < #film.frames do
+		while film.frames[n + 1] and film.frames[n + 1][1] <= clock() - t0 do n += 1 end
+		sb.Seconds.Value = 12 + math.min(math.floor(clock() - t0), math.floor(film.goal.t))
+		show(film.frames[n])
+		if not done and clock() - t0 >= film.goal.t then
+			done = true
+			local g = film.goal
+			OF.GoalScored:Fire("Home", g.pts, players[g.p], players[g.a], false, g.dist)
+			setState("GoalScored")
+			sb.HomeScore.Value += g.pts
+		end
+		task.wait()
+	end
+	setState("PostGame") -- a golden goal ends the match at once: the close-up must still arrive
+	task.wait(8)
+	process.exit(0)
 end
 
 Director.period = 1
