@@ -13,6 +13,7 @@ import { anyLook } from '../portal.js';
 import { portalChannel, createPortalBot } from './portal-commands.js';
 import { lacking } from './post-commands.js';
 import { postPlainPick, wireOfficeEvents } from './office-bot.js';
+import { withTestGames } from './test-games.js';
 import { createTradeBlockBot } from './trade-block-commands.js';
 
 export const MARK = '🧪 **TEST POST** · only a test, nothing was saved';
@@ -28,9 +29,9 @@ const KINDS = {
   lfp: { label: 'Looking for players', home: 'lfp' },
   block: { label: 'Trade block', home: 'block' },
   pickcard: { label: 'Draft pick card', home: 'picks' },
-  recap: { label: 'Game recap', home: 'media' },
+  recap: { label: 'Game recap', home: 'media', needs: ['toTeam'] },
   matchup: { label: 'Game day', home: 'media', needs: ['toTeam'] },
-  weekly: { label: 'Week in review', home: 'media' },
+  weekly: { label: 'Week in review', home: 'media', needs: ['toTeam'] },
 };
 const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const WAIT_MS = 30_000;
@@ -74,7 +75,7 @@ function sandbox(real) {
   return box;
 }
 
-export function createTestPosts({ client, league, media, settings, desk, cfg = config, waitMs = WAIT_MS }) {
+export function createTestPosts({ client, league, media, settings, desk, renderer = null, cfg = config, waitMs = WAIT_MS }) {
   const may = (user) => cfg.testPanelUsers.includes(String(user ?? ''));
   const only = (user) => {
     if (!may(user)) throw new LeagueError('forbidden', "You can't use the test panel.");
@@ -163,9 +164,9 @@ export function createTestPosts({ client, league, media, settings, desk, cfg = c
         fs.rmSync(out.file, { force: true });
       }
     },
-    recap: ({ box }) => deskPost(box, 'recap', { any: true }, 'There is no finished game with a box score to show yet.'),
-    weekly: ({ box }) => deskPost(box, 'weekly', {}, 'There are no finished games this season to sum up yet.'),
-    matchup: ({ box, team, toTeam, season }) => deskPost(box, 'matchup', { game: { id: 'TEST', season: season.number, home: team.code, away: toTeam.code, starts_at: Date.now() + 3600_000, venue: null } }, 'There is no game to show.'),
+    recap: (x) => deskPost(x, 'recap', { any: true }),
+    weekly: (x) => deskPost(x, 'weekly'),
+    matchup: ({ box, team, toTeam }) => desk.preview('matchup', { game: { id: 'TEST', season: SEASON.number, home: team.code, away: toTeam.code, starts_at: Date.now() + 3600_000, venue: null } }).then((m) => box.channel.send(m)),
   };
   /** The server as the Transfer Portal and trade block see it: one channel, with the name they look for. */
   function guildOnly(box, guild, name) {
@@ -184,10 +185,11 @@ export function createTestPosts({ client, league, media, settings, desk, cfg = c
     }
   }
   const portalName = (kind) => ({ lft: 'looking-for-team', lfp: 'looking-for-players' })[kind];
-  async function deskPost(box, kind, how, none) {
+  /** The league's newest games, or made-up ones while it has none. */
+  async function deskPost({ box, player, team, toTeam }, kind, how) {
     const message = await desk.preview(kind, how);
-    if (!message) throw new LeagueError('no_game', none);
-    await box.channel.send(message);
+    if (message) return box.channel.send(message);
+    return withTestGames({ home: team, away: toTeam, player, renderer, logger: box.logger }, async (d) => box.channel.send(await d.preview(kind)));
   }
   async function until(ok) {
     const end = Date.now() + waitMs;

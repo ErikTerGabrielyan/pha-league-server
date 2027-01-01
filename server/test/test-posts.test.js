@@ -72,7 +72,7 @@ before(async () => {
   const renderer = { render: async (t, d, out) => { if (failDraw) throw new Error('no browser'); drawn.push({ t, d }); fs.writeFileSync(out, 'png'); } };
   media = createMedia({ db, league, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-test-posts-')), renderer, logger: quiet });
   const desk = createDesk({ db, league, media, settings, logger: quiet });
-  testPosts = createTestPosts({ client: () => client, league, media, settings, desk, waitMs: 1500 });
+  testPosts = createTestPosts({ client: () => client, league, media, settings, desk, renderer, waitMs: 1500 });
   const app = createApi({ linking, league, hub: createHub({ db, league, office, linking }), testPosts, gameApiKey: KEY, logger: quiet });
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -88,14 +88,11 @@ after(async () => {
 
 test('every kind posts through the real code, marked, with nothing saved and nobody told', async () => {
   const was = await everything();
-  const made = [];
   for (const kind of KINDS) {
     const r = await post(kind);
-    if (['recap', 'weekly'].includes(kind) && !r.ok) { assert.match(r.message, /finished game/); continue; }
     assert.equal(r.ok, true, `${kind}: ${r.message}`);
     assert.equal(r.picture, true, `${kind}: ${r.message}`);
     assert.equal(r.posts, kind === 'signrelease' ? 2 : 1);
-    made.push(kind);
     for (const m of lab.all.values()) {
       assert.ok(m.content.startsWith(MARK), kind);
       assert.deepEqual(m.p.allowedMentions, { parse: [] });
@@ -104,7 +101,6 @@ test('every kind posts through the real code, marked, with nothing saved and nob
     assert.deepEqual(await everything(), was, `${kind} saved something`);
     lab.all.clear();
   }
-  assert.ok(made.includes('recap'));
   assert.equal(officeEvents, 0);
   assert.deepEqual(touched, []);
   assert.deepEqual(list.slice(1).map((c) => c.all.size), [0, 0, 0, 0]); // only the chosen channel
@@ -183,4 +179,22 @@ test('delete takes every test post and nothing else', async () => {
 
 test('a long post still fits with the mark', () => {
   assert.equal(marked({ content: 'x'.repeat(2000) }).content.length, 2000);
+});
+
+test('with no finished games, the recap and the week in review use made-up ones that are never saved', async () => {
+  await db('games').update({ status: 'scheduled' });
+  const was = await everything(), temp = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('test-games-')).length;
+  const before = temp();
+  for (const [kind, templates] of [['recap', ['final', 'boxscore', 'potg']], ['weekly', ['potg-week', 'standings']]]) {
+    drawn = [];
+    lab.all.clear();
+    const r = await post(kind, { team: 'TOR', toTeam: 'PHX' });
+    assert.deepEqual([r.ok, r.picture], [true, true], r.message);
+    assert.deepEqual(drawn.map((d) => d.t), templates);
+    const [m] = lab.all.values();
+    assert.ok(m.content.startsWith(MARK));
+    assert.match(JSON.stringify([m.content, m.p.embeds]), /Toronto Wizards/);
+  }
+  assert.deepEqual(await everything(), was);
+  assert.equal(temp(), before);
 });
