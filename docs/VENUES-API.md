@@ -1,0 +1,53 @@
+# Arenas and team facilities
+
+Which servers are open right now, who is in them, and who may go into a team's own facility. Same address, `X-FBL-Game-Key` header and error format as [HUB-API.md](HUB-API.md). Only a place's server script may call these.
+
+Nothing here touches standings, the schedule or the media bot: it only lists servers. Everything played in a facility is marked as a scrimmage.
+
+## How a facility works
+- Each active team has one, with one Roblox reserved-server ID that never changes. New teams get one by themselves.
+- The team's owner, coaches and rostered players can always join, and lose that as soon as they leave the roster. A linked alt counts as its main account. League staff can always join.
+- `status` decides about everyone else: `private` (invited guests only), `scrim` (anyone on a league team) or `open` (everyone).
+
+| role | who | in the facility |
+|---|---|---|
+| `boss` | owner, HC, AHC, league staff | every command, and can kick teammates |
+| `player` | on the roster | every command except kicking teammates |
+| `guest` | let in by the status or an invite | plays, no commands |
+| `null` | not let in | sent back to the hub |
+
+## POST /v1/venues/enter
+The hub, when someone presses Join on a facility. Body `{ "user", "teamId", "staff"? }`.
+Answers `{ "serverId": "<guid>", "team": "DCP", "name": "DC Phantoms" }`. Put `serverId` in `TeleportOptions.ReservedServerId`. `403 forbidden` with a sentence to show when they can't join.
+
+## POST /v1/venues/claim
+A facility server, when its first player arrives. Body `{ "psid": game.PrivateServerId, "user" }`.
+Answers `{ "id", "name", "color", "color2" }`, the team it belongs to. The server must not take this from teleport data, which a player can fake. `403 forbidden` when that player didn't come from the hub.
+
+## POST /v1/venues/beat
+Every arena and facility server, every 20 seconds, and at once when someone joins or leaves. A server that is silent for 65 seconds drops off the list.
+
+```jsonc
+{
+  "job": "<game.JobId>", "kind": "arena",          // or "facility", with "team": "DCP"
+  "place": "81668714713302", "max": 40,
+  "players": [{ "id": "456", "name": "HammerHank", "staff": false }],
+  "game": { "live": true, "scrimmage": false, "home": "DC Phantoms", "away": "New York Hammers",
+            "homeScore": 3, "awayScore": 2, "clock": "P2 4:10" },   // or null
+  "closing": true                                  // only when the server shuts down
+}
+```
+
+Answers `{ "ok": true }`. A facility also hears `status`, `roles` (`{ "<user id>": { "role", "team" } }`) and `message`, the sentence for anyone whose role is null.
+
+## In GET /v1/hub
+```jsonc
+"venues": {
+  "next": 12,                       // the next scheduled game's id, or null
+  "arenas": [{ "job", "place", "online": 9, "max": 40, "players": ["HammerHank"], "since": 1767225600000, "game": {} }],
+  "facilities": [{ "teamId": "DCP", "status": "scrim", "mine": true, "canJoin": true,
+                   "online": 4, "max": 30, "players": [], "since": null, "game": null }]   // one per active team
+}
+```
+
+The list of open servers is kept in memory. After a restart it fills again within 20 seconds.

@@ -7,8 +7,9 @@ import { LeagueError, winnerOf } from './league.js';
 import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
+import { createVenues } from './venues.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }) }) {
   async function teamRecords(season) {
     const rows = await db('games').where({ season, status: 'final' });
     const rec = {};
@@ -108,6 +109,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
     const transactions = (await office.recentTransactions(15)).map((t) => ({ at: t.at, text: txText(t, teamName) }));
 
+    const schedule = games.map((g) => ({ id: g.id, at: g.startsAt, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null }));
+
     return {
       season: { number: season, name: seasonRow?.name ?? `Season ${season}`, cap },
       me: { id: rid, linked: !!link, discordUsername: link?.discordUsername ?? null, role, teamId, staff: !!staff },
@@ -126,11 +129,12 @@ export function createHub({ db, league, office, linking, signups = createSignups
         players: t.roster.map((p) => ({ id: p.robloxUserId, name: p.name, role: p.role, stars: p.stars })),
       })),
       freeAgents,
-      schedule: games.map((g) => ({ id: g.id, at: g.startsAt, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null })),
+      schedule,
       offers,
       transactions,
       signup: await signups.view(rid),
       history: await history.view(rid),
+      venues: rid ? await venues.view(rid, { staff, schedule }) : null,
     };
   }
 
@@ -193,10 +197,16 @@ export function createHub({ db, league, office, linking, signups = createSignups
         const r = await signups.remove(user);
         return r.removed ? `You're no longer signed up for ${r.season}.` : "You weren't signed up.";
       }
+      case 'facility_status':
+        return venues.setStatus({ user, staff: actor.staff, team: body.teamId, status: body.status });
+      case 'facility_invite':
+        return venues.invite({ user, staff: actor.staff, team: body.teamId, guest: body.guestId, name: body.name });
+      case 'facility_uninvite':
+        return venues.uninvite({ user, staff: actor.staff, team: body.teamId, guest: body.guestId });
       default:
         throw new LeagueError('bad_request', `Unknown action "${body.action}".`);
     }
   }
 
-  return { view, act };
+  return { view, act, venues };
 }

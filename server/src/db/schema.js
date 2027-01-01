@@ -366,6 +366,26 @@ export async function migrate(knex) {
     });
   }
 
+  // Each team's own facility: its Roblox server and who may come in (src/venues.js).
+  if (!(await s.hasTable('facilities'))) {
+    await s.createTable('facilities', (t) => {
+      t.string('team', 16).primary();
+      t.string('server_id', 64).notNullable(); // the ID the hub reserves the server with
+      t.string('private_server_id', 100).index(); // what that server calls itself
+      t.string('status', 10).notNullable(); // private | scrim | open
+      t.bigInteger('updated_at').notNullable();
+    });
+  }
+  if (!(await s.hasTable('facility_guests'))) {
+    await s.createTable('facility_guests', (t) => {
+      t.string('team', 16).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.bigInteger('until').notNullable();
+      t.primary(['team', 'roblox_user_id']);
+    });
+  }
+
   // The position a player says they prefer, set in the draft hall.
   if (!(await s.hasTable('player_positions'))) {
     await s.createTable('player_positions', (t) => {

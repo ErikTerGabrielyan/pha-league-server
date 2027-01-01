@@ -155,6 +155,25 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     });
   }
 
+  // ---- Arenas and team facilities (contract in docs/VENUES-API.md) ----
+  if (hub?.venues) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        const user = String(req.body?.user ?? '');
+        if (user && !/^[1-9]\d{0,19}$/.test(user)) throw new LeagueError('bad_request', 'user must be a Roblox user ID.');
+        res.json(await fn(req.body ?? {}, user));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.post('/venues/beat', answer((b) => hub.venues.beat(b)));
+    v1.post('/venues/claim', answer((b, user) => hub.venues.claim({ psid: b.psid, user })));
+    v1.post('/venues/enter', answer((b, user) => {
+      if (!user) throw new LeagueError('bad_request', 'Missing user.');
+      return hub.venues.enter({ user, team: b.teamId, staff: b.staff === true });
+    }));
+  }
+
   // ---- Draft hall (contract in docs/DRAFT-API.md) ----
   if (draft) {
     const route = (fn) => async (req, res, next) => {

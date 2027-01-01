@@ -1,0 +1,211 @@
+// Arenas and team facilities: which servers are open now, who is in them, and who may go into a team's own.
+// Every arena and facility server reports itself every 20 seconds (POST /v1/venues/beat); the hub shows the list.
+// Full contract: docs/VENUES-API.md.
+import crypto from 'node:crypto';
+import { LeagueError } from './league.js';
+
+export const STATUSES = ['private', 'scrim', 'open']; // the team only | anyone on a league team too | everyone
+const GONE_MS = 65_000; // three missed reports
+const PASS_MS = 5 * 60_000; // from pressing Join to arriving: a big place can load slowly
+const GUEST_MS = 12 * 3600_000; // an invite lasts an evening
+const GUESTS_MAX = 40;
+const SERVERS_MAX = 200;
+
+const isId = (v) => /^[1-9]\d{0,19}$/.test(String(v ?? ''));
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const num = (v, max) => (Number.isFinite(Number(v)) ? Math.min(Math.max(Math.round(Number(v)), 0), max) : 0);
+
+export function createVenues({ db, league, now = () => Date.now() }) {
+  const servers = new Map(); // job -> the last report of a server that is open now
+  const passes = new Map(); // roblox id -> { team, until }: pressed Join on a facility in the hub
+
+  const open = () => {
+    for (const [job, s] of servers) if (now() - s.seen > GONE_MS) servers.delete(job);
+    return [...servers.values()];
+  };
+
+  async function teamRow(code) {
+    const t = await db('teams').where({ code: String(code ?? ''), active: true }).first();
+    if (!t) throw new LeagueError('no_team', 'That team has no facility.');
+    return t;
+  }
+  /** The facility's settings. Its Roblox server ID is made once and never changes, so a team always gets the same place. */
+  async function facility(code) {
+    const t = await teamRow(code);
+    const find = () => db('facilities').where({ team: t.code }).first();
+    let f = await find();
+    if (!f) {
+      await db('facilities').insert({ team: t.code, server_id: crypto.randomUUID(), status: 'private', updated_at: now() }).onConflict('team').ignore();
+      f = await find();
+    }
+    return { ...f, name: t.name };
+  }
+
+  /** What someone is to the league right now: the teams they own, coach or play for. An alt counts as its main. */
+  async function standing(user) {
+    const ids = [String(user)];
+    const link = await db('account_links').where({ roblox_user_id: String(user) }).first();
+    if (link?.link_type === 'alt') {
+      const main = await db('account_links').where({ discord_user_id: link.discord_user_id, link_type: 'main' }).first();
+      if (main) ids.push(main.roblox_user_id);
+    }
+    const { number: season } = await league.currentSeason();
+    const spots = await db('roster').where({ season }).whereIn('roblox_user_id', ids).whereNull('left_at');
+    const owned = await db('teams').where({ active: true }).whereIn('owner_roblox_id', ids);
+    const active = new Set((await db('teams').where({ active: true }).select('code')).map((t) => t.code));
+    const teams = {};
+    for (const s of spots) if (active.has(s.team)) teams[s.team] = ['HC', 'AHC', 'OWN'].includes(s.role) ? 'boss' : 'player';
+    for (const t of owned) teams[t.code] = 'boss';
+    return teams;
+  }
+
+  /**
+   * May this person be in this facility, and what may they do there?
+   * role: "boss" (owner, coach, league staff), "player" (on the roster), "guest", or null when they can't come in.
+   */
+  async function access(f, user, { staff = false, teams = null } = {}) {
+    teams ??= await standing(user);
+    if (staff) return { role: 'boss', team: Object.keys(teams)[0] ?? null };
+    if (teams[f.team]) return { role: teams[f.team], team: f.team };
+    const theirs = Object.keys(teams)[0] ?? null;
+    const guest = { role: 'guest', team: theirs };
+    if (f.status === 'open' || (f.status === 'scrim' && theirs)) return guest;
+    const invited = await db('facility_guests').where({ team: f.team, roblox_user_id: String(user) }).where('until', '>', now()).first();
+    return invited ? guest : { role: null, team: theirs };
+  }
+
+  const NO_ENTRY = (f) => (f.status === 'scrim' ? `The ${f.name} are only letting league teams in right now.` : `The ${f.name} facility is private right now.`);
+
+  /** Somebody pressed Join in the hub. Answers with the Roblox server to send them to. */
+  async function enter({ user, team, staff }) {
+    const f = await facility(team);
+    const a = await access(f, user, { staff });
+    if (!a.role) throw new LeagueError('forbidden', NO_ENTRY(f));
+    for (const [id, p] of passes) if (p.until < now()) passes.delete(id);
+    passes.set(String(user), { team: f.team, until: now() + PASS_MS });
+    return { serverId: f.server_id, team: f.team, name: f.name };
+  }
+
+  /**
+   * A facility server asks whose it is when its first player arrives. It can't be told by the player's own game, so it
+   * asks here: the pass from the hub says which team they were sent to, and the answer sticks to that server for good.
+   */
+  async function claim({ psid, user }) {
+    const key = text(psid, 100);
+    if (!key) throw new LeagueError('bad_request', 'This is not a team server.');
+    let f = await db('facilities').where({ private_server_id: key }).orWhere({ server_id: key }).first();
+    if (!f) {
+      const pass = passes.get(String(user));
+      if (!pass || pass.until < now()) throw new LeagueError('forbidden', 'Open a team facility from the FBL Hub.');
+      f = await facility(pass.team);
+      // Consoles with cross-play off get their own server with the same ID, so the newest one may take over.
+      await db('facilities').where({ team: f.team }).update({ private_server_id: key });
+    }
+    const t = await teamRow(f.team);
+    return { id: t.code, name: t.name, color: t.primary_color ?? null, color2: t.secondary_color ?? null };
+  }
+
+  /** One server's report. A facility hears back who may stay and who may use its commands. */
+  async function beat(body = {}) {
+    const job = text(body.job, 64);
+    if (!job) throw new LeagueError('bad_request', 'job is missing.');
+    if (!['arena', 'facility'].includes(body.kind)) throw new LeagueError('bad_request', 'kind must be arena or facility.');
+    const list = Array.isArray(body.players) ? body.players.slice(0, 100) : [];
+    const people = list.filter((p) => isId(p?.id)).map((p) => ({ id: String(p.id), name: text(p.name, 40), staff: p.staff === true }));
+    const team = body.kind === 'facility' ? await facility(body.team) : null;
+    if (body.closing === true) {
+      servers.delete(job);
+      return { ok: true };
+    }
+    if (!servers.has(job) && open().length >= SERVERS_MAX) throw new LeagueError('rate_limited', 'Too many servers are reporting.');
+    const g = body.game && typeof body.game === 'object' ? body.game : null;
+    servers.set(job, {
+      job,
+      kind: body.kind,
+      team: team?.team ?? null,
+      place: isId(body.place) ? String(body.place) : null,
+      max: num(body.max, 200),
+      people,
+      since: servers.get(job)?.since ?? now(),
+      seen: now(),
+      game: g && {
+        live: g.live === true,
+        scrimmage: body.kind === 'facility' || g.scrimmage === true, // nothing played in a facility counts
+        home: text(g.home, 64),
+        away: text(g.away, 64),
+        homeScore: num(g.homeScore, 999),
+        awayScore: num(g.awayScore, 999),
+        clock: text(g.clock, 12),
+      },
+    });
+    if (!team) return { ok: true };
+    const roles = {};
+    for (const p of people) {
+      const a = await access(team, p.id, { staff: p.staff });
+      roles[p.id] = { role: a.role, team: a.team };
+    }
+    return { ok: true, status: team.status, roles, message: NO_ENTRY(team) };
+  }
+
+  /** Who may change a facility: everyone on the team. Taking back invites and the rest follow the same rule. */
+  async function mine(user, team, staff) {
+    const teams = await standing(user);
+    const code = team ?? Object.keys(teams)[0];
+    if (!code) throw new LeagueError('forbidden', "You aren't on a team.");
+    if (!staff && !teams[code]) throw new LeagueError('forbidden', 'Only that team can change its facility.');
+    return facility(code);
+  }
+  async function setStatus({ user, team, staff, status }) {
+    if (!STATUSES.includes(status)) throw new LeagueError('bad_request', 'Pick private, scrim or open.');
+    const f = await mine(user, team, staff);
+    await db('facilities').where({ team: f.team }).update({ status, updated_at: now() });
+    return { private: 'Your facility is private. Only your team can join.', scrim: "You're looking for a scrim. Anyone on a league team can join.", open: 'Your facility is open. Anyone can join.' }[status];
+  }
+  async function invite({ user, team, staff, guest, name }) {
+    if (!isId(guest)) throw new LeagueError('bad_request', 'That is not a Roblox player.');
+    const f = await mine(user, team, staff);
+    await db('facility_guests').where('until', '<=', now()).del();
+    const row = { team: f.team, roblox_user_id: String(guest), player_name: text(name, 40) || String(guest), until: now() + GUEST_MS };
+    const others = await db('facility_guests').where({ team: f.team }).whereNot({ roblox_user_id: row.roblox_user_id }).count({ c: '*' }).first();
+    if (Number(others.c) >= GUESTS_MAX) throw new LeagueError('bad_request', `A facility can have ${GUESTS_MAX} guests at a time.`);
+    await db('facility_guests').insert(row).onConflict(['team', 'roblox_user_id']).merge();
+    return `${row.player_name} can join for the next 12 hours.`;
+  }
+  async function uninvite({ user, team, staff, guest }) {
+    const f = await mine(user, team, staff);
+    const n = await db('facility_guests').where({ team: f.team, roblox_user_id: String(guest ?? '') }).del();
+    return n ? 'Invite taken back.' : "They weren't invited.";
+  }
+
+  /** The hub's Arenas page, for one person. */
+  async function view(user, { staff = false, schedule = [] } = {}) {
+    const all = open();
+    const teams = await standing(user);
+    const settings = Object.fromEntries((await db('facilities')).map((f) => [f.team, f]));
+    const invited = new Set((await db('facility_guests').where({ roblox_user_id: String(user) }).where('until', '>', now())).map((g) => g.team));
+    const next = schedule.filter((g) => g.status === 'scheduled').sort((a, b) => a.at - b.at)[0] ?? null;
+    const out = (s) => ({ online: s.people.length, max: s.max, players: s.people.map((p) => p.name), since: s.since, game: s.game });
+    const clubs = await db('teams').where({ active: true }).orderBy('name');
+    return {
+      next: next?.id ?? null,
+      arenas: all
+        .filter((s) => s.kind === 'arena')
+        .sort((a, b) => a.since - b.since)
+        .map((s) => ({ job: s.job, place: s.place, ...out(s) })),
+      facilities: clubs.map((t) => {
+        const status = settings[t.code]?.status ?? 'private';
+        const here = all.filter((s) => s.team === t.code);
+        const busy = here.sort((a, b) => b.people.length - a.people.length)[0];
+        return {
+          teamId: t.code,
+          status,
+          mine: !!teams[t.code],
+          canJoin: staff || !!teams[t.code] || invited.has(t.code) || status === 'open' || (status === 'scrim' && Object.keys(teams).length > 0),
+          ...(busy ? { ...out(busy), online: here.reduce((n, s) => n + s.people.length, 0), players: here.flatMap((s) => s.people.map((p) => p.name)) } : { online: 0, max: 0, players: [], since: null, game: null }),
+        };
+      }),
+    };
+  }
+
+  return { enter, claim, beat, setStatus, invite, uninvite, view };
+}

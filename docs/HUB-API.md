@@ -52,7 +52,8 @@ Everything one Front Office screen needs, for one player.
   "history": {                  // stats from an old Roblox account
     "aka": ["OldName"],         // old names already counted for this account
     "request": { "oldName": "OtherOld", "status": "pending", "at": 1767225600000 }   // "pending" | "declined", or null
-  }
+  },
+  "venues": { "next": 12, "arenas": [], "facilities": [] }   // open servers and team facilities, see VENUES-API.md
 }
 ```
 
@@ -79,6 +80,9 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `claim_history` | `name` (the Roblox username), `oldName` (typed) | anyone | Asks staff to count an old account's stats, awards and titles for this one. Sending again replaces it. If the old account sends one naming the new account back, that confirms the request instead. |
 | `claim_withdraw` | | the player | Request taken back. |
 | `signup_withdraw` | | the player | Taken off the list. |
+| `facility_status` | `status` (`private`/`scrim`/`open`), `teamId`? | anyone on that team, staff | Who may join the team's facility. |
+| `facility_invite` | `guestId`, `name`, `teamId`? | anyone on that team, staff | That player can join for 12 hours. |
+| `facility_uninvite` | `guestId`, `teamId`? | anyone on that team, staff | Invite taken back. |
 
 `fromTeamId` is only needed when someone manages more than one team, or for staff acting for a team.
 
