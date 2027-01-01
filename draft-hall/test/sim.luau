@@ -1068,6 +1068,20 @@ check(w.draft.slots[here].skipped and w.draft.current ~= here, "a clock already 
 w.act(erik, "setTimeUp", "auto")
 clean("time taken to zero")
 
+-- Nobody left fits under the cap: the clock can't pick, and the admins are told.
+do
+	local engine = w.server.require(w.server.game:GetService("ServerScriptService").DraftHall.Engine)
+	local real = engine.bestFor
+	engine.bestFor = function() return nil end
+	w.act(owner, "saveList", {})
+	check(w.act(erik, "setTime", 0), "0:00 again")
+	Mock.advance(1)
+	w.frames(2)
+	check(texts(ec.gui):find("star cap. Pick for them or skip them", 1, true) and not texts(fc.gui):find("Pick for them or skip them", 1, true), "only the admins are told that nobody fits")
+	engine.bestFor = real
+end
+clean("nobody fits")
+
 -- The row of buttons on a phone stays clear of the jump button.
 ec.resize(750, 390)
 local wide, count = -8, 0
