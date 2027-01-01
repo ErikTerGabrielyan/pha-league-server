@@ -29,4 +29,6 @@ test('a Hall of Famer whose class and team were never written down still counts'
   const all = buildProfiles(data);
   assert.equal(all.find({ name: '306mystic' }).hof, true);
   assert.equal(all.find({ name: 'Arciinin' }).hof, 14);
+  assert.equal(all.find({ name: 'LunarRyan' }).hof, 13);
+  assert.equal(data.hof.length, 26);
 });
