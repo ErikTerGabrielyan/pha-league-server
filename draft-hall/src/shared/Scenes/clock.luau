@@ -39,6 +39,14 @@ return {
 		local bar = Ui.box(root, 660, 310, 334, 14, C.line)
 		local fill = Ui.box(bar, 0, 0, 334, 14, ctx.accent)
 
+		-- What the crowd thinks. Filled in below, every frame, as calls come in.
+		local fansAt = 338
+		Ui.rule(root, 660, fansAt - 6, 334, C.text)
+		Ui.text(root, { Text = "THE CROWD SAYS", X = 660, Y = fansAt, W = 200, Size = 26, Color = C.muted })
+		local fansCount = Ui.text(root, { Text = "", X = 660, Y = fansAt, W = 334, Size = 28, Align = "Right", Color = C.muted, Weight = "medium" })
+		local fansPick = Ui.text(root, { Text = "", X = 660, Y = fansAt + 25, W = 260, H = 32, Size = 33, Fit = true })
+		local fansShare = Ui.text(root, { Text = "", X = 924, Y = fansAt + 25, W = 70, H = 32, Size = 33, Align = "Right", Fit = true })
+
 		-- Their roster so far.
 		local x, rw = 1040, 326
 		Ui.box(root, x - 20, 0, w - x + 20, top, C.panel)
@@ -85,6 +93,11 @@ return {
 		end
 
 		return function(left: number)
+			local calls = ctx.calls()
+			local top = calls.overall == slot.overall and calls.top[1]
+			fansPick.Text = if top then top.name else "Call the pick in Scouting"
+			fansShare.Text = if top then `{math.round(top.n / calls.total * 100)}%` else ""
+			fansCount.Text = if top then `{calls.total} call{if calls.total == 1 then "" else "s"}` else ""
 			local running = d.phase == "live"
 			clock.Text = Util.clock(left)
 			local urgent = running and left <= 10

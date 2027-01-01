@@ -169,6 +169,13 @@ end
 function Ui.head(parent: Instance, x: number, y: number, size: number, id: string, color: Color3?): ImageLabel
 	local back = Ui.box(parent, x, y, size, size, color or Ui.color.light)
 	local known = string.match(id, "^%d+$")
+	if not known then
+		-- Someone without a linked Roblox account: an outline of a person instead of an empty square.
+		back.ClipsDescendants = true
+		local gray = Ui.color.line:Lerp(Ui.color.muted, 0.35)
+		Ui.round(Ui.box(back, size * 0.31, size * 0.18, size * 0.38, size * 0.38, gray), size)
+		Ui.round(Ui.box(back, size * 0.14, size * 0.64, size * 0.72, size * 0.72, gray), size)
+	end
 	local img = Ui.image(back, 0, 0, size, size, if known then `rbxthumb://type=AvatarHeadShot&id={id}&w=150&h=150` else "")
 	return img
 end

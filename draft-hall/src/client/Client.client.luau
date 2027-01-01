@@ -108,6 +108,14 @@ local function onState(channel: string, data: any)
 					Effects.toast(hud, `Pick {data.data.place}: {entry.team.Name}`, Util.block(entry.team))
 				end
 			end
+		elseif data.name == "trade" then
+			local from = state.rosters and state.rosters[data.data.from]
+			local to = state.rosters and state.rosters[data.data.to]
+			if from and to then
+				Screens.trade(from.team, to.team, data.data.overall)
+				Effects.trade(to.team)
+				Effects.toast(hud, `Trade: pick {data.data.overall} goes to the {to.team.Nick}`, Util.block(to.team))
+			end
 		elseif data.name == "timeUp" then
 			Effects.timeUp()
 		elseif data.name == "tell" then
@@ -125,6 +133,11 @@ local function onState(channel: string, data: any)
 	end
 	state[channel] = data
 	if not (state.draft and state.rosters and state.prospects and state.screen) then
+		return
+	end
+	if channel == "calls" then
+		Screens.calls(state)
+		DraftRoom.calls()
 		return
 	end
 	checkLogos()

@@ -20,6 +20,7 @@ local screens: { [string]: Screen } = {}
 local state: any = nil
 local overlay: Frame? = nil
 local overlaySince = 0
+local overlayUntil: number? = nil
 
 local function modules(): { [string]: any }
 	local out = {}
@@ -62,6 +63,9 @@ local function context(which: string, w: number, h: number): any
 		draft = state.draft,
 		rosters = state.rosters,
 		prospects = state.prospects,
+		calls = function(): any -- the crowd's calls, always the newest
+			return (state and state.calls) or { overall = 0, total = 0, top = {}, best = {} }
+		end,
 		screen = state.screen,
 		picked = picked,
 		config = Config,
@@ -110,6 +114,12 @@ local function bars(holder: Frame, screen: Screen, accent: Color3, w: number, h:
 		for i = #d.picks, math.max(1, #d.picks - 9), -1 do
 			local p = d.picks[i]
 			table.insert(parts, `Pick {p.overall}: {p.name} to {state.rosters[p.team].team.Name}`)
+		end
+		for i = #d.slots, 1, -1 do
+			local t = d.slots[i]
+			if t.from and not t.skipped and state.rosters[t.from] then
+				table.insert(parts, math.min(#parts, if s.ticker ~= "" then 1 else 0) + 1, `Trade: pick {t.overall} goes from {state.rosters[t.from].team.City} to {state.rosters[t.team].team.City}`)
+			end
 		end
 		local text = table.concat(parts, "     |     ")
 		local label = Ui.text(bar, { Text = text, X = 0, Y = 0, W = 4000, H = BOTTOM - 2, Size = 36, Color = C.text, Weight = "medium" })
@@ -180,8 +190,22 @@ function Screens.set(newState: any, changed: string)
 		draw(which)
 	end
 	-- "The pick is in" goes away with the reveal, or if the pick is taken back.
-	if changed == "draft" and not state.draft.pickIn then
+	if changed == "draft" and not state.draft.pickIn and not overlayUntil then
 		Screens.clearOverlay()
+	end
+end
+
+-- The crowd's calls changed. Only views that list them are drawn again; the clock reads them by itself.
+function Screens.calls(newState: any)
+	if not state then
+		return
+	end
+	state = newState
+	for which in screens do
+		local scene = scenes[state.screen[string.lower(which)]]
+		if scene and scene.Calls then
+			draw(which)
+		end
 	end
 end
 
@@ -247,10 +271,14 @@ function Screens.step(now: number)
 		-- Slides in from the right.
 		local t = math.clamp((os.clock() - overlaySince) / 0.45, 0, 1)
 		overlay.Position = UDim2.fromOffset(SIZES.Main.X * (1 - t) ^ 3, 0)
+		if overlayUntil and os.clock() > overlayUntil then
+			Screens.clearOverlay()
+		end
 	end
 end
 
 function Screens.clearOverlay()
+	overlayUntil = nil
 	if overlay then
 		overlay:Destroy()
 		overlay = nil
@@ -279,6 +307,36 @@ function Screens.pickIn(team: any)
 	Ui.box(o, 0, 540, size.X, size.Y - 540, C.dark)
 	o.Position = UDim2.fromOffset(size.X, 0)
 	overlay, overlaySince = o, os.clock()
+end
+
+-- A pick changed hands. Over the main screen for a few seconds, unless a pick is coming in.
+function Screens.trade(from: any, to: any, overall: number)
+	local main = screens.Main
+	if not main or not state or (state.draft and state.draft.pickIn) then
+		return
+	end
+	Screens.clearOverlay()
+	local size = SIZES.Main
+	local o = Ui.box(main.gui, 0, 0, size.X, size.Y, C.bg)
+	o.ZIndex = 10
+	local accent = Util.color(state.screen.accent)
+	local half = size.X / 2
+	for i, team in { from, to } do
+		local color = Util.block(team)
+		local side = Ui.box(o, (i - 1) * half, 0, half, 400, color)
+		Ui.crest(side, half / 2 - 85, 74, 170, team, color)
+		Ui.text(side, { Text = if i == 1 then "FROM" else "TO", X = 0, Y = 18, W = half, Size = 42, Align = "Center", Color = Util.ink(color) })
+		Ui.text(side, { Text = string.upper(team.City), X = 30, Y = 252, W = half - 60, Size = 48, Align = "Center", Color = Util.ink(color), Fit = true })
+		Ui.text(side, { Text = string.upper(team.Nick), X = 30, Y = 296, W = half - 60, Size = 92, Align = "Center", Color = Util.ink(color), Fit = true })
+	end
+	Ui.box(o, half - 3, 0, 6, 400, C.white)
+	local band = Ui.box(o, 0, 400, size.X, size.Y - 400, accent)
+	Ui.tag(band, 60, 72, 220, 56, "TRADE", C.bad)
+	local slot = state.draft.slots[overall]
+	Ui.text(band, { Text = `PICK {overall} CHANGES HANDS`, X = 320, Y = 20, W = 1020, H = 104, Size = 100, Color = Util.ink(accent), Fit = true })
+	Ui.text(band, { Text = if slot then `Round {slot.round}, pick {slot.index}. The {to.Nick} are up in that spot.` else "", X = 320, Y = 126, W = 1020, Size = 44, Color = Util.ink(accent), Weight = "medium", Fit = true })
+	o.Position = UDim2.fromOffset(size.X, 0)
+	overlay, overlaySince, overlayUntil = o, os.clock(), os.clock() + 7
 end
 
 -- { { Name, Title } } for the panel's buttons.

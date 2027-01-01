@@ -430,7 +430,12 @@ function Engine:tradeSlot(overall: number, team: string): (boolean, string?)
 	if self.picks[overall] or (self.pending and self.pending.overall == overall) then
 		return false, `Pick {overall} is already made.`
 	end
-	slot.team = team
+	if slot.team == team then
+		return false, `Pick {overall} is already theirs.`
+	end
+	local first = (slot :: any).from or slot.team
+	slot.team = team;
+	(slot :: any).from = if first ~= team then first else nil -- whose pick it was to begin with
 	return true
 end
 
@@ -560,6 +565,7 @@ function Engine:save(now: number): any
 		rounds = self.rounds,
 		snake = self.snake,
 		secondsPerPick = self.secondsPerPick,
+		whenTimeRunsOut = self.whenTimeRunsOut,
 		order = self.order,
 		slots = self.slots,
 		picks = picks,
@@ -579,6 +585,7 @@ function Engine:load(data: any)
 	self.rounds = data.rounds
 	self.snake = data.snake
 	self.secondsPerPick = data.secondsPerPick
+	self.whenTimeRunsOut = data.whenTimeRunsOut or self.whenTimeRunsOut
 	self.order = data.order
 	self.slots = data.slots
 	self.picks = {}

@@ -40,7 +40,7 @@ return {
 				local ink = if solid then Util.ink(cell.BackgroundColor3) else C.text
 				local small = math.min(30, ch * 0.36)
 				Ui.text(cell, { Text = `{s.overall}`, X = 14, Y = 4, W = 60, Size = small, Color = if solid then ink else C.muted })
-				Ui.text(cell, { Text = team.Code, X = 10, Y = 4, W = cw - 20, Size = small, Align = "Right", Color = if solid then ink else deep })
+				Ui.text(cell, { Text = if s.from and cw >= 150 then `{team.Code} via {s.from}` else team.Code, X = 10, Y = 4, W = cw - 20, Size = small, Align = "Right", Color = if solid then ink else deep })
 				if pick then
 					local face = math.min(ch - small - 14, 46)
 					local wide = cw >= 150 and face >= 26

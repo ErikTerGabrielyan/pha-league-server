@@ -607,7 +607,14 @@ function Mock.side(place: any, options: any)
 	D(workspace).extra.GetServerTimeNow = function() return Mock.time end
 	local camera = side.new("Camera")
 	D(camera).extra.ViewportSize = roblox.Vector2.new(1920, 1080)
-	D(camera).extra.GetPropertyChangedSignal = function() return signal() end
+	local resized = signal()
+	D(camera).extra.GetPropertyChangedSignal = function() return resized end
+	side.view = { 1920, 1080 }
+	side.resize = function(x, y) -- someone on a phone, or a window being dragged
+		side.view = { x, y }
+		D(camera).extra.ViewportSize = roblox.Vector2.new(x, y)
+		resized:fire()
+	end
 	D(workspace).extra.CurrentCamera = camera
 	camera.Parent = workspace
 

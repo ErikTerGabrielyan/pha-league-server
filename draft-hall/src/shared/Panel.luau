@@ -307,10 +307,10 @@ local function draftTab(page: Frame)
 				end
 			end
 			sync.Text = if not l.enabled then "League server: off"
-				elseif l.practice then `PRACTICE, {if l.online then l.season or "connected" else "not connected"}`
+				elseif l.practice then if l.online then `PRACTICE with {l.season or "league"} data. Picks are not sent.` else "PRACTICE, not connected. Picks are not sent."
 				elseif failed > 0 then why
 				elseif l.waiting > 0 then `{l.waiting} pick(s) waiting{if l.online then "" else ", not connected"}`
-				else `LIVE, {if l.online then l.season or "connected" else "not connected"}`
+				else if l.online then `LIVE. Picks go into {l.season or "the league"}.` else "LIVE, but not connected. Picks will wait."
 			-- Why it isn't connected needs more room than the line above has.
 			trouble.Text = if l.enabled and not l.online then l.message else ""
 			shift(if trouble.Text ~= "" then 62 else 0)
@@ -492,14 +492,27 @@ local function orderTab(page: Frame)
 		act("worstFirst")
 	end)
 
-	local note = caption(page, "", 76)
-	local list = scroller(page, 0, 104, IW, H - 116 - 104 - 80)
+	-- What happens when a team's clock reaches zero.
+	caption(page, "At 0:00", 76)
+	local timeUp = {}
+	for i, o in { { "wait", "Wait" }, { "skip", "Skip them" }, { "auto", "Pick for them" } } do
+		local bw = (IW - 90 - 12) / 3
+		timeUp[o[1]] = button(page, o[2], 90 + (i - 1) * (bw + 6), 74, bw, 30, "plain", function()
+			act("setTimeUp", o[1], if o[1] == "auto" then "Out of time: top player on the owner's list, or else the best rated." else nil)
+		end)
+	end
+
+	local note = caption(page, "", 110)
+	local list = scroller(page, 0, 138, IW, H - 116 - 138 - 80)
 	local shown = ""
 	table.insert(refreshers, function()
 		local d = state.draft
 		rounds.Text = `Rounds: {d.rounds}`
 		seconds.Text = `Seconds: {d.secondsPerPick}`
 		paint(snake, if d.snake then "on" else "plain")
+		for what, b in timeUp do
+			paint(b, if d.timeUp == what then "on" else "plain")
+		end
 		local setup = d.phase == "setup"
 		note.Text = if setup then "Order of the first round. Tap a team below it to add it." else "Tap a team to trade it the pick on the clock."
 		local key = `{setup}{table.concat(d.order, ",")}{d.current}{logoKey()}`

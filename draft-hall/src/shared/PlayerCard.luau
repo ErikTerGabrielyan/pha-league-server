@@ -80,7 +80,7 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 
 	-- Right: who they are.
 	local x, rw = 502, w - 502 - 34
-	Ui.tag(root, x, 12, 330, 40, kicker, accent)
+	Ui.tag(root, x, 12, if #kicker > 24 then 500 else 330, 40, kicker, accent)
 	Ui.text(root, { Text = line, X = x, Y = 54, W = rw, Size = 36, Fit = true })
 	Ui.text(root, { Text = player.name, X = x, Y = 84, W = rw, Size = 132, Fit = true })
 	Ui.stars(root, x, 212, 34, player.stars)

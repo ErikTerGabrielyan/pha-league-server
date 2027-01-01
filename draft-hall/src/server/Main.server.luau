@@ -18,6 +18,7 @@ local ActionFunction = Remotes:WaitForChild("Action") :: RemoteFunction
 local Access = require(script.Parent.Access)
 local Archive = require(script.Parent.Archive)
 local Backend = require(script.Parent.Backend)
+local Calls = require(script.Parent.Calls)
 local Engine = require(script.Parent.Engine)
 local Lottery = require(script.Parent.Lottery)
 local Mirror = require(script.Parent.Mirror)
@@ -124,7 +125,7 @@ local function saveNow()
 	end
 	dirty = false
 	local ok, err = pcall(function()
-		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast })
+		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast, calls = Calls.save() })
 	end)
 	if not ok then
 		dirty = true
@@ -146,6 +147,7 @@ local function loadSaved()
 	canSave = true
 	if data and data.draft then
 		draft:load(data.draft)
+		Calls.load(data.calls)
 		lastPick = data.lastPick
 		positions = data.positions or {}
 		lotteryBalls = data.lotteryBalls or {}
@@ -197,6 +199,7 @@ local function draftPayload(): any
 		rounds = draft.rounds,
 		snake = draft.snake,
 		secondsPerPick = draft.secondsPerPick,
+		timeUp = draft.whenTimeRunsOut,
 		order = draft.order,
 		sections = Sections.list,
 		slots = draft.slots,
@@ -218,10 +221,15 @@ end
 local function rosterPayload(): any
 	local out = {}
 	for code, team in teams do
+		local goalies = 0
 		for _, p in draft.rosters[code] or {} do
 			p.position = positions[p.id or ""]
+			local s = Archive.summary(p.id, p.name)
+			if p.position == "Goalkeeper" or (not p.position and (s.plays == "Goalkeeper" or s.plays == "Both")) then
+				goalies += 1
+			end
 		end
-		out[code] = { team = team, players = draft.rosters[code] or {}, used = draft:capUsed(code) }
+		out[code] = { team = team, players = draft.rosters[code] or {}, used = draft:capUsed(code), goalies = goalies }
 	end
 	return out
 end
@@ -242,7 +250,13 @@ local function screenPayload(): any
 	return out
 end
 
+local shownCalls: any = nil -- what the main room last said, in a server that only watches
+local function callsPayload(): any
+	return shownCalls or Calls.payload(draft.current)
+end
+
 local payloads: { [string]: () -> any } = {
+	calls = callsPayload,
 	draft = draftPayload,
 	rosters = rosterPayload,
 	prospects = prospectPayload,
@@ -330,17 +344,34 @@ local function reveal()
 	if draft.pending ~= pending then -- taken back in the meantime
 		return
 	end
+	local wasBest = pending.stars ~= nil -- nobody left had a higher rating
+	for _, p in draft.prospects do
+		if (p.stars or 0) > (pending.stars or 0) then
+			wasBest = false
+		end
+	end
 	local pick = draft:reveal(now()) :: any
 	pick.stat = Util.headline(profile.career)
 	pick.position = Util.position({ position = positions[pick.id], plays = profile.plays })
 	syncPick(pick, pick.by, pick.staff == true)
-	lastPick = { overall = pick.overall, round = pick.round, team = pick.team, id = pick.id, name = pick.name, stars = pick.stars, byName = pick.byName, position = pick.position, profile = profile }
+	lastPick = { overall = pick.overall, round = pick.round, team = pick.team, id = pick.id, name = pick.name, stars = pick.stars, byName = pick.byName, auto = pick.auto, best = wasBest, position = pick.position, profile = profile }
+	local callers, calledBy = Calls.settle(pick.overall, pick.id)
 	if screen.autoScenes then
 		screen.main = "pick"
 	end
 	-- The draft goes last: it's what lifts "the pick is in" off the screen, and everything under it is ready by then.
 	send("screen", "rosters", "prospects", "draft")
 	moment("reveal", { team = pick.team, id = pick.id })
+	if #callers > 0 then
+		task.delay(2, function()
+			for _, c in callers do
+				local player = Players:GetPlayerByUserId(tonumber(c.id) or 0)
+				if player then
+					tell(player, if calledBy > 1 then `You called it! {#callers} of {calledBy} did. You have {c.right} right.` else `You called it! You have {c.right} right.`)
+				end
+			end
+		end)
+	end
 	showOnStage(pick.team, pick.id)
 	if screen.ownerOnStage then
 		task.spawn(Podium.celebrate, pick.team, Players:GetPlayerByUserId(tonumber(pick.id) or 0), Config.Reveal.PhotoSeconds, function(at: CFrame): (() -> ())?
@@ -352,7 +383,19 @@ local function reveal()
 	task.delay(Config.Reveal.ShowPickSeconds, function()
 		-- Only if nobody has made another pick or changed the scene by hand.
 		if revealToken == mine and screen.main == "pick" and not draft.pending then
-			scene(if draft.phase == "done" then "recap" else "clock")
+			local nextSlot = draft:slot()
+			if draft.phase == "done" then
+				scene("recap")
+			elseif nextSlot and nextSlot.round > pick.round and Config.Reveal.ShowRoundSeconds > 0 then
+				scene("round")
+				task.delay(Config.Reveal.ShowRoundSeconds, function()
+					if revealToken == mine and screen.main == "round" and not draft.pending then
+						scene("clock")
+					end
+				end)
+			else
+				scene("clock")
+			end
 		end
 	end)
 end
@@ -394,6 +437,7 @@ local function submit(id: string, player: Player?, staff: boolean, override: boo
 	if ok then
 		local pending = draft.pending :: any
 		pending.staff = staff
+		pending.auto = player == nil or nil
 		-- Credit the owner or coach who made the pick. When an admin or the clock picks, credit the team's owner.
 		local owner = Who.owner(entryOf(pending.team))
 		pending.byName = if player and runsTeam(player, pending.team) then player.Name elseif owner then owner.name elseif player then player.Name else nil
@@ -512,6 +556,7 @@ admin("undo", function(player, overall)
 		if not draft.pending then
 			Podium.down()
 		end
+		Calls.undo(pick.overall)
 		if lastPick and lastPick.overall == pick.overall then
 			lastPick = nil
 		end
@@ -556,9 +601,11 @@ admin("reset", function(_, confirm)
 	revealToken += 1
 	Stage.clear()
 	Podium.down()
+	local timeUp = draft.whenTimeRunsOut
 	local rounds, snake, order, seconds = draft.rounds, draft.snake, draft.order, draft.secondsPerPick
 	draft = Engine.new(Config.Draft)
 	draft.rounds, draft.snake, draft.order, draft.secondsPerPick = rounds, snake, order, seconds
+	draft.whenTimeRunsOut = timeUp
 	draft.remaining = seconds
 	draft:_buildSlots()
 	fillFromLeagueData()
@@ -566,6 +613,7 @@ admin("reset", function(_, confirm)
 		onLeagueData(latest)
 	end
 	lastPick, spotlight = nil, nil
+	Calls.reset()
 	Lottery.stop()
 	screen.main = Config.Screen.Main
 	screen.player = nil
@@ -693,9 +741,24 @@ admin("tradeSlot", function(_, arg)
 	if type(arg) ~= "table" or type(arg.team) ~= "string" or not teams[arg.team] then
 		return false, "Pick a team."
 	end
-	local ok, message = draft:tradeSlot(whole(arg.overall) or draft.current, arg.team)
+	local overall = whole(arg.overall) or draft.current
+	local slot = draft.slots[overall]
+	local from = slot and slot.team
+	local ok, message = draft:tradeSlot(overall, arg.team)
 	send("draft")
-	return ok, message
+	if not ok then
+		return false, message
+	end
+	moment("trade", { from = from, to = arg.team, overall = overall })
+	return true, `Pick {overall} now belongs to the {teams[arg.team].Nick}.`
+end)
+admin("setTimeUp", function(_, what)
+	if what ~= "wait" and what ~= "skip" and what ~= "auto" then
+		return false, "That isn't a choice."
+	end
+	draft.whenTimeRunsOut = what
+	send("draft")
+	return true
 end)
 
 admin("addProspect", function(_, name)
@@ -852,6 +915,50 @@ local function storeList(player: Player)
 	end
 end
 
+-- When the clock picks: the highest player still there on the owner's own list (or a coach's), then the best rating.
+local function fromTheirList(code: string): any?
+	local entry = entryOf(code)
+	local ids: { number } = {}
+	local function add(id: any)
+		local n = tonumber(id)
+		if n and not table.find(ids, n) then
+			table.insert(ids, n)
+		end
+	end
+	local owner = Who.owner(entry)
+	add(owner and owner.id)
+	for _, id in entry.team.Owners or {} do
+		add(id)
+	end
+	if Config.Access.CoachesCanPick then
+		for _, role in { "HC", "AHC" } do
+			for _, p in entry.players do
+				if p.role == role then
+					add(p.id)
+				end
+			end
+		end
+	end
+	local room = draft.cap - draft:capUsed(code)
+	for _, id in ids do
+		local player = Players:GetPlayerByUserId(id)
+		local list = player and lists[player]
+		if not list and store then
+			local ok, kept = pcall(function()
+				return (store :: DataStore):GetAsync(`{Config.SaveName}/list/{id}`)
+			end)
+			list = ok and kept or nil
+		end
+		for _, s in list or {} do
+			local p = draft:findProspect(s.id)
+			if p and (not draft.enforceCap or (p.stars or 0) <= room) then
+				return p
+			end
+		end
+	end
+	return nil
+end
+
 -- What anyone in the hall may do for themselves.
 local personal: { [string]: (Player, any) -> (boolean, any) } = {
 	section = function(player)
@@ -909,6 +1016,20 @@ local personal: { [string]: (Player, any) -> (boolean, any) } = {
 	lotteryPass = function(player)
 		return Lottery.pass(player)
 	end,
+	call = function(player, id)
+		local slot = draft:slot()
+		if not slot or draft.phase ~= "live" or draft.pending then
+			return false, "Calls open when the next team is on the clock."
+		elseif runsTeam(player, slot.team) then
+			return false, "This one is your pick to make."
+		end
+		local p = if type(id) == "string" then draft:findProspect(id) else nil
+		if not p then
+			return false, "That player isn't on the board."
+		end
+		Calls.make(tostring(player.UserId), player.Name, slot.overall, p.id, p.name)
+		return true, `You called {p.name} for pick {slot.overall}.`
+	end,
 	position = function(player, position)
 		if not table.find(Config.Draft.Positions, position) then
 			return false, "Choose one of the positions."
@@ -951,6 +1072,9 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 
 	-- Another server is running the draft: this one only shows it.
 	if not Mirror.hosting() and name ~= "hello" and name ~= "list" and name ~= "saveList" and name ~= "section" then
+		if name == "call" then
+			return false, "Calls are only open in the main room."
+		end
 		if (role == "viewer" and name ~= "pick" and not personal[name]) then
 			return false, "You don't have access to that."
 		end
@@ -1174,6 +1298,7 @@ local function snapshot(): any
 		draft = draft:save(now()), phase = draft.phase, deadline = draft.deadline, cap = draft.cap,
 		teams = shown, active = activeTeams, season = season, positions = positions,
 		lottery = Lottery.state, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast, screen = screen, lastPick = lastPick, spotlight = spotlight,
+		calls = Calls.payload(draft.current), callBook = Calls.save(),
 	}
 end
 
@@ -1187,7 +1312,9 @@ local function showSnapshot(data: any)
 	Lottery.mirror(data.lottery)
 	lotteryBalls, lotteryLast = data.lotteryBalls or {}, data.lotteryLast == true
 	screen, lastPick, spotlight = data.screen, data.lastPick, data.spotlight
-	send("screen", "rosters", "prospects", "draft")
+	shownCalls = data.calls
+	Calls.load(data.callBook)
+	send("screen", "rosters", "prospects", "draft", "calls")
 end
 
 local function resendWaiting()
@@ -1224,6 +1351,7 @@ Mirror.start(saveName, {
 	lead = function()
 		-- The main room closed. Carry on from what it last showed.
 		canSave = store ~= nil
+		shownCalls = nil
 		if Lottery.running() then
 			Lottery.stop() -- what was in the balls went with the main room, so it starts over
 		end
@@ -1256,19 +1384,27 @@ send("draft", "rosters", "prospects", "screen")
 task.spawn(Stage.shareFigure :: any)
 task.spawn(dressHall)
 
+local callsSent = 0
 task.spawn(function()
 	while true do
 		task.wait(0.25)
+		if Calls.changed and Mirror.hosting() and os.clock() - callsSent > 1 then
+			Calls.changed, callsSent = false, os.clock()
+			Mirror.touch()
+			StateEvent:FireAllClients("calls", callsPayload())
+		end
 		if Mirror.hosting() and draft:tick(now()) == "expired" then
 			moment("timeUp")
 			if draft.whenTimeRunsOut == "skip" then
 				draft:skip(now())
 			elseif draft.whenTimeRunsOut == "auto" then
 				local slot = draft:slot() :: any
-				local best = draft:bestFor(slot.team)
-				if best then
-					submit(best.id, nil, true, false)
-				end
+				task.spawn(function()
+					local best = fromTheirList(slot.team) or draft:bestFor(slot.team) -- may wait on the saved lists
+					if best and draft:slot() == slot and draft.phase == "live" and not draft.pending and draft.expired then
+						submit(best.id, nil, true, false)
+					end
+				end)
 			end
 			send("draft")
 		end

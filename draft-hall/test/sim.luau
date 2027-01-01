@@ -190,7 +190,9 @@ local function dump(client, root)
 end
 local function snap(client, name)
 	if previews then
-		fs.writeFile(`{previews}/{name}.json`, serde.encode("json", dump(client, client.gui)))
+		local out = dump(client, client.gui)
+		out.view = client.view
+		fs.writeFile(`{previews}/{name}.json`, serde.encode("json", out))
 	end
 end
 local function texts(root)
@@ -844,13 +846,13 @@ clean("drafted player")
 w.act(erik, "undo")
 
 -- Everything on the panel's buttons.
-for _, s in { "order", "lottery", "recap", "board", "available", "team", "message", "image", "off", "title", "clock" } do
+for _, s in { "order", "round", "lottery", "recap", "board", "available", "team", "message", "image", "off", "title", "clock" } do
 	check(w.act(erik, "set", { key = "main", value = s }), `scene {s}`)
 	w.frames(30)
 	clean(`scene {s}`)
 	snap(ec, "scene-" .. s)
 end
-for _, s in { "queue", "recent", "best", "roster", "off" } do
+for _, s in { "queue", "recent", "best", "roster", "callers", "off" } do
 	check(w.act(erik, "set", { key = "left", value = s }) and w.act(erik, "set", { key = "right", value = s }), `side {s}`)
 	w.frames(30)
 	clean(`side {s}`)
@@ -908,6 +910,159 @@ check(#w.draft.picks == 0, "a taken back pick never comes out")
 
 end
 
+-- ================================================================ draft night: the crowd's calls, trades, rounds, phones
+if not only or only == "night" then
+local store = { data = {} }
+local w = world({ store = store, config = function(c)
+	c.Draft.Order = { "NOR", "EDM", "PHX" }
+	c.Draft.Rounds = 3
+	c.Draft.SecondsPerPick = 30
+end })
+local erik, ec = w.join(ERIK, "GoatedErik")
+local owner, oc = w.join(OWNER, "JT2416")
+local fan, fc = w.join(FAN, "Fan")
+local fan2 = w.join(6, "FanTwo")
+local main = ec.gui.DraftScreenMain
+w.frames(3)
+while w.draft.order[1] ~= "NOR" do w.act(erik, "moveTeam", { team = "NOR", by = -1 }) end
+check(#w.draft.slots == 9, "three rounds of three")
+local a, b, c = w.prospects[1], w.prospects[2], w.prospects[3]
+check(not w.act(fan, "call", a.id), "no calls before the draft starts")
+check(w.act(erik, "set", { key = "left", value = "callers" }) and w.act(erik, "start"), "start")
+w.frames(20)
+check(texts(main):find("Call the pick in Scouting"), "the big screen asks the crowd")
+check(texts(ec.gui.DraftScreenLeft):find("Nobody has called"), "no callers yet")
+snap(ec, "callers-none")
+check(not w.act(owner, "call", a.id), "the team picking can't call its own pick")
+check(not w.act(fan, "call", "nobody") and not w.act(fan, "call", { 1 }) and not w.act(fan, "call"), "only players on the board")
+check(w.act(fan, "call", b.id) and w.act(fan, "call", a.id) and w.act(fan2, "call", b.id), "calls, and a change of mind")
+Mock.advance(1.5)
+w.frames(3)
+check(w.calls.total == 2 and #w.calls.top == 2 and w.calls.top[1].n == 1, "one call each")
+for _, t in w.calls.top do check(t.by == nil and t.callers == nil, "nobody sees who called what") end
+check(texts(main):find("50%%") and texts(main):find("2 calls"), "the crowd's share is on the clock screen")
+snap(ec, "clock-calls")
+
+-- Calling from the window, on a phone.
+fc.resize(844, 390)
+press(fc.gui.DraftHud, "Scouting")
+w.frames(3)
+local room = fc.gui.DraftHud.DraftRoom
+check(room.Size.X.Offset == 960 and room.Size.Y.Offset * room:FindFirstChildOfClass("UIScale").Scale <= 390 - 58, "the window fits a phone under the top bar")
+snap(fc, "phone-list")
+local rows = {}
+for _, d in room:GetDescendants() do
+	if d:IsA("TextButton") and d.Text == "" then table.insert(rows, d) end
+end
+check(#rows > 20 and rows[1].Size.Y.Offset * room:FindFirstChildOfClass("UIScale").Scale >= 40, "rows are big enough for a finger")
+check(not texts(room):find("BACK"), "the list comes first")
+local players = rows[2].Parent
+rows[2].Activated:fire()
+w.frames(15)
+check(texts(room):find("BACK") and texts(room):find("ACCOLADES") and not players.Visible, "a tap opens the player's own page")
+snap(fc, "phone-player")
+press(room, "CALL THIS PICK")
+w.frames(15)
+check(texts(room):find("YOUR CALL") and texts(room):find("You called"), "called from the window")
+snap(fc, "phone-called")
+press(room, "BACK")
+w.frames(2)
+check(not texts(room):find("BACK"), "and back to the list")
+fc.resize(1920, 1080)
+w.frames(3)
+check(room.Size.X.Offset == 1180 and texts(room):find("ACCOLADES"), "a bigger window goes back to both pages side by side")
+snap(fc, "room-call")
+press(fc.gui.DraftHud, "Scouting")
+check(w.act(fan, "call", a.id), "back to the first call")
+clean("calls")
+
+-- The pick settles the calls.
+local told = 0
+check(w.act(erik, "pick", { id = a.id, override = true }), "the pick goes in")
+check(not w.act(fan, "call", b.id), "too late to call")
+for _ = 1, 9 do w.frames(30) end
+check(w.calls.best[1].name == "Fan" and w.calls.best[1].right == 1 and #w.calls.best == 1, "only the right call counts")
+check(texts(ec.gui.DraftScreenLeft):find("Fan") and texts(ec.gui.DraftScreenLeft):find("1/1"), "and it's on the board of callers")
+snap(ec, "callers")
+check(w.act(erik, "undo") and w.act(erik, "goTo", 1), "undo")
+Mock.advance(1.5)
+check(#w.calls.best == 0, "an undone pick doesn't count")
+check(w.act(fan, "call", a.id) and w.act(erik, "pick", { id = a.id, override = true }), "again")
+Mock.advance(20)
+check(w.calls.best[1].right == 1 and w.draft.current == 2 and w.calls.total == 0, "calls start over for the next pick")
+
+-- A trade.
+check(not w.act(erik, "tradeSlot", { overall = 2, team = w.draft.slots[2].team }), "a team can't trade with itself")
+check(w.act(erik, "tradeSlot", { overall = 2, team = "PHX" }), "trade")
+w.frames(40)
+check(texts(main):find("PICK 2 CHANGES HANDS") and texts(main):find("TRADE"), "the trade takes the big screen")
+snap(ec, "trade")
+for _ = 1, 8 do w.frames(30) end
+check(not texts(main):find("CHANGES HANDS") and w.draft.slots[2].from ~= nil, "and makes way for the clock")
+check(texts(ec.gui):find("Trade: pick 2"), "it stays in the ticker")
+w.act(erik, "set", { key = "main", value = "board" })
+w.frames(30)
+check(texts(main):find("PHX via "), "and on the board")
+snap(ec, "board-trade")
+w.act(erik, "set", { key = "main", value = "clock" })
+check(w.act(erik, "tradeSlot", { overall = 3, team = "EDM" }), "a trade right before a pick")
+w.frames(5)
+check(w.act(erik, "pick", { id = b.id, override = true }), "pick 2")
+w.frames(5)
+check(texts(main):find("THE PICK IS IN") and not texts(main):find("CHANGES HANDS"), "a pick goes before a trade")
+Mock.advance(20)
+clean("trade")
+
+-- The end of a round.
+check(w.act(erik, "pick", { id = c.id, override = true }), "the last pick of round 1")
+Mock.advance(4 + w.server.require(w.server.game:GetService("ReplicatedStorage").DraftHall.Config).Reveal.ShowPickSeconds + 2)
+w.frames(20)
+check(w.screen.main == "round" and texts(main):find("ROUND 1 IS COMPLETE") and texts(main):find(c.name, 1, true), "the round is shown when it ends")
+snap(ec, "round")
+Mock.advance(10)
+check(w.screen.main == "clock" and w.draft.current == 4, "then the clock")
+clean("round")
+
+-- The clock running out, with a list to pick from.
+check(not w.act(erik, "setTimeUp", "party") and not w.act(fan, "setTimeUp", "auto") and w.act(erik, "setTimeUp", "auto") and w.draft.timeUp == "auto", "what happens at 0:00 is set on the panel")
+while w.draft.slots[w.draft.current].team ~= "NOR" do
+	check(w.act(erik, "pick", { id = w.prospects[1].id, override = true }), "other teams")
+	Mock.advance(26)
+end
+local wanted
+for i = 6, #w.prospects do
+	if (w.prospects[i].stars or 9) <= 2 then wanted = w.prospects[i] break end
+end
+check(w.act(owner, "saveList", { { id = a.id, name = a.name }, { id = wanted.id, name = wanted.name } }), "the owner saves a list")
+local n = #w.draft.picks
+for _ = 1, 60 do
+	if #w.draft.picks > n then break end
+	Mock.advance(1)
+end
+w.frames(80)
+local auto = w.draft.picks[#w.draft.picks]
+check(#w.draft.picks == n + 1 and auto.team == "NOR" and auto.id == wanted.id, "at 0:00 the top player left on the owner's list is picked")
+check(texts(main):find("AUTO PICK"), `and the screen says so ({w.screen.main} {texts(main):sub(1, 300)})`)
+snap(ec, "pick-auto")
+clean("auto pick")
+
+-- Someone with no Roblox account linked still gets a picture.
+local Ui = ec.require(ec.game:GetService("ReplicatedStorage").DraftHall.Ui)
+local holder = ec.new("Frame")
+local head = Ui.head(holder, 0, 0, 50, "name:Poeitres")
+check(head.Image == "" and #head.Parent:GetChildren() == 3, "an outline of a person instead of an empty square")
+
+-- A restart keeps the score.
+Mock.advance(10)
+local w2 = world({ store = store, config = function(c) c.Draft.Order = { "NOR", "EDM", "PHX" } end })
+check(w2.calls.best[1].name == "Fan" and w2.draft.timeUp == "auto", "callers and settings survive a restart")
+local erik2 = w2.join(ERIK, "GoatedErik")
+check(w2.act(erik2, "reset", "RESET") and w2.draft.timeUp == "auto", "reset keeps the settings")
+Mock.advance(1.5)
+check(#w2.calls.best == 0, "and clears the callers")
+clean("night")
+end
+
 if not only or only == "full" then
 local store = { data = {} }
 local w = world({ store = store })
@@ -932,6 +1087,9 @@ for n = 1, total do
 		w.act(erik, "set", { key = "main", value = "board" })
 		w.frames(30)
 		snap(ec, "board")
+		w.act(erik, "set", { key = "main", value = "round" })
+		w.frames(30)
+		snap(ec, "round-full")
 		w.act(erik, "set", { key = "main", value = "clock" })
 	end
 end
@@ -1050,7 +1208,7 @@ for name, how in {
 		Mock.advance(25)
 		w.frames(3)
 		panel = texts(w.clients[admin].gui)
-		check(panel:find("PRACTICE, Season 31", 1, true) and not panel:find("Wrong key", 1, true), "and it connects by itself once that's fixed")
+		check(panel:find("PRACTICE with Season 31 data. Picks are not sent.", 1, true) and not panel:find("Wrong key", 1, true), "and it connects by itself once that's fixed")
 	end
 	if name == "studio" then snap(w.clients[admin], "offline") end
 	clean("offline: " .. name)
@@ -1084,6 +1242,10 @@ check(one.act(boss, "start"), "start")
 Mock.advance(3)
 check(not two.server.workspace.DraftHall:FindFirstChild("LotterySet") and two.draft.lottery == nil, "the bowl goes away when the draft starts")
 local target = one.prospects[1]
+local caller = one.join(6, "FanTwo")
+check(one.act(caller, "call", target.id) and not two.act(viewer, "call", target.id), "calls are made in the main room")
+Mock.advance(4)
+check(two.calls.total == 1 and two.calls.top[1].id == target.id, "and shown in the other one")
 check(one.act(boss, "pick", { id = target.id, override = true }), "pick")
 Mock.advance(3)
 check(two.draft.phase == "live" and two.draft.pickIn, "the other server shows the pick is in")
@@ -1110,6 +1272,7 @@ Mock.task.spawn(one.server.close)
 one.clients = {}
 Mock.advance(20)
 check(#two.draft.picks == #due + 1 and two.draft.phase == "live", "the other server takes over and finishes it")
+check(two.calls.best[1].name == "FanTwo" and two.act(viewer, "call", two.prospects[1].id), "keeps the callers, and takes calls itself")
 end
 
 -- The real league server, running on this machine with a copy of the league's data:

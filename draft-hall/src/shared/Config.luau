@@ -39,7 +39,7 @@ return {
 		Rounds = 4,
 		Snake = true, -- true: the order flips every round. false: same order every round.
 		SecondsPerPick = 90,
-		WhenTimeRunsOut = "wait", -- "wait" (stay on the clock), "skip" (move on), or "auto" (best available star rating)
+		WhenTimeRunsOut = "wait", -- "wait" (stay on the clock), "skip" (move on), or "auto" (the top player left on the owner's saved list, or else the best rated). Also on the panel's Order tab.
 
 		-- First-round order, by team Code. This one is the reverse of the Test Season 0 standings.
 		-- Once the league server is connected, folded teams are taken out and new teams are added at the end.
@@ -77,6 +77,7 @@ return {
 		SuspenseSeconds = 5, -- how long "THE PICK IS IN" shows before the name
 		WaitForHost = false, -- true: hold the name until an admin or host presses Reveal
 		ShowPickSeconds = 14, -- how long the player's card stays up before the screen goes back to the clock
+		ShowRoundSeconds = 9, -- after the last pick of a round: how long that round's picks are shown. 0 = not at all
 		Confetti = true,
 		Lights = true, -- hall lights change to the team's colors
 		Jets = true, -- smoke jets along the stage
@@ -94,8 +95,8 @@ return {
 		HandOverStuds = 12, -- how close a player must be to be handed a jersey
 	},
 
-	-- The three screens. Main can be: title, clock, order, lottery, board, available, team, player, pick, recap, message, image, off
-	-- Left and right can be: queue, recent, best, roster, off
+	-- The three screens. Main can be: title, clock, order, lottery, board, available, team, player, pick, round, recap, message, image, off
+	-- Left and right can be: queue, recent, best, roster, callers, off
 	-- To add your own, copy a module in the Scenes folder and change it. The panel lists whatever is in there.
 	Screen = {
 		Main = "title",

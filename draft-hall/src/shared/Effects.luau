@@ -133,6 +133,13 @@ function Effects.jersey(team: any)
 	end
 end
 
+function Effects.trade(team: any)
+	play("TimeUp")
+	if Effects.on and Config.Reveal.Lights then
+		Effects.tint(Util.glow(team), 0.6, 1.2)
+	end
+end
+
 function Effects.timeUp()
 	play("TimeUp")
 	if Effects.on and hall then

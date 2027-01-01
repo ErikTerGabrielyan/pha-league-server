@@ -17,15 +17,21 @@ local ActionFunction = Shared:WaitForChild("Remotes"):WaitForChild("Action") :: 
 
 local DraftRoom = {}
 
+-- The window's own measurements. layout() swaps them for a phone: one page at a time, with bigger words and buttons.
 local W, H = 1180, 680
 local HEAD, FOOT = 92, 76
 local LIST = 430 -- width of the player list
 local ROW = 58
+local SAVE = 38 -- width of the star that saves a player
+local compact = false
+local reading = false -- on a phone: a player's page is open instead of the list
 
 local state: any = nil
 local window: Frame? = nil
 local openButton: TextButton? = nil
-local header: Frame, detail: Frame, foot: Frame, list: ScrollingFrame
+local header: Frame, detail: ScrollingFrame, foot: Frame, list: ScrollingFrame, controls: Frame
+local footInfo: TextLabel? = nil
+local myCall: { overall: number, id: string }? = nil -- who this player says the team on the clock will take
 local clock: TextLabel? = nil
 local clockBox: Frame? = nil
 local search: TextBox
@@ -201,10 +207,13 @@ local function drawHeader(entry: any?, up: boolean)
 	local d = state.draft
 	local slot = d.slots[d.current]
 	local team = if entry then entry.team else nil
+	local mark = HEAD - 22
+	local x = if compact then 66 else 106
+	local room = W - x - (if compact then 430 else 514)
 	if team then
-		Ui.crest(header, 12, 9, HEAD - 22, team, C.dark)
+		Ui.crest(header, 12, 9, mark, team, C.dark)
 	else
-		Ui.ball(header, 12, 10, 68)
+		Ui.ball(header, 12, 10, mark - 2)
 	end
 	Ui.box(header, 0, HEAD - 4, W, 4, C.accent)
 	local live = d.phase == "live" or d.phase == "paused"
@@ -213,7 +222,7 @@ local function drawHeader(entry: any?, up: boolean)
 		elseif d.pickIn and up then "YOUR PICK IS IN"
 		elseif up then "YOU'RE ON THE CLOCK"
 		else "SCOUTING"
-	Ui.text(header, { Text = title, X = 106, Y = 2, W = 560, Size = 56, Color = C.white, Fit = true })
+	Ui.text(header, { Text = title, X = x, Y = 1, W = room, Size = if compact then 38 else 56, Color = C.white, Fit = true })
 	local line = if not slot then ""
 		elseif up then `{team.Name}, round {slot.round}, pick {slot.overall}`
 		else `{state.rosters[slot.team].team.Nick} are up now, round {slot.round}, pick {slot.overall}`
@@ -228,20 +237,21 @@ local function drawHeader(entry: any?, up: boolean)
 			end
 		end
 	end
-	Ui.text(header, { Text = line, X = 106, Y = 52, W = 560, Size = 30, Color = C.quiet, Weight = "medium", Fit = true })
+	Ui.text(header, { Text = line, X = x, Y = if compact then 35 else 52, W = room, Size = if compact then 24 else 30, Color = C.quiet, Weight = "medium", Fit = true })
 	if entry then
-		Ui.cap(header, 690, 24, 200, entry.used, d.cap, C.accent, true)
+		Ui.cap(header, W - (if compact then 415 else 490), if compact then 10 else 24, 200, entry.used, d.cap, C.accent, true)
 	end
-	clockBox = Ui.box(header, 912, 0, 180, HEAD - 4, C.dark)
-	clock = Ui.text(clockBox :: Frame, { Text = "", X = 10, Y = 0, W = 160, H = HEAD - 4, Size = 78, Align = "Center", Color = C.white })
-	button(header, "X", W - 66, 22, 44, 44, 26, C.light, function()
+	local cw = if compact then 126 else 180
+	clockBox = Ui.box(header, W - 88 - cw, 0, cw, HEAD - 4, C.dark)
+	clock = Ui.text(clockBox :: Frame, { Text = "", X = 6, Y = 0, W = cw - 12, H = HEAD - 4, Size = if compact then 50 else 78, Align = "Center", Color = C.white })
+	button(header, "X", W - 66, (HEAD - 4) / 2 - 22, if compact then 56 else 44, 44, 26, C.light, function()
 		DraftRoom.close()
 	end)
 end
 
 local function drawList(entry: any?)
 	local found = results(entry)
-	local key = table.concat({ filter, sort, search.Text, selected or "", if entry then tostring(entry.used) .. entry.team.Code else "" }, "|")
+	local key = table.concat({ tostring(compact), filter, sort, search.Text, selected or "", if entry then tostring(entry.used) .. entry.team.Code else "" }, "|")
 	for _, p in found do
 		key ..= `{p.id}{p.stars}{p.position}{savedAt(p.id)}{p.takenBy and p.takenBy.Code}`
 	end
@@ -252,35 +262,36 @@ local function drawList(entry: any?)
 	for _, c in list:GetChildren() do
 		c:Destroy()
 	end
+	local R = LIST - 14
 	for i, p in found do
 		if p.takenBy then
-			local row = Ui.box(list, 0, (i - 1) * ROW, LIST - 14, ROW - 5, C.light)
+			local row = Ui.box(list, 0, (i - 1) * ROW, R, ROW - 5, C.light)
 			Ui.crest(row, 12, 6, 41, p.takenBy)
-			Ui.text(row, { Text = p.name, X = 64, Y = 3, W = 290, Size = 28, Fit = true, Color = C.muted })
-			Ui.text(row, { Text = `Drafted {string.lower(Util.ordinal(p.overall))} by the {p.takenBy.Nick}`, X = 64, Y = 29, W = 290, Size = 19, Color = C.muted, Weight = "regular", Fit = true })
+			Ui.text(row, { Text = p.name, X = 64, Y = 3, W = R - 126, Size = 28, Fit = true, Color = C.muted })
+			Ui.text(row, { Text = `Drafted {string.lower(Util.ordinal(p.overall))} by the {p.takenBy.Nick}`, X = 64, Y = 29, W = R - 126, Size = 19, Color = C.muted, Weight = "regular", Fit = true })
 			continue
 		end
 		local on = p.id == selected
 		local row = Ui.new("TextButton", {
 			Text = "", AutoButtonColor = not on, BorderSizePixel = 0, BackgroundColor3 = if on then C.light else C.panel,
-			Position = UDim2.fromOffset(0, (i - 1) * ROW), Size = UDim2.fromOffset(LIST - 14, ROW - 5),
+			Position = UDim2.fromOffset(0, (i - 1) * ROW), Size = UDim2.fromOffset(R, ROW - 5),
 		}, list)
 		if on then
 			Ui.box(row, 0, 0, 6, ROW - 5, C.accent)
 		end
 		local ok = fits(p, entry)
 		Ui.head(row, 12, 6, 41, p.id)
-		Ui.text(row, { Text = p.name, X = 64, Y = 3, W = if filter == "saved" then 142 else 176, Size = 28, Fit = true, Color = if ok then C.text else C.muted })
-		Ui.text(row, { Text = Util.position(p), X = 64, Y = 29, W = 176, Size = 19, Color = C.muted, Weight = "regular" })
-		Ui.text(row, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = 244, Y = 3, W = 116, Size = 28, Align = "Right", Color = if not ok then C.bad elseif p.stars then C.text else C.muted })
+		Ui.text(row, { Text = p.name, X = 64, Y = 3, W = R - 202 - SAVE - (if filter == "saved" then 34 else 0), Size = 28, Fit = true, Color = if ok then C.text else C.muted })
+		Ui.text(row, { Text = Util.position(p), X = 64, Y = 29, W = R - 202 - SAVE, Size = 19, Color = C.muted, Weight = "regular" })
+		Ui.text(row, { Text = if p.stars then `{Util.stars(p.stars)}★` else "NR", X = R - 134 - SAVE, Y = 3, W = 116, Size = 28, Align = "Right", Color = if not ok then C.bad elseif p.stars then C.text else C.muted })
 		local stat = if not ok then "Over your cap"
 			elseif p.rookie then "First season"
 			elseif p.keeper then `{Util.commas(p.sv)} saves`
 			else `{Util.commas(p.pts)} pts`
-		Ui.text(row, { Text = stat, X = 244, Y = 29, W = 116, Size = 19, Align = "Right", Color = if ok then C.muted else C.bad, Weight = "regular" })
+		Ui.text(row, { Text = stat, X = R - 134 - SAVE, Y = 29, W = 116, Size = 19, Align = "Right", Color = if ok then C.muted else C.bad, Weight = "regular" })
 		local save = Ui.new("TextButton", {
 			Text = if savedAt(p.id) then "★" else "☆", BackgroundTransparency = 1, FontFace = Ui.fonts.bold, TextSize = 30,
-			TextColor3 = if savedAt(p.id) then C.text else C.muted, Position = UDim2.fromOffset(LIST - 52, 0), Size = UDim2.fromOffset(38, ROW - 5),
+			TextColor3 = if savedAt(p.id) then C.text else C.muted, Position = UDim2.fromOffset(R - SAVE, 0), Size = UDim2.fromOffset(SAVE, ROW - 5),
 		}, row)
 		save.Activated:Connect(function()
 			local at = savedAt(p.id)
@@ -296,7 +307,7 @@ local function drawList(entry: any?)
 			-- Move them up the list.
 			local up = Ui.new("TextButton", {
 				Text = "▲", BackgroundTransparency = 1, FontFace = Ui.fonts.bold, TextSize = 20, TextColor3 = C.muted,
-				Position = UDim2.fromOffset(208, 0), Size = UDim2.fromOffset(36, ROW - 5),
+				Position = UDim2.fromOffset(R - 170 - SAVE, 0), Size = UDim2.fromOffset(36, ROW - 5),
 			}, row)
 			up.Activated:Connect(function()
 				local at, above = savedAt(p.id), savedAt(found[i - 1].id)
@@ -308,6 +319,7 @@ local function drawList(entry: any?)
 			end)
 		end
 		row.Activated:Connect(function()
+			reading = compact
 			choose(p.id)
 		end)
 	end
@@ -320,6 +332,11 @@ end
 local function drawDetail(entry: any?, p: any?)
 	detail:ClearAllChildren()
 	local w, h = W - LIST - 40, H - HEAD - FOOT - 24
+	if compact then
+		w = W - 40
+	end
+	detail.CanvasSize = UDim2.new()
+	detail.CanvasPosition = Vector2.zero
 	if not p then
 		Ui.text(detail, { Text = "Choose a player to see everything about them.", X = 0, Y = h / 2 - 20, W = w, Size = 34, Align = "Center", Color = C.muted, Weight = "medium", Fit = true })
 		return
@@ -378,7 +395,12 @@ local function drawDetail(entry: any?, p: any?)
 	-- Everything they've won, and every season they've played. Both scroll.
 	local y = 306
 	local half = 290
-	local function scroller(x: number, sw: number, rows: number, size: number): ScrollingFrame
+	local function scroller(x: number, sw: number, rows: number, size: number): Frame | ScrollingFrame
+		if compact then
+			-- The whole page scrolls on a phone. A second thing that scrolls inside it would fight the finger.
+			detail.CanvasSize = UDim2.fromOffset(0, math.max(detail.CanvasSize.Y.Offset, y + 50 + rows * size))
+			return Ui.box(detail, x, y + 34, sw, rows * size)
+		end
 		return Ui.new("ScrollingFrame", {
 			Position = UDim2.fromOffset(x, y + 34), Size = UDim2.fromOffset(sw, h - y - 34), BackgroundTransparency = 1, BorderSizePixel = 0,
 			ScrollBarThickness = 5, ScrollBarImageColor3 = C.muted, CanvasSize = UDim2.fromOffset(0, rows * size), ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -420,6 +442,42 @@ local function drawDetail(entry: any?, p: any?)
 	end
 end
 
+local function callPick(p: any)
+	local slot = state.draft.slots[state.draft.current]
+	task.spawn(function()
+		local sent, ok, why = pcall(function()
+			return ActionFunction:InvokeServer("call", p.id)
+		end)
+		messageGood = sent and ok
+		message = if not sent then "That didn't reach the server. Try again." else why or ""
+		if messageGood and slot then
+			myCall = { overall = slot.overall, id = p.id }
+		end
+		render()
+	end)
+end
+
+-- The line at the bottom when there's nothing more urgent to say.
+local function infoText(entry: any?, up: boolean, p: any?): string
+	local d = state.draft
+	local calls = state.calls
+	local top = calls and calls.overall == d.current and calls.top[1]
+	if d.phase == "live" and not up and not d.pickIn then
+		if top then
+			return `{math.round(top.n / calls.total * 100)}% of the crowd says {top.name}`
+		end
+		return "Who will they take? Choose a player and make your call."
+	elseif not entry then
+		return `{#saved} on your list. Only owners and coaches can pick.`
+	elseif p and not fits(p, entry) then
+		return `{p.name} would put you over the {d.cap} star cap`
+	elseif p then
+		local n, g = #entry.players, entry.goalies or 0
+		return `{Util.stars(entry.used + (p.stars or 0))} of {d.cap} stars after this pick. You have {n} player{if n == 1 then "" else "s"}, {if g == 0 then "no goalkeeper" else `{g} goalkeeper{if g == 1 then "" else "s"}`}.`
+	end
+	return ""
+end
+
 local function pick(p: any)
 	confirming = false
 	message, messageGood = "Sending your pick...", true
@@ -439,6 +497,8 @@ local function drawFoot(entry: any?, p: any?)
 	Ui.box(foot, 0, 0, W, FOOT, C.panel)
 	Ui.rule(foot, 0, 0, W, C.text)
 	local live = canPickNow()
+	local _, up = myTeam()
+	footInfo = nil
 	if confirming and p and live then
 		local slot = state.draft.slots[state.draft.current]
 		Ui.text(foot, { Text = `Draft {p.name} {string.lower(Util.ordinal(slot.overall))} overall?`, X = 20, Y = 0, W = W - 540, H = FOOT, Size = 40, Fit = true })
@@ -451,19 +511,38 @@ local function drawFoot(entry: any?, p: any?)
 		end)
 		return
 	end
-	local info = message
-	if info == "" and not entry then
-		info = `{#saved} on your list. Only owners and coaches can pick.`
-	elseif info == "" and p and entry then
-		info = if fits(p, entry) then `{Util.stars(entry.used + (p.stars or 0))} of {state.draft.cap} stars after this pick` else `{p.name} would put you over the {state.draft.cap} star cap`
+	local left = 20
+	if compact and reading then
+		button(foot, "BACK", 12, 8, 130, FOOT - 16, 26, C.dark, function()
+			reading = false
+			render()
+		end)
+		left = 158
 	end
-	Ui.text(foot, { Text = info, X = 20, Y = 0, W = W - 360, H = FOOT, Size = 30, Weight = "medium", Fit = true, Color = if not messageGood or (p and not fits(p, entry)) then C.bad else C.text })
+	local calling = state.draft.phase == "live" and not state.draft.pickIn and not up
+	local label = Ui.text(foot, {
+		Text = if message ~= "" then message else infoText(entry, up, p), X = left, Y = 0, W = W - 340 - left, H = FOOT, Size = if compact then 26 else 30, Weight = "medium", Fit = true,
+		Color = if (message ~= "" and not messageGood) or (up and p and not fits(p, entry)) then C.bad else C.text,
+	})
+	if message == "" then
+		footInfo = label
+	end
+	if calling and p then
+		local mine = myCall and myCall.overall == state.draft.current and myCall.id == p.id
+		local b = button(foot, if mine then "YOUR CALL" else "CALL THIS PICK", W - 316, 12, 300, FOOT - 24, 32, if mine then C.light else C.accent, function()
+			if not mine then
+				callPick(p)
+			end
+		end)
+		b.AutoButtonColor = not mine
+		return
+	end
 	if not entry then
 		return
 	end
 	local ready = live and p ~= nil and fits(p, entry)
-	local label = if state.draft.pickIn then "PICK IS IN" elseif state.draft.phase == "done" then "DRAFT COMPLETE" elseif state.draft.phase == "setup" then "NOT STARTED YET" elseif not live then "NOT YOUR PICK YET" elseif p then "DRAFT PLAYER" else "CHOOSE A PLAYER"
-	local b = button(foot, label, W - 316, 12, 300, FOOT - 24, 32, if ready then C.accent else C.light, function()
+	local word = if state.draft.pickIn then "PICK IS IN" elseif state.draft.phase == "done" then "DRAFT COMPLETE" elseif state.draft.phase == "setup" then "NOT STARTED YET" elseif not live then "NOT YOUR PICK YET" elseif p then "DRAFT PLAYER" else "CHOOSE A PLAYER"
+	local b = button(foot, word, W - 316, 12, 300, FOOT - 24, 32, if ready then C.accent else C.light, function()
 		if ready then
 			confirming = true
 			message = ""
@@ -488,10 +567,16 @@ render = function()
 			p = x
 		end
 	end
+	if not p then
+		reading = false
+	end
+	controls.Visible = not (compact and reading)
+	list.Visible = controls.Visible
+	detail.Visible = not compact or reading
 	drawHeader(entry, up)
 	drawList(entry)
 	-- Redrawn only when it changes, so it doesn't jump back to the top while someone is reading.
-	local key = if p then `{p.id}{p.stars}{p.position}{profiles[p.id] ~= nil and profiles[p.id] ~= false}{profiles[p.id] == nil}{entry and entry.team.Primary}` else "none"
+	local key = if p then `{compact}{p.id}{p.stars}{p.position}{profiles[p.id] ~= nil and profiles[p.id] ~= false}{profiles[p.id] == nil}{entry and entry.team.Primary}` else "none"
 	if key ~= shownDetail then
 		shownDetail = key
 		drawDetail(entry, p)
@@ -510,6 +595,7 @@ function DraftRoom.open()
 		return
 	end
 	if not window.Visible then
+		reading = false
 		local card = window.Parent and window.Parent:FindFirstChild("Drafted")
 		if card then
 			card:Destroy() -- "you've been drafted" would cover it
@@ -595,6 +681,18 @@ function DraftRoom.set(newState: any)
 	render()
 end
 
+-- The crowd's calls changed: only the line that quotes them.
+function DraftRoom.calls()
+	if window and window.Visible and state and footInfo then
+		local entry, up = myTeam()
+		for _, p in state.prospects do
+			if p.id == selected then
+				footInfo.Text = infoText(entry, up, p)
+			end
+		end
+	end
+end
+
 function DraftRoom.step(t: number)
 	if window and window.Visible and state and clock then
 		local left = Screens.timeLeft(t)
@@ -623,47 +721,80 @@ function DraftRoom.start(gui: ScreenGui, addButton: (string, () -> ()) -> TextBu
 	frame.Position = UDim2.fromScale(0.5, 0.5)
 	local scale = Ui.new("UIScale", {}, frame)
 	local camera = workspace.CurrentCamera
+
+	local function layout()
+		local wanted = if search then search.Text else ""
+		for _, c in frame:GetChildren() do
+			if c ~= scale then
+				c:Destroy()
+			end
+		end
+		table.clear(chips)
+		listKey, shownDetail, clock, clockBox, footInfo = "", nil, nil, nil, nil
+		if compact then
+			W, H, HEAD, FOOT, LIST, SAVE = 960, 400, 68, 62, 698, 60
+		else
+			W, H, HEAD, FOOT, LIST, SAVE = 1180, 680, 92, 76, 430, 38
+		end
+		frame.Size = UDim2.fromOffset(W, H)
+		local mid = H - HEAD - FOOT
+		header = Ui.box(frame, 0, 0, W, HEAD, C.dark)
+		header.ClipsDescendants = true
+		local cw = if compact then 240 else LIST - 14
+		controls = Ui.box(frame, 14, HEAD, cw, if compact then mid else 124)
+		search = Ui.new("TextBox", {
+			PlaceholderText = if compact then "Search players" else "Search players still on the board", PlaceholderColor3 = C.muted, Text = wanted, ClearTextOnFocus = false,
+			Position = UDim2.fromOffset(0, 12), Size = UDim2.fromOffset(cw, if compact then 44 else 38), BackgroundColor3 = C.panel, BorderSizePixel = 0,
+			TextColor3 = C.text, FontFace = Ui.fonts.regular, TextSize = if compact then 24 else 21, TextXAlignment = Enum.TextXAlignment.Left,
+		}, controls)
+		Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, search)
+		search:GetPropertyChangedSignal("Text"):Connect(function()
+			render()
+		end)
+		local function chipRow(kind: string, y: number, options: { any }, set: (string) -> ())
+			local per = if compact then 3 else #options
+			local w, h = (cw - (per - 1) * 5) / per, if compact then 42 else 28
+			for i, o in options do
+				local b = button(controls, o[2], ((i - 1) % per) * (w + 5), y + ((i - 1) // per) * (h + 5), w, h, if compact then 20 else 17, C.light, function()
+					set(o[1])
+					render()
+				end)
+				b.FontFace = Ui.fonts.medium
+				chips[`{kind}:{o[1]}`] = b
+			end
+		end
+		chipRow("filter", if compact then 64 else 58, { { "all", "All" }, { "fits", "Fits cap" }, { "field", "Field" }, { "goal", "Goalies" }, { "saved", "My list" } }, function(v)
+			filter = v
+		end)
+		chipRow("sort", if compact then 166 else 91, SORTS, function(v)
+			sort = v
+		end)
+		list = Ui.new("ScrollingFrame", {
+			Position = if compact then UDim2.fromOffset(266, HEAD + 12) else UDim2.fromOffset(14, HEAD + 128),
+			Size = UDim2.fromOffset(LIST - 4, if compact then mid - 16 else mid - 136), BackgroundTransparency = 1, BorderSizePixel = 0,
+			ScrollBarThickness = 5, ScrollBarImageColor3 = C.muted, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+		}, frame)
+		detail = Ui.new("ScrollingFrame", {
+			Position = UDim2.fromOffset(if compact then 20 else LIST + 24, HEAD + 14), Size = UDim2.fromOffset(if compact then W - 28 else W - LIST - 40, mid - (if compact then 18 else 24)),
+			BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = C.muted, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+		}, frame)
+		foot = Ui.box(frame, 0, H - FOOT, W, FOOT)
+	end
+
 	local function fit()
 		local v = camera.ViewportSize
-		scale.Scale = math.clamp(math.min((v.Y - 100) / H, (v.X - 24) / W), 0.3, 1.4)
+		local small = v.Y < 520 or v.X < 700
+		if small ~= compact or not header then
+			compact = small
+			reading = false
+			layout()
+			render()
+		end
+		-- On a phone it covers the row of buttons at the bottom; the bar at the top of the screen stays clear.
+		scale.Scale = math.clamp(math.min((v.Y - (if compact then 64 else 100)) / H, (v.X - 24) / W), 0.3, 1.4)
 	end
 	fit()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
-
-	header = Ui.box(frame, 0, 0, W, HEAD, C.dark)
-	header.ClipsDescendants = true
-	search = Ui.new("TextBox", {
-		PlaceholderText = "Search players still on the board", PlaceholderColor3 = C.muted, Text = "", ClearTextOnFocus = false,
-		Position = UDim2.fromOffset(14, HEAD + 12), Size = UDim2.fromOffset(LIST - 14, 38), BackgroundColor3 = C.panel, BorderSizePixel = 0,
-		TextColor3 = C.text, FontFace = Ui.fonts.regular, TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left,
-	}, frame)
-	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, search)
-	search:GetPropertyChangedSignal("Text"):Connect(function()
-		render()
-	end)
-	local function chipRow(kind: string, y: number, options: { any }, set: (string) -> ())
-		local cw = (LIST - 14 - (#options - 1) * 5) / #options
-		for i, o in options do
-			local b = button(frame, o[2], 14 + (i - 1) * (cw + 5), y, cw, 28, 17, C.light, function()
-				set(o[1])
-				render()
-			end)
-			b.FontFace = Ui.fonts.medium
-			chips[`{kind}:{o[1]}`] = b
-		end
-	end
-	chipRow("filter", HEAD + 58, { { "all", "All" }, { "fits", "Fits cap" }, { "field", "Field" }, { "goal", "Goalies" }, { "saved", "My list" } }, function(v)
-		filter = v
-	end)
-	chipRow("sort", HEAD + 91, SORTS, function(v)
-		sort = v
-	end)
-	list = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(14, HEAD + 128), Size = UDim2.fromOffset(LIST - 4, H - HEAD - FOOT - 136), BackgroundTransparency = 1, BorderSizePixel = 0,
-		ScrollBarThickness = 5, ScrollBarImageColor3 = C.muted, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
-	}, frame)
-	detail = Ui.box(frame, LIST + 24, HEAD + 14, W - LIST - 40, H - HEAD - FOOT - 24)
-	foot = Ui.box(frame, 0, H - FOOT, W, FOOT)
 	openButton = addButton("Scouting", DraftRoom.toggle)
 	task.spawn(function()
 		local sent, ok, kept = pcall(function()
