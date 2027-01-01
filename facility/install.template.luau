@@ -31,6 +31,8 @@ local write = {
 		{'((#refs > 0) and ("A ref (" .. table.concat(refs, ", ") .. ") or both Team Managers") or "Both Team Managers")\n			.. " press START GAME.  Managers "', '"Put players on Home and Away, then press START GAME. Nothing here counts.  Managers "'},
 	}),
 	swap(SSS.LeagueClipboard, {{'if STUDIO_TEST and not folder:GetAttribute(side .. "LineupFull") then benchIt = false end', 'if not folder:GetAttribute(side .. "LineupFull") then benchIt = false end -- (team facility) everyone plays unless the clipboard is full'}}),
+	-- a player's settings load a moment after they arrive, and never do in Studio: keep the circle's size until then
+	swap(game:GetService("StarterPack").circleMovement, {{'		local setting = http:JSONDecode(', '		if game.ReplicatedStorage.PlayerData[player.UserId].Settings.Value == "" then return end\n		local setting = http:JSONDecode('}}),
 	-- commands here are temporary: nothing is saved, and the arena's saved admins and bans aren't touched
 	swap(adonis.Settings, {
 		{'settings.DataStore = "Adonis_1"', 'settings.DataStore = "Adonis_Facility"'},

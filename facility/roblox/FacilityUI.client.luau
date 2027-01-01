@@ -139,6 +139,7 @@ local function draw()
 	end
 end
 -- straight above LEAGUE SETUP and OFFICIALS, whichever of them this player has
+local wasCovered = false
 local function fit()
 	local size = gui.AbsoluteSize
 	local y = 26
@@ -148,6 +149,13 @@ local function fit()
 		if b and b.Visible then y = math.max(y, size.Y - b.AbsolutePosition.Y + 6) end
 	end
 	button.Position = UDim2.new(0, 10, 1, -y)
+	-- LEAGUE SETUP's panel opens over this button: step aside while it's up
+	local setup = player.PlayerGui:FindFirstChild("LeagueSetupUI")
+	local theirs = setup and setup:FindFirstChild("Panel")
+	local covered = theirs ~= nil and theirs.Visible
+	if covered and not wasCovered and open then open = false draw() end
+	wasCovered = covered
+	button.Visible = not covered
 	local s = math.clamp((size.Y - 20) / PH, 0.5, 1)
 	fitScale.Scale = s
 	-- beside the buttons when there isn't room above them
@@ -184,6 +192,6 @@ folder.AttributeChanged:Connect(draw)
 fit()
 draw()
 while true do
-	task.wait(0.5)
+	task.wait(0.2)
 	fit()
 end
