@@ -5,7 +5,7 @@ Which servers are open right now, who is in them, and who may go into a team's o
 Nothing here touches standings, the schedule or the media bot: it only lists servers. Everything played in a facility is marked as a scrimmage.
 
 ## How a facility works
-- Each active team has one, with one Roblox reserved-server ID that never changes. New teams get one by themselves.
+- Each active team has one, with one Roblox reserved-server ID for each place, and it never changes. A new facility place gets new IDs by itself. New teams get one by themselves.
 - The team's owner, coaches and rostered players can always join, and lose that when they leave the roster (their commands go off within 20 seconds). A linked alt counts as its main account. League staff can always join.
 - `status` decides about everyone else: `private` (invited guests only), `scrim` (anyone on a league team) or `open` (everyone).
 
@@ -17,7 +17,7 @@ Nothing here touches standings, the schedule or the media bot: it only lists ser
 | `null` | not let in | sent back to the hub. Someone already inside stays as a guest until they leave |
 
 ## POST /v1/venues/enter
-The hub, when someone presses Join on a facility. Body `{ "user", "teamId", "staff"? }`.
+The hub, when someone presses Join on a facility. Body `{ "user", "teamId", "staff"?, "place"? }`. `place` is the facility place ID the hub is about to teleport to. Always send it: without it every place gets the same older ID for that team.
 Answers `{ "serverId": "<guid>", "team": "DCP", "name": "DC Phantoms" }`. Put `serverId` in `TeleportOptions.ReservedServerId`. `403 forbidden` with a sentence to show when they can't join.
 
 ## POST /v1/venues/claim

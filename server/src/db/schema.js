@@ -376,6 +376,15 @@ export async function migrate(knex) {
       t.bigInteger('updated_at').notNullable();
     });
   }
+  // One Roblox server ID for each place a team's facility runs in, so a test place and the real one never share.
+  if (!(await s.hasTable('facility_servers'))) {
+    await s.createTable('facility_servers', (t) => {
+      t.string('team', 16).notNullable();
+      t.string('place', 20).notNullable();
+      t.string('server_id', 64).notNullable().unique();
+      t.primary(['team', 'place']);
+    });
+  }
   if (!(await s.hasTable('facility_guests'))) {
     await s.createTable('facility_guests', (t) => {
       t.string('team', 16).notNullable();

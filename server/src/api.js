@@ -190,7 +190,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     v1.post('/venues/claim', answer((b, user) => hub.venues.claim({ psid: b.psid, user })));
     v1.post('/venues/enter', answer((b, user) => {
       if (!user) throw new LeagueError('bad_request', 'Missing user.');
-      return hub.venues.enter({ user, team: b.teamId, staff: b.staff === true });
+      return hub.venues.enter({ user, team: b.teamId, staff: b.staff === true, place: b.place });
     }));
   }
 

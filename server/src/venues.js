@@ -36,7 +36,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     if (!t) throw new LeagueError('no_team', 'That team has no facility.');
     return t;
   }
-  /** The facility's settings. Its Roblox server ID is made once and never changes, so a team always gets the same place. */
+  /** The facility's settings. Its own server ID is for hubs that don't say which place they send people to (see serverFor). */
   async function facility(code) {
     const t = await teamRow(code);
     const find = () => db('facilities').where({ team: t.code }).first();
@@ -46,6 +46,14 @@ export function createVenues({ db, league, now = () => Date.now() }) {
       f = await find();
     }
     return { ...f, name: t.name };
+  }
+
+  /** The Roblox server of a team in one place, made once. A new place, such as the real game after a test one, gets its own. */
+  async function serverFor(f, place) {
+    if (!place) return f.server_id;
+    const find = () => db('facility_servers').where({ team: f.team, place }).first();
+    if (!(await find())) await db('facility_servers').insert({ team: f.team, place, server_id: crypto.randomUUID() }).onConflict(['team', 'place']).ignore();
+    return (await find()).server_id;
   }
 
   /** What someone is to the league right now: the teams they own, coach or play for. An alt counts as its main. */
@@ -84,14 +92,16 @@ export function createVenues({ db, league, now = () => Date.now() }) {
   const NO_ENTRY = (f) => (f.status === 'scrim' ? `The ${f.name} are only letting league teams in right now.` : `The ${f.name} facility is private right now.`);
 
   /** Somebody pressed Join in the hub. Answers with the Roblox server to send them to. */
-  async function enter({ user, team, staff }) {
+  async function enter({ user, team, staff, place }) {
+    if (place !== undefined && place !== null && !isId(place)) throw new LeagueError('bad_request', 'place must be a Roblox place ID.');
     const f = await facility(team);
     const a = await access(f, user, { staff });
     if (!a.role) throw new LeagueError('forbidden', NO_ENTRY(f));
+    const serverId = await serverFor(f, place ? String(place) : null);
     for (const id of [...passes.keys()]) waiting(id);
     if (!passes.has(String(user))) passes.set(String(user), new Map());
     passes.get(String(user)).set(f.team, now() + PASS_MS);
-    return { serverId: f.server_id, team: f.team, name: f.name };
+    return { serverId, team: f.team, name: f.name };
   }
 
   /**
@@ -102,6 +112,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     const key = text(psid, 100);
     if (!key) throw new LeagueError('bad_request', 'This is not a team server.');
     let f = await db('facilities').where({ private_server_id: key }).orWhere({ server_id: key }).first();
+    f ??= await db('facility_servers').where({ server_id: key }).first();
     if (!f) {
       const teams = waiting(user);
       if (!teams.length) throw new LeagueError('forbidden', 'Open a team facility from the FBL Hub.');
