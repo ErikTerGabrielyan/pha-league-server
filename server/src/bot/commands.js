@@ -1,6 +1,7 @@
 // Slash command definitions. Run `npm run register-commands` after changing these.
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
+import { LOOKS, MOVES } from './move-bars.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
@@ -8,6 +9,7 @@ export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owne
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
+const moveOption = (o) => o.setName('move').setDescription('Only for one kind of move').addChoices(...Object.entries(MOVES).map(([value, name]) => ({ name, value })));
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
@@ -321,6 +323,29 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Where to post').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('off').setDescription('Stop posting').addStringOption(whatOption)),
+
+  new SlashCommandBuilder()
+    .setName('move-bars')
+    .setDescription('Staff: the picture bar on every move in the transactions channel')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See if bars are on, and their background'))
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Put a bar on every signing, draft pick, trade and release from now on')
+        .addBooleanOption((o) => o.setName('signups').setDescription('Also post each new season sign-up (default yes)'))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Go back to plain posts'))
+    .addSubcommand((s) =>
+      s
+        .setName('background')
+        .setDescription('Switch the background: pick a look or attach your own picture')
+        .addStringOption((o) => o.setName('look').setDescription('A built-in background').addChoices(...Object.entries(LOOKS).map(([value, name]) => ({ name, value }))))
+        .addAttachmentOption((o) => o.setName('image').setDescription('Your own picture, best at 1200 by 240 pixels'))
+        .addStringOption(moveOption)
+    )
+    .addSubcommand((s) => s.setName('preview').setDescription('See a sample bar, only you, without posting it').addStringOption(moveOption)),
 
   new SlashCommandBuilder()
     .setName('media')

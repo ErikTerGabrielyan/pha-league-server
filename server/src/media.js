@@ -52,6 +52,13 @@ const stampOk = (file) => {
 
 const load = (m) => require(path.join(MEDIA_ROOT, m));
 
+/** Team colors reach the bar template as six-digit hex, which its contrast math needs. */
+function barColor(c, fallback) {
+  const h = String(c ?? '').replace('#', '');
+  if (/^[0-9a-f]{3}$/i.test(h)) return `#${[...h].map((x) => x + x).join('')}`;
+  return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : fallback;
+}
+
 /** Where cached images live: next to the SQLite file on the volume, or MEDIA_DIR. */
 export function mediaDir() {
   if (config.mediaDir) return config.mediaDir;
@@ -389,7 +396,34 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return job;
   }
 
-  return { storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
+  /**
+   * Bars for #transactions, one per move, stacked in one image. moves: [{ type, player, robloxUserId, team, from,
+   * role, round, pick, season }] with team objects. background: a built-in look or the path of an image.
+   * Every call gets a file of its own, so two moves at once can't swap pictures. The caller deletes it.
+   */
+  async function renderBars(moves, { background = 'breakaway' } = {}) {
+    const teams = {};
+    const teamOut = (t) => {
+      if (!t) return null;
+      const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+      // The league's own name for the team, split where its city ends. A renamed team may have no known city.
+      const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
+      teams[t.code] = { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+      return t.code;
+    };
+    const faces = config.robloxLookup === false ? [] : await load('avatars.js').headshots(moves.map((m) => ({ id: m.robloxUserId, name: m.player })));
+    const look = path.isAbsolute(background) ? `data:image/${path.extname(background).slice(1).replace('jpg', 'jpeg')};base64,${fs.readFileSync(background).toString('base64')}` : background;
+    const bars = moves.map((m, i) => {
+      const team = teamOut(m.team), from = teamOut(m.from);
+      return { id: `bar${i}`, type: m.type, player: m.player, avatar: faces[i] ?? null, background: look, team, from, to: team, role: m.role ?? null, round: m.round ?? null, pick: m.pick ?? null, season: m.season ?? null };
+    });
+    const file = path.join(dir, 'bars', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('move', { logo: config.leagueShort.toUpperCase() === 'FBL', teams, bars }, file, { avatars: false });
+    return file;
+  }
+
+  return { renderBars, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */

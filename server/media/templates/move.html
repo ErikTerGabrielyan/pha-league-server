@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- One bar per player for #transactions: a swappable background under zones that fill in from the move.
+     Designed by GPT Astra, picked by Erik. Data: src/media.js renderBars(). -->
+<style>
+  @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; src: url(../fonts/barlow-condensed-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: italic; src: url(../fonts/barlow-condensed-latin-600-italic.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; src: url(../fonts/barlow-condensed-latin-700-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 800; font-style: normal; src: url(../fonts/barlow-condensed-latin-800-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Big Shoulders Display"; font-weight: 900; font-style: normal; src: url(../fonts/big-shoulders-display-latin-900-normal.woff2) format("woff2"); }
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  #card {
+    width: 1200px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-family: "Barlow Condensed", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  .bar {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: 1200px;
+    height: 240px;
+    flex: 0 0 240px;
+  }
+
+  .bg,
+  .zones {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 1200px;
+    height: 240px;
+    overflow: hidden;
+  }
+
+  .bg {
+    z-index: 0;
+    background-color: #141414;
+    background-position: center;
+    background-size: cover;
+  }
+
+  .bg > svg,
+  .bg > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .zones {
+    z-index: 1;
+  }
+
+  .zones text {
+    font-kerning: normal;
+    font-variant-ligatures: none;
+    white-space: pre;
+  }
+
+  .portrait {
+    filter: drop-shadow(4px 5px 6px rgba(0,0,0,.36));
+  }
+
+  .league-mark {
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,.40));
+  }
+</style></head>
+<body><div id="card"></div>
+<script>
+"use strict";
+
+const FBL = {
+  primary: "#FBE40B",
+  secondary: "#141414",
+  paper: "#F4F4F2"
+};
+
+const DATA = window.__DATA__;
+const TEAMS = DATA.teams;
+const isLeaving = type => type === "release" || type === "fire";
+
+const INK = FBL.secondary;
+const PAPER = FBL.paper;
+const YELLOW = FBL.primary;
+
+function rgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mix(a, b, amount) {
+  const x = rgb(a);
+  const y = rgb(b);
+  return "#" + x.map((v, i) =>
+    Math.round(v + (y[i] - v) * amount)
+      .toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function luminance(hex) {
+  const c = rgb(hex).map(v => {
+    v /= 255;
+    return v <= .04045
+      ? v / 12.92
+      : Math.pow((v + .055) / 1.055, 2.4);
+  });
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+}
+
+function contrast(a, b) {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+}
+
+function readable(background) {
+  const dark = contrast(background, INK);
+  const light = contrast(background, PAPER);
+
+  if (Math.max(dark, light) >= 4.5) {
+    return dark >= light ? INK : PAPER;
+  }
+
+  return contrast(background, "#000000") >=
+         contrast(background, "#FFFFFF")
+    ? "#000000"
+    : "#FFFFFF";
+}
+
+function actionColor(team) {
+  if (!team) return YELLOW;
+
+  const options = [team.secondary, team.primary]
+    .filter(c => contrast(c, INK) >= 4.5);
+
+  if (!options.length) {
+    return mix(team.secondary, PAPER, .67);
+  }
+
+  return options.find(c =>
+    Math.max(...rgb(c)) - Math.min(...rgb(c)) > 45
+  ) || options[0];
+}
+
+function escapeText(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function backgroundSVG(content) {
+  return `<svg viewBox="0 0 1200 240"
+    width="1200" height="240" aria-hidden="true"
+    xmlns="http://www.w3.org/2000/svg">${content}</svg>`;
+}
+
+/*
+  Each background receives the leading and trailing team palettes.
+  A single-team transaction passes the same palette twice.
+
+  Set a transaction's background to a local image path, such as
+  "custom-background.png", to use an image instead of a generator.
+*/
+const BACKGROUNDS = {
+
+  breakaway: (primary, secondary, endPrimary, endSecondary, id) => {
+    const field = `${id}-field`;
+    const dots = `${id}-dots`;
+    const fade = `${id}-fade`;
+    const mask = `${id}-mask`;
+
+    const streaks = Array.from({length: 12}, (_, i) => {
+      const x = 294 + i * 85;
+      return `
+        <path d="M${x} 0h${i % 3 === 0 ? 22 : 6}
+                 l-116 240h-${i % 3 === 0 ? 22 : 6}Z"
+              fill="${i % 2 ? PAPER : INK}"
+              opacity="${i % 3 === 0 ? .13 : .19}"/>`;
+    }).join("");
+
+    return backgroundSVG(`
+      <defs>
+        <linearGradient id="${field}" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="${primary}"/>
+          <stop offset=".28" stop-color="${primary}"/>
+          <stop offset=".72" stop-color="${endPrimary}"/>
+          <stop offset="1" stop-color="${endPrimary}"/>
+        </linearGradient>
+
+        <pattern id="${dots}" width="9" height="9"
+                 patternUnits="userSpaceOnUse"
+                 patternTransform="rotate(-18)">
+          <circle cx="4.5" cy="4.5" r="1.7" fill="${INK}"/>
+        </pattern>
+
+        <linearGradient id="${fade}" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="white"/>
+          <stop offset=".25" stop-color="black"/>
+          <stop offset=".78" stop-color="black"/>
+          <stop offset="1" stop-color="white"/>
+        </linearGradient>
+
+        <mask id="${mask}">
+          <rect width="1200" height="240" fill="url(#${fade})"/>
+        </mask>
+      </defs>
+
+      <rect width="1200" height="240" fill="url(#${field})"/>
+
+      <path d="M0 0H265L114 240H0Z" fill="${secondary}"/>
+      <path d="M0 0H134L0 192Z" fill="${primary}"/>
+      <path d="M0 0H56L0 81Z" fill="${INK}" opacity=".32"/>
+
+      <path d="M-12 201L142 0H160L-12 226Z" fill="${PAPER}"/>
+      <path d="M-10 231L168 0H177L-6 240H-10Z"
+            fill="${primary}"/>
+
+      <path d="M21 240L208 0H244L57 240Z"
+            fill="${PAPER}" opacity=".14"/>
+
+      <path d="M32 240L286 62L198 240Z"
+            fill="${primary}" opacity=".68"/>
+
+      <path d="M0 224L204 88L95 240H0Z"
+            fill="${INK}" opacity=".17"/>
+
+      ${streaks}
+
+      <path d="M203 0H503L487 16H191Z" fill="${secondary}"/>
+      <path d="M484 0H673L657 16H468Z" fill="${PAPER}"/>
+      <path d="M680 0H728L712 16H664Z" fill="${INK}"/>
+      <path d="M737 0H1115L1099 16H721Z" fill="${endSecondary}"/>
+
+      <path d="M138 240H444L460 224H154Z" fill="${secondary}"/>
+      <path d="M451 240H487L503 224H467Z" fill="${PAPER}"/>
+      <path d="M496 240H849L865 224H512Z"
+            fill="${endSecondary}"/>
+      <path d="M862 240H1052L1068 224H878Z"
+            fill="${INK}" opacity=".55"/>
+
+      <path d="M1144 0H1200V240H1070Z" fill="${endSecondary}"/>
+      <path d="M1190 0H1200V110L1155 240H1118Z"
+            fill="${endPrimary}"/>
+      <path d="M1199 130V169L1177 240H1164Z"
+            fill="${PAPER}"/>
+
+      <rect width="1200" height="240"
+            fill="url(#${dots})" opacity=".48"
+            mask="url(#${mask})"/>
+    `);
+  },
+
+  playbook: (primary, secondary, endPrimary, endSecondary, id) => {
+    const grid = `${id}-grid`;
+    const field = `${id}-court`;
+    const left = mix(primary, INK, .48);
+    const right = mix(endPrimary, INK, .48);
+
+    const ticks = Array.from({length: 61}, (_, i) => `
+      <path d="M${i * 20} 0v${i % 5 === 0 ? 13 : 6}
+               M${i * 20} 240v-${i % 5 === 0 ? 13 : 6}"
+            stroke="${PAPER}" stroke-width="2"
+            opacity="${i % 5 === 0 ? .75 : .32}"/>
+    `).join("");
+
+    return backgroundSVG(`
+      <defs>
+        <linearGradient id="${field}" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="${left}"/>
+          <stop offset=".46" stop-color="${INK}"/>
+          <stop offset="1" stop-color="${right}"/>
+        </linearGradient>
+        <pattern id="${grid}" width="30" height="30"
+                 patternUnits="userSpaceOnUse">
+          <path d="M30 0H0V30" fill="none"
+                stroke="${PAPER}" stroke-width="1.5"
+                opacity=".17"/>
+        </pattern>
+      </defs>
+
+      <rect width="1200" height="240" fill="url(#${field})"/>
+      <rect width="1200" height="240" fill="url(#${grid})"/>
+
+      <g fill="none">
+        <circle cx="119" cy="124" r="108"
+                stroke="${secondary}" stroke-width="25"/>
+        <circle cx="119" cy="124" r="86"
+                stroke="${PAPER}" stroke-width="2" opacity=".7"/>
+        <circle cx="119" cy="124" r="140"
+                stroke="${secondary}" stroke-width="3"
+                stroke-dasharray="8 10"/>
+
+        <path d="M0 39H47Q131 39 131 120T47 201H0"
+              stroke="${PAPER}" stroke-width="3" opacity=".78"/>
+        <path d="M0 120H1200"
+              stroke="${PAPER}" stroke-width="2"
+              stroke-dasharray="12 12" opacity=".48"/>
+
+        <circle cx="1124" cy="119" r="126"
+                stroke="${endSecondary}" stroke-width="22"/>
+        <circle cx="1124" cy="119" r="98"
+                stroke="${PAPER}" stroke-width="3" opacity=".7"/>
+
+        <path d="M-15 207Q41 46 267 53"
+              stroke="${secondary}" stroke-width="5"
+              stroke-dasharray="14 11"/>
+
+        <path d="M0 13H1200M0 227H1200"
+              stroke="${PAPER}" stroke-width="2" opacity=".3"/>
+      </g>
+
+      <path d="M0 0H9V240H0Z" fill="${secondary}"/>
+      <path d="M1191 0H1200V240H1191Z" fill="${endSecondary}"/>
+
+      ${ticks}
+
+      <path d="M278 0H548L532 16H262Z" fill="${secondary}"/>
+      <path d="M681 240H958L974 224H697Z" fill="${endSecondary}"/>
+    `);
+  },
+
+  away: (primary, secondary, endPrimary, endSecondary, id) => {
+    const dots = `${id}-print`;
+    const hatch = `${id}-hatch`;
+
+    const stripes = Array.from({length: 9}, (_, i) => {
+      const x = 305 + i * 104;
+      return `
+        <path d="M${x} 0h34l-127 240h-34Z"
+              fill="${i < 4 ? secondary : endSecondary}"
+              opacity="${i % 2 ? .85 : .35}"/>`;
+    }).join("");
+
+    return backgroundSVG(`
+      <defs>
+        <pattern id="${dots}" width="12" height="12"
+                 patternUnits="userSpaceOnUse"
+                 patternTransform="rotate(25)">
+          <circle cx="6" cy="6" r="2.2" fill="${primary}"/>
+        </pattern>
+        <pattern id="${hatch}" width="8" height="8"
+                 patternUnits="userSpaceOnUse"
+                 patternTransform="rotate(30)">
+          <rect width="2" height="8" fill="${endPrimary}"/>
+        </pattern>
+      </defs>
+
+      <rect width="1200" height="240" fill="${PAPER}"/>
+
+      <path d="M0 0H302L137 240H0Z" fill="url(#${dots})" opacity=".3"/>
+      <path d="M0 0H108L0 144Z" fill="${primary}"/>
+      <path d="M0 0H51L0 68Z" fill="${secondary}"/>
+
+      <path d="M-20 217L157 0H194L0 240H-20Z"
+            fill="${secondary}"/>
+      <path d="M6 240L201 0H211L16 240Z" fill="${primary}"/>
+      <path d="M47 240L242 0H297L102 240Z"
+            fill="${primary}"/>
+
+      <path d="M0 162L178 110L0 223Z" fill="${PAPER}"/>
+      <path d="M0 206L211 125L0 240Z"
+            fill="${secondary}" opacity=".76"/>
+
+      ${stripes}
+
+      <path d="M1020 240L1152 0H1200V240Z"
+            fill="url(#${hatch})" opacity=".65"/>
+      <path d="M1086 240L1200 31V99L1122 240Z"
+            fill="${endSecondary}"/>
+      <path d="M1152 240L1200 152V240Z"
+            fill="${endPrimary}"/>
+
+      <path d="M235 0H632L616 16H219Z" fill="${primary}"/>
+      <path d="M588 240H1008L1024 224H604Z" fill="${endPrimary}"/>
+      <path d="M0 0H1200V4H0ZM0 236H1200V240H0Z"
+            fill="${INK}"/>
+    `);
+  }
+};
+
+const ACTIONS = {
+  signup: {
+    label: "SIGNED UP",
+    width: 278,
+    icon: `<path d="M4 20L15 31L36 8"
+                 fill="none" stroke="currentColor"
+                 stroke-width="7" stroke-linejoin="miter"/>`
+  },
+  draft: {
+    label: "DRAFTED",
+    width: 218,
+    icon: `<path d="M3 17L20 3L37 17V26L20 12L3 26Z
+                     M3 30L20 16L37 30V39L20 25L3 39Z"
+                 fill="currentColor"/>`
+  },
+  sign: {
+    label: "SIGNED",
+    width: 230,
+    icon: `<path d="M16 2H24V16H38V24H24V38H16V24H2V16H16Z"
+                 fill="currentColor"/>`
+  },
+  trade: {
+    label: "TRADED",
+    width: 236,
+    icon: `<path d="M2 5H12L25 20L12 35H2L15 20Z
+                     M18 5H28L41 20L28 35H18L31 20Z"
+                 fill="currentColor"/>`
+  },
+  hire: {
+    label: "HIRED",
+    width: 208,
+    icon: `<path d="M16 2H24V16H38V24H24V38H16V24H2V16H16Z"
+                 fill="currentColor"/>`
+  },
+  fire: {
+    label: "LET GO",
+    width: 236,
+    icon: `<path d="M5 10L10 5L20 15L30 5L35 10L25 20
+                     L35 30L30 35L20 25L10 35L5 30L15 20Z"
+                 fill="currentColor"/>`
+  },
+  release: {
+    label: "RELEASED",
+    width: 283,
+    icon: `<path d="M5 10L10 5L20 15L30 5L35 10L25 20
+                     L35 30L30 35L20 25L10 35L5 30L15 20Z"
+                 fill="currentColor"/>`
+  }
+};
+
+/*
+  Text placement uses actual font ink bounds. The coordinates describe
+  the visible centerline, independent of a font's internal baseline.
+*/
+function type(value, x, y, width, size, options = {}) {
+  const {
+    family = "Barlow Condensed",
+    weight = 700,
+    color = PAPER,
+    align = "center",
+    min = 38,
+    height = 180,
+    skew = 0,
+    italic = false
+  } = options;
+
+  return `
+    <text
+      data-fit="true"
+      data-x="${x}"
+      data-y="${y}"
+      data-width="${width}"
+      data-height="${height}"
+      data-size="${size}"
+      data-min="${min}"
+      data-align="${align}"
+      data-skew="${skew}"
+      font-family="${family}"
+      font-weight="${weight}"
+      font-style="${italic ? "italic" : "normal"}"
+      font-size="${size}"
+      fill="${color}"
+      x="${x}" y="${y}"
+    >${escapeText(value)}</text>`;
+}
+
+function actionZone(record, team) {
+  const action = ACTIONS[record.type];
+  const accent = actionColor(team);
+  const release = isLeaving(record.type);
+  const w = action.width;
+  const x = 269;
+  const top = 138;
+  const bottom = 201;
+  const cy = 169.5;
+
+  const shape = `M${x} ${top}H${x+w}L${x+w-17} ${bottom}H${x}Z`;
+  const iconColor = readable(accent);
+
+  const tag = release
+    ? `
+      <path d="${shape}" fill="${INK}" stroke="${accent}"
+            stroke-width="4" stroke-linejoin="miter"/>
+      <path d="M${x} ${top}H${x+68}L${x+51} ${bottom}H${x}Z"
+            fill="${accent}"/>
+    `
+    : `<path d="${shape}" fill="${accent}"/>`;
+
+  const icon = `
+    <g transform="translate(${x+11} ${cy-19}) scale(.95)"
+       color="${iconColor}">
+      ${action.icon}
+    </g>`;
+
+  const labelX = release ? x + 72 : x + 58;
+  const labelWidth = w - (release ? 99 : 84);
+
+  let detail = "";
+
+  if (record.type === "draft") {
+    detail = `
+      ${type(`Round ${record.round}`, 547, cy, 96, 40, {
+        weight: 600,
+        height: 43
+      })}
+      <path d="M607 150L597 189"
+            stroke="${accent}" stroke-width="4"/>
+      ${type(`Pick ${record.pick}`, 651, cy, 77, 40, {
+        weight: 600,
+        height: 43
+      })}
+    `;
+  }
+
+  if (record.role) {
+    detail = type(record.role, x + w + 8, cy, 437 - w - 8, 40, {
+      weight: 600,
+      align: "left",
+      height: 43
+    });
+  }
+
+  return `
+    ${tag}
+    ${icon}
+    ${type(action.label, labelX, cy, labelWidth, 50, {
+      weight: 800,
+      color: release ? PAPER : iconColor,
+      align: "left",
+      height: 43
+    })}
+    ${detail}
+  `;
+}
+
+function singleTeamZone(team, id) {
+  const primary = team.primary;
+  const secondary = team.secondary;
+  const color = readable(primary);
+  const fullName = `${team.city} ${team.name}`.trim();
+
+  return `
+    <g clip-path="url(#${id}-team-clip)">
+      <rect x="690" y="16" width="490" height="208"
+            fill="${primary}"/>
+
+      <path d="M1134 16H1180V224H1078Z"
+            fill="${color}" opacity=".055"/>
+      <path d="M1160 16H1173L1117 224H1104Z"
+            fill="${color}" opacity=".065"/>
+
+      <path d="M696 224L752 16H771L715 224Z"
+            fill="${secondary}"/>
+      <path d="M720 224L776 16H781L725 224Z"
+            fill="${secondary}" opacity=".65"/>
+
+      <path d="M1159 16H1180V61L1168 104H1135Z"
+            fill="${secondary}"/>
+      <path d="M1177 93L1180 81V119L1168 163H1158Z"
+            fill="${secondary}"/>
+
+      ${type(team.code, 953, 91, 301, 135, {
+        family: "Big Shoulders Display",
+        weight: 900,
+        color,
+        height: 108,
+        skew: -8
+      })}
+
+      ${type(fullName, 949, 183, 400, 48, {
+        weight: 700,
+        color,
+        height: 48
+      })}
+    </g>`;
+}
+
+function signupZone(record, id) {
+  return `
+    <g clip-path="url(#${id}-team-clip)">
+      <rect x="690" y="16" width="490" height="208"
+            fill="${YELLOW}"/>
+
+      <path d="M696 224L752 16H772L716 224Z" fill="${PAPER}"/>
+      <path d="M721 224L777 16H782L726 224Z" fill="${INK}"/>
+
+      <path d="M1142 16H1180V224H1086Z"
+            fill="${INK}" opacity=".065"/>
+      <path d="M1162 16H1180V57L1135 224H1106Z"
+            fill="${INK}" opacity=".07"/>
+
+      <path d="M803 61H907M999 61H1103"
+            stroke="${INK}" stroke-width="4"/>
+
+      ${type("for", 953, 59, 74, 44, {
+        weight: 600,
+        italic: true,
+        color: INK,
+        height: 40
+      })}
+
+      ${type(record.season, 947, 146, 368, 110, {
+        family: "Big Shoulders Display",
+        weight: 900,
+        color: INK,
+        height: 98,
+        skew: -7
+      })}
+    </g>`;
+}
+
+function tradeZone(from, to, id) {
+  const fromText = readable(from.primary);
+  const toText = readable(to.primary);
+
+  const fromCode = contrast(from.secondary, from.primary) >= 4.5
+    ? from.secondary
+    : fromText;
+
+  const toCode = contrast(to.secondary, to.primary) >= 4.5
+    ? to.secondary
+    : toText;
+
+  return `
+    <g clip-path="url(#${id}-team-clip)">
+      <rect x="690" y="16" width="490" height="208"
+            fill="${from.primary}"/>
+
+      <path d="M965 16H1180V224H937Z"
+            fill="${to.primary}"/>
+
+      <path d="M696 224L752 16H769L713 224Z"
+            fill="${from.secondary}"/>
+      <path d="M718 224L774 16H778L722 224Z"
+            fill="${from.secondary}" opacity=".62"/>
+
+      <path d="M963 16H971L943 224H935Z"
+            fill="${to.secondary}"/>
+
+      <path d="M1154 16H1180V224H1098Z"
+            fill="${toText}" opacity=".045"/>
+      <path d="M1168 16H1180V58L1156 146H1133Z"
+            fill="${to.secondary}" opacity=".85"/>
+
+      ${type(from.code, 844, 77, 133, 96, {
+        family: "Big Shoulders Display",
+        weight: 900,
+        color: fromCode,
+        height: 78,
+        skew: -7
+      })}
+
+      ${type(to.code, 1066, 77, 137, 96, {
+        family: "Big Shoulders Display",
+        weight: 900,
+        color: toCode,
+        height: 78,
+        skew: -7
+      })}
+
+      <path d="M925 50H995L981 104H911Z"
+            fill="${PAPER}"/>
+
+      <path d="M927 73H959L950 64L956 58L976 77
+               L956 96L950 90L959 81H927Z"
+            fill="${INK}"/>
+
+      ${type(from.city, 833, 146, 192, 40, {
+        weight: 600,
+        color: fromText,
+        height: 39
+      })}
+
+      ${type(from.name, 827, 187, 195, 43, {
+        weight: 800,
+        color: fromText,
+        height: 40
+      })}
+
+      ${type(to.city, 1063, 146, 196, 40, {
+        weight: 600,
+        color: toText,
+        height: 39
+      })}
+
+      ${type(to.name, 1056, 187, 201, 43, {
+        weight: 800,
+        color: toText,
+        height: 40
+      })}
+    </g>`;
+}
+
+/*
+  Shared renderer. The protected foreground never depends on the
+  background's brightness, pattern, or image content.
+*/
+function renderBar(record) {
+  const id = record.id;
+  const trade = record.type === "trade";
+
+  const leading = trade
+    ? TEAMS[record.from]
+    : TEAMS[record.team] || FBL;
+
+  const trailing = trade ? TEAMS[record.to] : leading;
+
+  const generator = BACKGROUNDS[record.background];
+
+  const background = typeof generator === "function"
+    ? generator(
+        leading.primary,
+        leading.secondary,
+        trailing.primary,
+        trailing.secondary,
+        id
+      )
+    : `<img src="${escapeText(record.background)}" alt="">`;
+
+  const teamContent = trade
+    ? tradeZone(leading, trailing, id)
+    : record.type === "signup"
+      ? signupZone(record, id)
+      : singleTeamZone(leading, id);
+
+  const avatar = record.avatar;
+
+  const description = trade
+    ? `${record.player} traded from ${leading.city} ${leading.name} to ${trailing.city} ${trailing.name}`
+    : record.type === "signup"
+      ? `${record.player} signed up for ${record.season}`
+      : `${record.player} ${ACTIONS[record.type].label.toLowerCase()} by ${leading.city} ${leading.name}` +
+        (record.type === "draft"
+          ? `, Round ${record.round}, Pick ${record.pick}`
+          : "");
+
+  return `
+    <div class="bar" id="${escapeText(id)}"
+         role="img" aria-label="${escapeText(description)}">
+
+      <div class="bg" aria-hidden="true">
+        ${background}
+      </div>
+
+      <svg class="zones"
+           viewBox="0 0 1200 240"
+           width="1200" height="240"
+           xmlns="http://www.w3.org/2000/svg"
+           aria-hidden="true">
+
+        <defs>
+          <clipPath id="${id}-team-clip">
+            <path d="M752 16H1180V195L1151 224H696Z"/>
+          </clipPath>
+
+          <clipPath id="${id}-portrait-clip">
+            <rect x="0" y="0" width="256" height="240"/>
+          </clipPath>
+
+          <linearGradient id="${id}-ink" x1="0" x2="1" y1="0" y2=".3">
+            <stop offset="0" stop-color="#202020"/>
+            <stop offset=".48" stop-color="#141414"/>
+            <stop offset="1" stop-color="#101010"/>
+          </linearGradient>
+        </defs>
+
+        <!-- The central plate protects the username and transaction. -->
+        <path d="M258 16H1180V195L1151 224H202Z"
+              fill="url(#${id}-ink)"/>
+
+        <path d="M258 16H266L210 224H202Z"
+              fill="${PAPER}" opacity=".19"/>
+
+        <path d="M258 16H730L727 19H257Z"
+              fill="${PAPER}" opacity=".12"/>
+
+        <path d="M213 221H684L681 224H212Z"
+              fill="#000000" opacity=".58"/>
+
+        <!-- Player portrait. -->
+        <g clip-path="url(#${id}-portrait-clip)">
+          ${avatar ? `<image class="portrait"
+                 href="${escapeText(avatar)}"
+                 x="1" y="-3" width="246" height="246"
+                 preserveAspectRatio="xMidYMax meet"/>` : `
+          <g class="portrait" fill="#8A8E95" stroke="${PAPER}" stroke-width="5">
+            <path d="M34 246V214Q34 178 72 178H176Q214 178 214 214V246Z"/>
+            <rect x="76" y="58" width="96" height="104" rx="26"/>
+          </g>`}
+        </g>
+
+        <!-- League identification. -->
+        ${DATA.logo ? `<g class="league-mark">
+          <circle cx="49" cy="191" r="39" fill="${INK}"/>
+          <image href="../assets/fbl-logo-round.png"
+                 x="13" y="155" width="72" height="72"
+                 preserveAspectRatio="xMidYMid meet"/>
+        </g>` : ""}
+
+        <!-- Fixed player and transaction zones. -->
+        ${type(record.player, 268, 79, 438, 112, {
+          family: "Barlow Condensed",
+          weight: 800,
+          color: PAPER,
+          align: "left",
+          min: 72,
+          height: 96
+        })}
+
+        ${actionZone(record, record.type === "signup" ? null : trailing)}
+
+        <!-- Team, season or directional trade panel. -->
+        ${teamContent}
+
+        <!-- A fine inside edge keeps the artwork defined on white. -->
+        <rect x="1" y="1" width="1198" height="238"
+              fill="none" stroke="${INK}"
+              stroke-width="2" opacity=".28"/>
+      </svg>
+    </div>`;
+}
+
+document.getElementById("card").innerHTML = DATA.bars.map(renderBar).join("");
+
+const measurementCanvas = document.createElement("canvas");
+const context = measurementCanvas.getContext("2d");
+
+function fitText(element) {
+  const d = element.dataset;
+  const x = Number(d.x);
+  const y = Number(d.y);
+  const maxWidth = Number(d.width);
+  const maxHeight = Number(d.height);
+  const maxSize = Number(d.size);
+  const minSize = Number(d.min);
+  const skew = Number(d.skew);
+  const value = element.textContent;
+
+  const family = element.getAttribute("font-family");
+  const weight = element.getAttribute("font-weight");
+  const style = element.getAttribute("font-style");
+
+  function measure(size) {
+    context.font = `${style} ${weight} ${size}px "${family}"`;
+    context.fontKerning = "normal";
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+
+    const m = context.measureText(value);
+
+    const left = m.actualBoundingBoxLeft ?? 0;
+    const right = m.actualBoundingBoxRight ?? m.width;
+    const ascent = m.actualBoundingBoxAscent ?? size * .75;
+    const descent = m.actualBoundingBoxDescent ?? size * .2;
+
+    return {
+      left,
+      right,
+      ascent,
+      descent,
+      width: Math.max(1, left + right),
+      height: Math.max(1, ascent + descent)
+    };
+  }
+
+  let size = maxSize;
+  let m = measure(size);
+  const slant = Math.abs(Math.tan(skew * Math.PI / 180));
+
+  const initialRatio = Math.min(
+    1,
+    maxWidth / (m.width + slant * m.height),
+    maxHeight / m.height
+  );
+
+  size = Math.max(minSize, Math.floor(size * initialRatio * 10) / 10);
+  m = measure(size);
+
+  while (
+    size > minSize &&
+    (m.width + slant * m.height > maxWidth + .1 ||
+     m.height > maxHeight + .1)
+  ) {
+    size = Math.max(minSize, size - .25);
+    m = measure(size);
+  }
+
+  /*
+    Exceptionally long handles retain the 72px minimum font size.
+    Horizontal condensation preserves every character and its case.
+  */
+  const scaleX = Math.min(
+    1,
+    (maxWidth - slant * m.height) / m.width
+  );
+
+  const localX = d.align === "left"
+    ? m.left
+    : (m.left - m.right) / 2;
+
+  const baseline = (m.ascent - m.descent) / 2;
+
+  element.setAttribute("font-size", size);
+  element.setAttribute("x", localX);
+  element.setAttribute("y", baseline);
+  element.setAttribute(
+    "transform",
+    `translate(${x} ${y}) skewX(${skew}) scale(${scaleX} 1)`
+  );
+}
+
+function fitAllText() {
+  document.querySelectorAll("[data-fit]").forEach(fitText);
+}
+
+fitAllText();
+
+const requiredFonts = [
+  '800 112px "Barlow Condensed"',
+  '700 48px "Barlow Condensed"',
+  '600 40px "Barlow Condensed"',
+  'italic 600 44px "Barlow Condensed"',
+  '900 135px "Big Shoulders Display"'
+];
+
+Promise.allSettled(requiredFonts.map(font => document.fonts.load(font)))
+  .then(() => document.fonts.ready)
+  .then(() => {
+    fitAllText();
+    window.__RENDERED__ = true;
+  });
+
+</script></body></html>

@@ -4,6 +4,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
+import { moveOf, postMove, postSignup, tradeMoves } from './move-bars.js';
 import { theme } from './theme.js';
 
 const ts = (ms, style = 'F') => (ms ? `<t:${Math.floor(ms / 1000)}:${style}>` : 'TBD');
@@ -90,22 +91,20 @@ export function offerButtons(id, prefix = '', kind = '') {
 }
 
 /** The plain #transactions post for a draft pick. The pick card takes its place when cards go to the same channel. */
-export function postPlainPick(client, ev) {
+export function postPlainPick(client, ev, ctx = {}) {
   const { team, transaction } = ev.result;
-  return send(client, config.transactionsChannelId, {
-    embeds: [
-      new EmbedBuilder()
-        .setColor(hex(team.primary))
-        .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
-        .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
-        .setDescription(transaction.note)
-        .setFooter({ text: theme.footer })
-        .setTimestamp(),
-    ],
-  });
+  const embed = new EmbedBuilder()
+    .setColor(hex(team.primary))
+    .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
+    .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
+    .setDescription(transaction.note)
+    .setFooter({ text: theme.footer })
+    .setTimestamp();
+  return postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId, { round: ev.round, pick: ev.overall })], ctx);
 }
 
-export function wireOfficeEvents(client, { office, league, linking, settings = null, gameTimes = async () => '', logger = console }) {
+export function wireOfficeEvents(client, { office, league, linking, settings = null, media = null, gameTimes = async () => '', logger = console }) {
+  const bars = { media, settings, logger };
   // Changes to games go to #game-times once staff picked that channel. New games and weeks always go to #schedule.
   const changesChannel = async () => (await gameTimes()) || config.scheduleChannelId;
   office.events.on('transaction', async (ev) => {
@@ -113,41 +112,38 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
       if (ev.kind === 'sign') {
         const { team, stars, transaction } = ev.result;
         await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
-        await send(client, config.transactionsChannelId, {
-          embeds: [
-            new EmbedBuilder()
-              .setColor(hex(team.primary))
-              .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
-              .setTitle(`${team.name} sign ${ev.player}`)
-              .setDescription(transaction.note || `Signed from free agency${stars === null ? '' : ` · ${stars}★`}`)
-              .setFooter({ text: ev.via === 'offer' ? `${theme.footer} · offer accepted` : theme.footer })
-              .setTimestamp(),
-          ],
-        });
+        const embed = new EmbedBuilder()
+          .setColor(hex(team.primary))
+          .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
+          .setTitle(`${team.name} sign ${ev.player}`)
+          .setDescription(transaction.note || `Signed from free agency${stars === null ? '' : ` · ${stars}★`}`)
+          .setFooter({ text: ev.via === 'offer' ? `${theme.footer} · offer accepted` : theme.footer })
+          .setTimestamp();
+        await postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId)], bars);
+      } else if (ev.kind === 'signup') {
+        await postSignup(client, ev, bars);
       } else if (ev.kind === 'draft') {
         const { team } = ev.result;
         if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
-        if (!(await settings?.cardReplacesPost(ev))) await postPlainPick(client, ev);
+        if (!(await settings?.cardReplacesPost(ev))) await postPlainPick(client, ev, bars);
       } else if (ev.kind === 'draft_undo') {
         if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: ev.team.name });
         await send(client, config.transactionsChannelId, {
           embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  DRAFT` }).setTitle(`Pick ${ev.overall} was taken back`).setDescription(`${ev.player} is available again`).setFooter({ text: theme.footer }).setTimestamp()],
         });
       } else if (ev.kind === 'release') {
-        const { team } = ev.result;
+        const { team, transaction } = ev.result;
         await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: team.name });
-        await send(client, config.transactionsChannelId, {
-          embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  RELEASE` }).setTitle(`${team.name} release ${ev.player}`).setDescription('Back to free agency').setFooter({ text: theme.footer }).setTimestamp()],
-        });
+        const embed = new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  RELEASE` }).setTitle(`${team.name} release ${ev.player}`).setDescription('Back to free agency').setFooter({ text: theme.footer }).setTimestamp();
+        await postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId)], bars);
       } else if (ev.kind === 'trade') {
         const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
         for (const m of ev.result.moved) {
           await syncMemberRoles(client, linking, m.robloxUserId, { addTeamName: teams[m.to]?.name, removeTeamName: teams[m.from]?.name });
         }
         const lines = ev.result.transactions.map((t) => `**${t.player}** → ${teams[t.to_team]?.name ?? t.to_team}`).join('\n');
-        await send(client, config.transactionsChannelId, {
-          embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  TRADE` }).setTitle('Trade completed').setDescription(lines).setFooter({ text: theme.footer }).setTimestamp()],
-        });
+        const embed = new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  TRADE` }).setTitle('Trade completed').setDescription(lines).setFooter({ text: theme.footer }).setTimestamp();
+        await postMove(client, embed, tradeMoves(ev.result.moved, teams), bars);
       }
     } catch (e) {
       logger.warn('[bot] transaction post failed', e.message);

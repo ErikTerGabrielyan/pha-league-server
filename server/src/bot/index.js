@@ -13,6 +13,7 @@ import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-c
 import { linkElsewhere } from './link-channel.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
+import { handleMoveBars } from './move-bars.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
 import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
@@ -340,6 +341,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
       if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
+      if (interaction.commandName === 'move-bars' && settings && league) return await handleMoveBars(interaction, { settings, media, league, linking });
       if (interaction.commandName === 'media' && settings) return await handleMedia(interaction, { desk, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
@@ -350,7 +352,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
-      if (leagueHandler) return await leagueHandler(interaction, { linking, league });
+      if (leagueHandler) return await leagueHandler(interaction, { linking, league, media, settings });
     } catch (err) {
       logger.error(`[bot] /${interaction.commandName} failed`, err);
       const payload = { content: 'Something went wrong on the league server. Try again in a minute.', embeds: [] };
@@ -372,8 +374,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
     await client.destroy();
     return startBot({ linking, league, db, office, backups, media, desk, stars, settings, logger, readMessages: false });
   }
-  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
-  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev) });
+  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
+  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
   reminders?.start(client, { office });
   seasonSchedule?.start({ logger });

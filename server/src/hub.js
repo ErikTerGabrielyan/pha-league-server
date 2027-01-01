@@ -219,6 +219,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
           console.warn(`[signups] old names of ${user}: ${err.message}`); // the signup itself is saved
           return [];
         });
+        if (!r.changed) office.announce('transaction', { kind: 'signup', robloxUserId: String(user), player: String(body.name).trim(), season: r.season });
         return `${r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`}${sent.length ? ` League staff will check that ${sent.join(' and ')} ${sent.length > 1 ? 'were' : 'was'} you.` : ''}`;
       }
       case 'owner_apply': {

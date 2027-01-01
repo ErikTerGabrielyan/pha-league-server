@@ -4,6 +4,7 @@ import { EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
+import { moveOf, postMove, tradeMoves } from './move-bars.js';
 
 const hex = (c, fallback = theme.accent) => {
   const v = Number.parseInt(String(c ?? '').replace('#', ''), 16);
@@ -32,16 +33,6 @@ function errorReply(interaction, err) {
     .setAuthor({ name: `${theme.brand}  ·  LEAGUE OFFICE` })
     .setDescription(err.message);
   return interaction.editReply({ embeds: [embed] });
-}
-
-async function postToChannel(client, embed) {
-  if (!config.transactionsChannelId) return;
-  try {
-    const ch = await client.channels.fetch(config.transactionsChannelId);
-    if (ch?.isTextBased()) await ch.send({ embeds: [embed], allowedMentions: { parse: [] } });
-  } catch {
-    /* posting must never undo a move */
-  }
 }
 
 // Give/take the team role and the Free Agent role, when the player is linked and in this server.
@@ -101,7 +92,7 @@ async function resolvePlayer(interaction, linking) {
   throw new LeagueError('bad_player', 'Pick a Discord member or type a Roblox username.');
 }
 
-async function handleSign(interaction, { linking, league }) {
+async function handleSign(interaction, { linking, league, media, settings }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
@@ -136,14 +127,14 @@ async function handleSign(interaction, { linking, league }) {
     if (headshot) embed.setThumbnail(headshot);
     if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postToChannel(interaction.client, embed);
+    await postMove(interaction.client, embed, [moveOf(tx, team, p.robloxUserId)], { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;
   }
 }
 
-async function handleRelease(interaction, { linking, league }) {
+async function handleRelease(interaction, { linking, league, media, settings }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
@@ -160,14 +151,14 @@ async function handleRelease(interaction, { linking, league }) {
       .setTimestamp();
     if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postToChannel(interaction.client, embed);
+    await postMove(interaction.client, embed, [moveOf(tx, team, result.robloxUserId)], { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;
   }
 }
 
-async function handleTrade(interaction, { linking, league }) {
+async function handleTrade(interaction, { linking, league, media, settings }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
@@ -207,7 +198,7 @@ async function handleTrade(interaction, { linking, league }) {
       .setTimestamp();
     if (notes.length) embed.addFields({ name: 'Heads up', value: [...new Set(notes)].map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postToChannel(interaction.client, embed);
+    await postMove(interaction.client, embed, tradeMoves(result.moved, teams), { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;

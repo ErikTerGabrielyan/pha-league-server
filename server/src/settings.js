@@ -52,7 +52,11 @@ export function createSettings(db) {
   const gameTimes = async () => ({ channel: '', minutes: 15, ping: true, ...(await get('game_times')) });
   const setGameTimes = async (patch) => set('game_times', { ...(await gameTimes()), ...patch });
 
-  return { gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  /** Image bars on #transactions posts. look is a built-in background or a saved image; looks holds one per kind of move. */
+  const moveBars = async () => ({ on: false, signups: true, look: 'breakaway', looks: {}, ...(await get('move_bars')) });
+  const setMoveBars = async (patch) => set('move_bars', { ...(await moveBars()), ...patch });
+
+  return { moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */

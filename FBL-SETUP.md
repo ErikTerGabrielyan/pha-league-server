@@ -82,6 +82,10 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | See what the media bot would post | `/media preview` |
 | Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
 | Stop either one | `/posts off` |
+| Put a picture bar on every move in #transactions | `/move-bars on` (add `signups:False` to leave out new sign-ups) |
+| Switch the bars' background | `/move-bars background look:...` or attach your own `image` (1200 by 240 fits best). Add `move:` for one kind of move |
+| See a sample bar without posting it | `/move-bars preview` |
+| Go back to plain move posts | `/move-bars off` |
 | Open season signups | `/signups open` |
 | See who signed up | `/signups list` |
 | Read who applied to own a team | `/signups owners`, and `/signups owners player:` for one in full |
@@ -93,7 +97,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Choose who can be drafted | `/draft-pool` |
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 
-Score graphics, recaps, draft cards and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post.
+Score graphics, recaps, draft cards and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post. The bars are off until staff turn them on too, and a pick that gets a card there never also gets a bar. The bot needs Attach Files in #transactions; if a bar can't be drawn, the plain post stays.
 
 ## Star ratings
 The Board of Directors role and every role above it, plus server admins, rate everyone who signed up in the Front Office game, from 0 to 5 in half stars. `/star-votes status` lists the roles that count, so check it once.

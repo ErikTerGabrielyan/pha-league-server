@@ -1,0 +1,211 @@
+// The picture bars on #transactions posts: words first, then the bar on the same message. Off until staff turn them on.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { PermissionFlagsBits } from 'discord.js';
+import { freshDb } from './helpers.js';
+import { importLeague } from '../src/db/import-league.js';
+import { createLeague } from '../src/league.js';
+import { createLinking } from '../src/linking.js';
+import { createOffice } from '../src/office.js';
+import { createDraft } from '../src/draft.js';
+import { createHub } from '../src/hub.js';
+import { createSignups } from '../src/signups.js';
+import { createMedia, wireMedia } from '../src/media.js';
+import { createSettings } from '../src/settings.js';
+import { config } from '../src/config.js';
+import { checkSetup } from '../src/bot/check-setup.js';
+import { leagueHandlers } from '../src/bot/league-commands.js';
+import { postPlainPick, wireOfficeEvents } from '../src/bot/office-bot.js';
+import { handleMoveBars } from '../src/bot/move-bars.js';
+
+const seed = (f) => JSON.parse(fs.readFileSync(new URL(`../seed/${f}`, import.meta.url), 'utf8'));
+const quiet = { log() {}, warn() {}, error() {} };
+const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setTimeout(r, 60)); };
+const saved = {};
+let db, league, linking, office, settings, draft, media, hub, signups;
+let sent, drawn, fail = false, gate = null, canAttach = true;
+const perms = { has: (bit) => canAttach || bit !== PermissionFlagsBits.AttachFiles };
+const channel = (id) => ({
+  id,
+  isTextBased: () => true,
+  permissionsFor: () => perms,
+  send: async (m) => {
+    const msg = { id, m, edits: [], edit: async (e) => void msg.edits.push({ ...e, bytes: fs.readFileSync(e.files[0].attachment, 'utf8') }) };
+    sent.push(msg);
+    return msg;
+  },
+});
+const client = { user: { id: 'bot' }, channels: { fetch: async (id) => channel(id) }, users: { fetch: async () => { throw new Error('no DMs'); } } };
+
+function command(opts = {}, { staff = true } = {}) {
+  const i = {
+    client,
+    user: { id: '42', username: 'staff' },
+    guild: null,
+    member: { permissions: { has: () => false }, roles: { cache: staff ? [{ name: config.transactionRoleNames[0] }] : [] } },
+    options: { getSubcommand: () => opts.sub, getString: (n) => opts[n] ?? null, getNumber: (n) => opts[n] ?? null, getBoolean: (n) => opts[n] ?? null, getUser: () => null, getAttachment: (n) => opts[n] ?? null },
+    deferReply: async () => {},
+    reply: async (m) => (i.said = m.content ?? m),
+    editReply: async (m) => (i.said = m.content ?? m, i.files = m.files),
+  };
+  if (opts.sub) i.guild = { members: { me: {} } };
+  return i;
+}
+const bars = async (opts, o) => { const i = command(opts, o); await handleMoveBars(i, { settings, media, league, linking }); return i; };
+const run = async (name, opts) => { const i = command(opts); await leagueHandlers[name](i, { linking, league, media, settings }); return i; };
+
+before(async () => {
+  for (const k of ['transactionsChannelId', 'mediaChannelId', 'mediaDraftChannelId', 'mediaDraftRounds', 'robloxLookup']) saved[k] = config[k];
+  Object.assign(config, { transactionsChannelId: 'transactions', mediaChannelId: '', mediaDraftChannelId: '', mediaDraftRounds: 0, robloxLookup: false });
+  db = await freshDb();
+  for (const t of ['draft_picks', 'bot_settings', 'signups']) await db(t).del();
+  await importLeague(db, seed('league.json'), { live: seed('live.json'), log() {} });
+  league = createLeague(db, { resolveNames: null });
+  linking = createLinking(db);
+  office = createOffice(db, league, linking);
+  settings = createSettings(db);
+  signups = createSignups({ db, settings });
+  draft = createDraft({ db, league, office, settings });
+  hub = createHub({ db, league, office, linking, signups });
+  const renderer = {
+    render: async (t, d, out) => {
+      if (gate) await gate;
+      if (fail) throw new Error('no browser');
+      drawn.push({ t, d, out });
+      fs.writeFileSync(out, t === 'move' ? d.bars.map((b) => b.player).join() : 'png');
+    },
+  };
+  media = createMedia({ db, league, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-bars-')), renderer, logger: quiet });
+  wireOfficeEvents(client, { office, league, linking, settings, media, logger: quiet });
+  wireMedia(client, { office, league, db, media, settings, logger: quiet, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger: quiet }) });
+});
+beforeEach(() => { sent = []; drawn = []; fail = false; gate = null; canAttach = true; });
+after(async () => {
+  Object.assign(config, saved);
+  fs.rmSync(media.dir, { recursive: true, force: true });
+  await db.destroy();
+});
+
+test('off until staff turn it on, and it needs Attach Files', async () => {
+  await run('sign', { roblox: 'BarTest1', team: 'TOR', stars: 1, override_cap: true });
+  await until(() => sent.length);
+  assert.equal(sent[0].edits.length, 0);
+  assert.match((await bars({ sub: 'on' }, { staff: false })).said, /^Only /);
+  canAttach = false;
+  assert.match((await bars({ sub: 'on' })).said, /Attach Files/);
+  assert.equal((await settings.moveBars()).on, false);
+  canAttach = true;
+  await bars({ sub: 'on' });
+  assert.equal((await settings.moveBars()).on, true);
+});
+
+test('signing, trade and release: words first, then the bar on the same message', async () => {
+  let open;
+  gate = new Promise((r) => (open = r));
+  await run('sign', { roblox: 'BarTest2', team: 'PHX', stars: 1, override_cap: true });
+  assert.equal(sent.length, 1); // out already, while the drawing is stuck
+  assert.match(sent[0].m.embeds[0].data.title, /BarTest2/);
+  assert.equal(sent[0].edits.length, 0);
+  open();
+  gate = null;
+  await until(() => sent[0].edits.length);
+  const [edit] = sent[0].edits;
+  assert.deepEqual(edit.embeds, []);
+  assert.deepEqual(edit.allowedMentions, { parse: [] });
+  assert.match(edit.files[0].description, /BarTest2 signed by Phoenix Prophecy/);
+  assert.equal(fs.existsSync(edit.files[0].attachment), false); // tidied up after sending
+
+  await run('trade', { player: 'BarTest1', for_player: 'BarTest2', override_cap: true });
+  await until(() => sent[1]?.edits.length);
+  const trade = drawn.at(-1).d;
+  assert.deepEqual(trade.bars.map((b) => [b.type, b.player, b.from, b.to]), [['trade', 'BarTest1', 'TOR', 'PHX'], ['trade', 'BarTest2', 'PHX', 'TOR']]);
+
+  await run('release', { player: 'BarTest1' });
+  await until(() => sent[2]?.edits.length);
+  assert.equal(drawn.at(-1).d.bars[0].type, 'release');
+  assert.equal(drawn.at(-1).d.teams.PHX.city, 'Phoenix');
+});
+
+test('two moves at once never swap pictures', async () => {
+  await Promise.all(['BarA', 'BarB', 'BarC'].map((player) => run('sign', { roblox: player, team: 'TOR', stars: 1, override_cap: true })));
+  await until(() => sent.length === 3 && sent.every((s) => s.edits.length));
+  for (const s of sent) assert.ok(s.m.embeds[0].data.title.endsWith(s.edits[0].bytes));
+  assert.equal(new Set(drawn.map((d) => d.out)).size, 3);
+});
+
+test('a failed drawing or a lost permission keeps the plain post', async () => {
+  fail = true;
+  await run('sign', { roblox: 'BarD', team: 'TOR', stars: 1, override_cap: true });
+  fail = false;
+  canAttach = false;
+  await run('release', { player: 'BarD' });
+  await until(() => false);
+  assert.deepEqual(sent.map((s) => s.edits.length), [0, 0]);
+  const guild = { members: { me: { permissions: { has: () => true }, roles: { highest: { position: 9 } } } }, roles: { cache: [] }, channels: { fetch: async (id) => channel(id), cache: [] } };
+  const line = (await checkSetup(guild, { league, settings })).find((x) => x.text.startsWith('Transactions'));
+  assert.equal(line.ok, false);
+  assert.match(line.text, /Attach Files/);
+});
+
+test('a draft pick gets a bar or a card, never both', async () => {
+  const [a, b] = (await draft.view()).prospects;
+  const pick = (p, overall) => draft.pick({ user: '1', staff: true, override: true, overall, round: 1, teamId: 'TOR', playerId: p.id, name: p.name });
+  await pick(a, 1);
+  await until(() => sent[0]?.edits.length);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([drawn[0].d.bars[0].type, drawn[0].d.bars[0].round, drawn[0].d.bars[0].pick], ['draft', 1, 1]);
+  await settings.setChannel('picks', 'transactions');
+  sent = []; drawn = [];
+  await pick(b, 2);
+  await until(() => sent.length);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(drawn.map((d) => d.t), ['pick']);
+  await settings.setChannel('picks', '');
+});
+
+test('a sign-up is posted once: not for changes, not for leaving and coming back, not when switched off', async () => {
+  const id = '900077';
+  const { code } = await linking.issueCode({ robloxUserId: id, robloxUsername: 'NewPlayer' });
+  await linking.redeemCode({ discordUserId: '100000000000000077', discordUsername: 'np', code });
+  await signups.setOpen(true, 'Season 1');
+  const act = (action, extra = {}) => hub.act({ action, user: id, name: 'NewPlayer', position: 'Fielder', experience: 'New', ...extra });
+  await act('signup');
+  await until(() => sent[0]?.edits.length);
+  assert.equal(drawn[0].d.bars[0].season, 'Season 1');
+  await act('signup', { position: 'Defense' });
+  await signups.remove(id);
+  await act('signup');
+  await until(() => false);
+  assert.equal(sent.length, 1);
+
+  await bars({ sub: 'on', signups: false });
+  await settings.set('signup_bars', null);
+  await signups.remove(id);
+  await act('signup');
+  await until(() => false);
+  assert.equal(sent.length, 1);
+});
+
+test('backgrounds: a built-in look, one per kind of move, or your own picture', async () => {
+  await bars({ sub: 'background', look: 'playbook' });
+  await bars({ sub: 'background', look: 'away', move: 'trade' });
+  const look = async (type) => { const i = await bars({ sub: 'preview', move: type }); assert.equal(i.files.length, 1); return drawn.at(-1).d.bars[0].background; };
+  assert.equal(await look('sign'), 'playbook');
+  assert.equal(await look('trade'), 'away');
+
+  const srv = http.createServer((_q, r) => r.end('PICTURE')).listen(0);
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/bg.png`;
+  assert.match((await bars({ sub: 'background', image: { url, size: 9, contentType: 'text/html' } })).said, /PNG/);
+  assert.match((await bars({ sub: 'background', image: { url, size: 9e6, contentType: 'image/png' } })).said, /4 MB/);
+  await bars({ sub: 'background', image: { url, size: 7, contentType: 'image/png' } });
+  assert.equal(await look('trade'), `data:image/png;base64,${Buffer.from('PICTURE').toString('base64')}`); // for all moves, so the trade choice went
+  await bars({ sub: 'background', look: 'breakaway' });
+  srv.close();
+  assert.deepEqual(fs.readdirSync(path.join(media.dir, 'bar-backgrounds')), []);
+  assert.equal(sent.length, 0);
+});

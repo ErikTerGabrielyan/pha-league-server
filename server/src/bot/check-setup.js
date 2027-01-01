@@ -58,7 +58,7 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   add(staff.length > 0, staff.length ? `Staff roles for signings: ${staff.join(', ')}` : `No staff role found (looked for ${cfg.transactionRoleNames.join(', ')})`);
 
   const channels = [
-    ['Transactions', cfg.transactionsChannelId, CHANNEL_NEEDS],
+    ['Transactions', cfg.transactionsChannelId, (await settings?.moveBars())?.on ? FILE_NEEDS : CHANNEL_NEEDS],
     ['Schedule', cfg.scheduleChannelId, CHANNEL_NEEDS],
     ['Staff requests', cfg.staffChannelId, CHANNEL_NEEDS],
     ['Link log', cfg.logChannelId, CHANNEL_NEEDS],
