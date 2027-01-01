@@ -3,6 +3,7 @@ import { memoryLimitMb } from '../media.js';
 import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
+import { createChannelGuard } from './channel-guard.js';
 import { linkChannels } from './link-channel.js';
 import { POST_KINDS } from '../settings.js';
 import { CHANNELS, portalChannel } from './portal-commands.js';
@@ -92,6 +93,14 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
 
   const blocks = portalChannel(guild, 'block');
   add(!blocks.problem, blocks.problem ? `The trade block can't post: ${blocks.problem}` : `The trade block posts in <#${blocks.channel.id}>`);
+
+  if (settings) {
+    const guard = createChannelGuard({ settings, cfg });
+    const locked = [...(await guard.list(guild)).values()];
+    const weak = locked.filter(({ channel }) => guard.lacks(channel, guild).includes('Manage Messages'));
+    if (weak.length) add(false, `To keep chat out of ${weak.map(({ channel }) => `<#${channel.id}>`).join(', ')}, I need Manage Messages there`);
+    else if (locked.length) add(true, `Only posts from the game and the bot in ${locked.map(({ channel }) => `<#${channel.id}>`).join(', ')}`);
+  }
 
   const linkIn = linkChannels(guild, cfg);
   if (linkIn.length) add(true, `/link only works in ${linkIn.map((c) => `<#${c.id}>`).join(' and ')}`);

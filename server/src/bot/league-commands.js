@@ -4,6 +4,7 @@ import { EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
+import { quietHere } from './channel-guard.js';
 import { syncTeamRoles } from './team-roles.js';
 import { moveOf, postMove, tradeMoves } from './move-bars.js';
 
@@ -23,7 +24,7 @@ function canTransact(interaction) {
 
 function denied(interaction) {
   return interaction.reply({
-    content: `Only ${config.transactionRoleNames.join(' or ')} can make roster moves.`,
+    content: `Only ${config.transactionRoleNames.join(' or ')} can use /${interaction.commandName}. Owners and coaches: use \`/gm ${interaction.commandName}\` for your own team.`,
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -172,7 +173,7 @@ async function handleTrade(interaction, { linking, league, media, settings }) {
   }
 }
 
-async function handleRoster(interaction, { league }) {
+async function handleRoster(interaction, { league, guard }) {
   try {
     const { team, season, cap, used, roster } = await league.teamSummary(interaction.options.getString('team', true));
     const lines = roster.map((r) => `${r.role === 'P' ? '' : `\`${r.role}\` `}**${r.name}**  ${starText(r.stars)}`);
@@ -185,7 +186,7 @@ async function handleRoster(interaction, { league }) {
       .setDescription(lines.length ? lines.join('\n') : '_No one on the roster yet._')
       .addFields({ name: 'Star cap', value: `${bar}  ${used} / ${cap}★` })
       .setFooter({ text: theme.footer });
-    return interaction.reply({ embeds: [embed] });
+    return interaction.reply({ embeds: [embed], ...(await quietHere(interaction, guard)) });
   } catch (err) {
     if (err instanceof LeagueError) return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral });
     throw err;

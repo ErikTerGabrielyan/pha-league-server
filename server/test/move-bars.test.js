@@ -146,7 +146,7 @@ test('a failed drawing or a lost permission keeps the plain post', async () => {
   await run('release', { player: 'BarD' });
   await until(() => false);
   assert.deepEqual(sent.map((s) => s.edits.length), [0, 0]);
-  const guild = { members: { me: { permissions: { has: () => true }, roles: { highest: { position: 9 } } } }, roles: { cache: [] }, channels: { fetch: async (id) => channel(id), cache: [] } };
+  const guild = { members: { me: { permissions: { has: () => true }, roles: { highest: { position: 9 } } } }, roles: { cache: [] }, channels: { fetch: async (id) => channel(id), cache: new Collection() } };
   const line = (await checkSetup(guild, { league, settings })).find((x) => x.text.startsWith('Transactions'));
   assert.equal(line.ok, false);
   assert.match(line.text, /Attach Files/);

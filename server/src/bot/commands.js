@@ -207,21 +207,22 @@ export const commandDefinitions = [
       s
         .setName('sign')
         .setDescription('Offer a free agent a place on your team')
-        .addUserOption((o) => o.setName('member').setDescription('The player (must have linked Roblox)').setRequired(true))
+        .addStringOption((o) => o.setName('player').setDescription('Pick from the free agents').setAutocomplete(true))
+        .addUserOption((o) => o.setName('member').setDescription('Or pick them from this Discord'))
         .addStringOption((o) => o.setName('role').setDescription('Default: player').addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' }))
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
       s
         .setName('trade')
-        .setDescription('Offer another team a trade')
+        .setDescription('Offer another team a trade. Pick only the team, and menus open for the players')
+        .addStringOption((o) => o.setName('team').setDescription('The other team').setAutocomplete(true))
         .addStringOption((o) => o.setName('give').setDescription('Your player').setAutocomplete(true))
         .addStringOption((o) => o.setName('get').setDescription('Their player').setAutocomplete(true))
         .addStringOption((o) => o.setName('give2').setDescription('Another of your players').setAutocomplete(true))
         .addStringOption((o) => o.setName('get2').setDescription('Another of their players').setAutocomplete(true))
         .addStringOption((o) => o.setName('give3').setDescription('Another of your players').setAutocomplete(true))
         .addStringOption((o) => o.setName('get3').setDescription('Another of their players').setAutocomplete(true))
-        .addStringOption((o) => o.setName('team').setDescription('The other team (only needed when you get no player back)').setAutocomplete(true))
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
@@ -337,6 +338,15 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Where to post').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('off').setDescription('Stop posting').addStringOption(whatOption)),
+
+  new SlashCommandBuilder()
+    .setName('channel-lock')
+    .setDescription('Staff: channels that only hold posts from the game and the bot')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See which channels are locked'))
+    .addSubcommand((s) => s.setName('lock').setDescription('Delete messages typed in a channel, except by staff').addChannelOption((o) => o.setName('channel').setDescription('Which channel').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
+    .addSubcommand((s) => s.setName('unlock').setDescription('Let people chat in a channel').addChannelOption((o) => o.setName('channel').setDescription('Which channel').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))),
 
   new SlashCommandBuilder()
     .setName('move-bars')

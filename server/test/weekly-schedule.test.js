@@ -175,7 +175,7 @@ test('offer, other time, other time, accept: as many rounds as they need', async
   await fails(act('PHI', 'counter', { offerId: o.id, at: t1 }), /Accept it instead/);
   await fails(act('PHI', 'counter', { offerId: o.id, at: g.startsAt }), /already is/);
   assert.match(await act('PHI', 'counter', { offerId: o.id, at: t2 }), /instead/);
-  await fails(act('PHI', 'answer', { offerId: o.id, accept: true }), /already countered/);
+  await fails(act('PHI', 'answer', { offerId: o.id, accept: true }), /Another time was offered/);
   o = (await view('TOR')).offers[0];
   assert.ok(o.canAnswer);
   assert.match(o.text, /offer Toronto Wizards another time/);

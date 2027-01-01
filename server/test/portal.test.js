@@ -127,8 +127,9 @@ test('a player post: limits, what it shows, and who may not', async () => {
   assert.equal(sent[0].channel, '🔎│looking-for-team'); // the hub's post goes to Discord too
   assert.ok(LOOKS.lft.some((l) => JSON.stringify(drawn[0].d.background).includes(l.replace('pic:', ''))));
 
+  clock += 11 * 60_000;
   await act('200', 'portal_close', { postId: p.id });
-  await fails(act('200', 'lft_post', { position: 'Offense' }), /once a week/); // taking it down doesn't give the turn back
+  await fails(act('200', 'lft_post', { position: 'Offense' }), /once a week/); // taking it down later doesn't give the turn back
   clock += 7 * DAY + 1;
   await act('200', 'lft_post', { position: 'Offense' });
 });
@@ -211,10 +212,87 @@ test('/lft: preview, another background, then post', async () => {
   assert.match(sent[0].m.content, /\*\*Fred\*\*.*looking for a team · Goalkeeper, backup Defense/);
   assert.deepEqual(sent[0].m.allowedMentions, { parse: [] });
   assert.equal(fs.readdirSync(path.join(media.dir, 'portal')).length, 0); // pictures are cleaned up
+  clock += 11 * 60_000;
   i = await run(D('200'), 'lft', { position: 'Goalkeeper' });
-  assert.match(i.said, /once a week.*still up/);
-  await tap(D('200'), i.ids[0]);
+  await tap(D('200'), i.ids.at(-1));
   assert.equal((await portal.open()).length, 0);
+  assert.match((await run(D('200'), 'lft', { position: 'Goalkeeper' })).said, /once a week/);
+});
+
+test('mistakes: refused, cancelled and failed posts never count', async () => {
+  assert.match((await run(D('200'), 'lft', { position: 'Goalkeeper', message: 'see https://x.com' })).said, /Links can't go/);
+  let i = await run(D('200'), 'lft', { position: 'Goalkeeper' });
+  assert.match((await tap(D('200'), i.ids.find((x) => x.includes(':cancel:')))).said, /Nothing was posted/);
+  failSend = true;
+  i = await run(D('200'), 'lft', { position: 'Goalkeeper' });
+  assert.match((await tap(D('200'), i.ids[0])).said, /Nothing was used up/);
+  failSend = false;
+  assert.equal((await hub.view('200')).portal.me.lft.can, true);
+  i = await run(D('200'), 'lft', { position: 'Goalkeeper' });
+  assert.match((await tap(D('200'), i.ids[0])).said, /Made a mistake\? Use `\/lft` again to change it. Take it down before/);
+});
+
+test('a post that is up can be changed 5 times, in the same message', async () => {
+  let i = await run(D('200'), 'lft', { position: 'Goalkeeper', message: 'first' });
+  await tap(D('200'), i.ids[0]);
+  const look = (await portal.open())[0].background;
+  i = await run(D('200'), 'lft', { position: 'Offense', message: 'second' });
+  assert.match(i.said, /You have a post up in <#c1>.*doesn't count as a new post/);
+  assert.equal(sent[0].msg.edits.length, 0, 'not before they press the button');
+  assert.match((await tap(D('200'), i.ids[0])).said, /^Changed/);
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].msg.edits[0].content, /Fred.*Offense/);
+  const [p] = await portal.open();
+  assert.deepEqual([p.position, p.note, p.edits, p.background], ['Offense', 'second', 1, look]);
+  for (const note of ['3', '4', '5']) assert.equal(await act('200', 'lft_edit', { position: 'Offense', note }), 'Your post is changed.');
+  await settle();
+  assert.equal(sent[0].msg.edits.length, 4, 'a change in the hub changes the message too');
+  assert.equal((await hub.view('200')).portal.me.lft.editsLeft, 1);
+  await act('200', 'lft_edit', { position: 'Offense', note: '6' });
+  await assert.rejects(act('200', 'lft_edit', { position: 'Offense' }), { code: 'too_many' });
+  assert.match((await run(D('200'), 'lft', { position: 'Offense' })).said, /once a week.*still up.*changed it 5 times/);
+  await assert.rejects(act('600', 'lft_edit', { position: 'Offense' }), { code: 'no_offer' });
+  const was = (await portal.open())[0];
+  assert.equal(was.at, clock, 'it does not stay up longer');
+});
+
+test('a change that Discord refuses changes nothing', async () => {
+  await act('100', 'lfp_post', { positions: ['Goalkeeper'] });
+  await settle();
+  await act('200', 'interest', { postId: (await portal.open())[0].id });
+  await settle();
+  const i = await run(D('100'), 'lfp', { need: 'Defense' });
+  const real = sent[0].msg.edit;
+  sent[0].msg.edit = async () => { throw new Error('Missing Access'); };
+  assert.match((await tap(D('100'), i.ids[0])).said, /Nothing was used up/);
+  assert.deepEqual([(await portal.open())[0].positions, (await portal.open())[0].edits], [['Goalkeeper'], 0]);
+  sent[0].msg.edit = real;
+  await act('100', 'lfp_edit', { positions: ['Defense'] });
+  await settle();
+  assert.match(JSON.stringify(labels(sent[0].msg.edits.at(-1))), /interested \(1\)/, 'the count stays');
+});
+
+test('taken down within 10 minutes, a post does not count, twice a week', async () => {
+  for (let n = 0; n < 2; n++) {
+    await act('200', 'lft_post', { position: 'Offense' });
+    await settle();
+    clock += 9 * 60_000;
+    const { lft } = (await hub.view('200')).portal.me;
+    assert.ok(lft.backUntil > clock);
+    assert.match(await act('200', 'portal_close', { postId: lft.postId }), /didn't count/);
+    await settle();
+    assert.equal(sent.at(-1).msg.deleted, true, 'and the message goes');
+  }
+  await act('200', 'lft_post', { position: 'Offense' });
+  assert.equal((await hub.view('200')).portal.me.lft.backUntil, null);
+  await act('200', 'portal_close', { postId: (await portal.open())[0].id });
+  await fails(act('200', 'lft_post', { position: 'Offense' }), /once a week/);
+  clock += 8 * DAY;
+  await act('200', 'lft_post', { position: 'Offense' });
+  assert.ok((await hub.view('200')).portal.me.lft.backUntil);
+  await portal.takeDown({ id: (await portal.open())[0].id, staff: true });
+  await fails(act('200', 'lft_post', { position: 'Offense' }), /once a week/); // staff took it down for a reason
 });
 
 test('/lfp and the offer button on a player post', async () => {

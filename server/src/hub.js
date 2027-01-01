@@ -98,7 +98,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
       id: o.id,
       kind: o.kind,
       // Who would be released is only for the team that made the offer.
-      text: offerText(o, teamName) + (o.releaseNames && (o.canWithdraw || staff) && o.toPlayer !== rid ? `. Releases ${o.releaseNames.join(' and ')} if they sign` : ''),
+      text: offerText(o, teamName) + (o.releaseNames && (o.canWithdraw || staff) && o.toPlayer !== rid ? `. Releases ${o.releaseNames.join(' and ')} if they sign` : '') + (o.held ? '. On hold: no room under the star cap right now' : ''),
+      held: o.held,
       fromTeamId: o.fromTeam,
       toTeamId: o.toTeam,
       toPlayerId: o.toPlayer,
@@ -234,9 +235,12 @@ export function createHub({ db, league, office, linking, signups = createSignups
         await portal.post(await portal.prepare(kind, { user, team: body.fromTeamId, position: body.position, backup: body.backup, show: body.show, positions: body.positions, note: body.note }));
         return kind === 'lft' ? "You're in the Transfer Portal. Teams can offer you a contract from your post." : 'Your team is in the Transfer Portal. Free agents can tell you they want to join.';
       }
+      case 'lft_edit':
+      case 'lfp_edit':
+        await portal.change(await portal.prepare(body.action.slice(0, 3), { user, team: body.fromTeamId, position: body.position, backup: body.backup, show: body.show, positions: body.positions, note: body.note, edit: true }));
+        return 'Your post is changed.';
       case 'portal_close':
-        await portal.takeDown({ id: body.postId, user, staff: actor.staff });
-        return 'The post is down.';
+        return (await portal.takeDown({ id: body.postId, user, staff: actor.staff })).givenBack ? "The post is down. It didn't count, so you can post again." : 'The post is down.';
       case 'interest':
         return `The ${(await portal.interest({ id: body.postId, user })).post.teamName} now know you're interested.`;
       case 'interest_withdraw':

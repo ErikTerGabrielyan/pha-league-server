@@ -369,7 +369,7 @@ export function createLeague(db, opts = {}) {
         joined_at: now(),
       }).returning('id');
       // Every other offer to them is off, however they signed: an accepted offer, the draft or staff.
-      if (robloxUserId) await trx('offers').where({ kind: 'sign', to_player: String(robloxUserId), status: 'pending' }).update({ status: 'void', responded_at: now() });
+      if (robloxUserId) await trx('offers').where({ kind: 'sign', to_player: String(robloxUserId), status: 'pending' }).update({ status: 'void', why: `${player} is on the ${t.name} now.`, responded_at: now() });
       const type = draft ? 'DRAFT' : role === 'P' ? 'SIGN' : 'HIRE';
       const note = draft
         ? `Round ${draft.round}, pick ${draft.overall} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`

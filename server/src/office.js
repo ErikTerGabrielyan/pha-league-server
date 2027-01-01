@@ -45,6 +45,12 @@ export function parseLeagueTime(input, tz = LEAGUE_TZ) {
   return guess;
 }
 
+/** What to tell somebody about an offer that is no longer open. */
+export function offerEnded(o) {
+  const said = { accepted: 'This was already accepted.', declined: 'This was already declined.', withdrawn: 'The team took this back.', expired: 'This ran out of time.', countered: 'Another time was offered instead.' }[o.status];
+  return said ?? `This is no longer open.${o.why ? ` ${o.why}` : ''}`;
+}
+
 export function createOffice(db, league, linking, opts = {}) {
   const now = opts.now ?? (() => Date.now());
   const events = new EventEmitter();
@@ -307,6 +313,8 @@ export function createOffice(db, league, linking, opts = {}) {
       gameId: o.game_id ?? null,
       ...parse(o.payload),
       status: o.status,
+      why: o.why ?? null,
+      held: !!o.held, // doesn't fit under the star cap right now
       madeBy: o.made_by,
       createdAt: n(o.created_at),
       expiresAt: n(o.expires_at),
@@ -316,6 +324,63 @@ export function createOffice(db, league, linking, opts = {}) {
   async function expireOld() {
     await db('offers').where({ status: 'pending' }).where('expires_at', '<', now()).update({ status: 'expired', responded_at: now() });
   }
+
+  /**
+   * After a player moves: a trade with somebody who left ends, and offers that no longer fit under the star cap are marked
+   * as on hold (or open again once they fit). Runs after every move, one at a time.
+   */
+  let sweeping = Promise.resolve();
+  function sweepOffers() {
+    const run = async () => {
+      await expireOld();
+      const open = await db('offers').where({ status: 'pending' }).whereIn('kind', ['sign', 'trade']);
+      if (open.length) {
+        const { number: season, cap } = await league.currentSeason();
+        const roster = await db('roster').where({ season }).whereNull('left_at');
+        const teamName = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t.name]));
+        const starsOf = (rows) => rows.reduce((a, r) => a + Number(r.stars ?? 0), 0);
+        const of = (code) => roster.filter((r) => r.team === code);
+        for (const o of open) {
+          const p = parse(o.payload);
+          const end = (why) => db('offers').where({ id: o.id, status: 'pending' }).update({ status: 'void', why: why.slice(0, 120), responded_at: now() });
+          let held;
+          if (o.kind === 'sign') {
+            const spot = roster.find((r) => String(r.roblox_user_id) === o.to_player);
+            if (spot) {
+              await end(`${p.name} is on the ${teamName[spot.team] ?? spot.team} now.`);
+              continue;
+            }
+            const stays = of(o.from_team).filter((r) => r.role === 'OWN' || !(p.release ?? []).includes(String(r.roblox_user_id)));
+            held = starsOf(stays) + Number(p.stars ?? (await league.lastStars(season, p.name)) ?? 0) > cap;
+          } else {
+            const sides = [[p.give ?? [], p.giveNames, o.from_team], [p.get ?? [], p.getNames, o.to_team]];
+            const [out, into] = sides.map(([ids, , code]) => of(code).filter((r) => r.role !== 'OWN' && ids.includes(String(r.roblox_user_id))));
+            const gone = sides.flatMap(([ids, names, code], i) => ids.map((id, j) => ({ id, code, name: names?.[j] ?? 'A player', here: [out, into][i].some((r) => String(r.roblox_user_id) === id) }))).find((x) => !x.here);
+            if (gone) {
+              await end(`${gone.name} can't be traded by the ${teamName[gone.code] ?? gone.code} any more.`);
+              continue;
+            }
+            const change = starsOf(into) - starsOf(out);
+            held = starsOf(of(o.from_team)) + change > cap || starsOf(of(o.to_team)) - change > cap;
+          }
+          if (held !== !!o.held) await db('offers').where({ id: o.id, status: 'pending' }).update({ held });
+        }
+      }
+      emit('offers', {});
+    };
+    sweeping = sweeping.then(run).catch((err) => console.warn(`[offers] ${err.message}`));
+    return sweeping;
+  }
+  events.on('transaction', () => void sweepOffers());
+
+  /** Remember a Discord message that shows this offer. */
+  async function offerSent(id, channelId, messageId) {
+    const o = await db('offers').where({ id: Number(id) }).first();
+    const list = o?.messages ? JSON.parse(o.messages) : [];
+    if (o) await db('offers').where({ id: o.id }).update({ messages: JSON.stringify([...list, [channelId, messageId]]) });
+  }
+  const sentOffers = async () => (await db('offers').whereNotNull('messages').orderBy('id')).map((o) => ({ ...offerOut(o), messages: JSON.parse(o.messages) }));
+  const forgetSent = (id) => db('offers').where({ id: Number(id) }).whereNot({ status: 'pending' }).update({ messages: null });
 
   /** Keeps one team from flooding the others with requests. */
   async function assertRoom(teamCode) {
@@ -536,7 +601,7 @@ export function createOffice(db, league, linking, opts = {}) {
     await expireOld();
     const o = await db('offers').where({ id: Number(id) }).first();
     if (!o) throw new LeagueError('no_offer', 'That offer no longer exists.');
-    if (o.status !== 'pending') throw new LeagueError('offer_closed', `That offer was already ${o.status}.`);
+    if (o.status !== 'pending') throw new LeagueError('offer_closed', offerEnded(offerOut(o)));
     return o;
   }
 
@@ -578,8 +643,11 @@ export function createOffice(db, league, linking, opts = {}) {
   async function carryOut(o) {
     const p = parse(o.payload);
     let message;
+    // Before anybody hears about the move: what follows it must not take this offer for an old one.
+    const settled = () => db('offers').where({ id: o.id }).update({ status: 'accepted', why: null, responded_at: now() });
     const gone = async () => {
-      await db('offers').where({ id: o.id }).update({ status: 'void', responded_at: now() });
+      await db('offers').where({ id: o.id, status: 'pending' }).update({ status: 'void', why: 'A player in this trade has already moved.', responded_at: now() });
+      emit('offers', {});
       throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
     };
     if (o.kind === 'sign') {
@@ -592,6 +660,7 @@ export function createOffice(db, league, linking, opts = {}) {
         }
         throw new LeagueError('over_cap', `${(await league.getTeam(o.from_team)).name} don't have room under the star cap right now. They've been told, and the offer stays open until it runs out.`);
       });
+      await settled();
       for (const r of result.released) emit('transaction', { kind: 'release', result: r, robloxUserId: r.robloxUserId, player: r.transaction.player, via: 'offer' });
       emit('transaction', { kind: 'sign', result, robloxUserId: o.to_player, player: p.name, via: 'offer' });
       message = `You signed with ${result.team.name}!`;
@@ -609,6 +678,7 @@ export function createOffice(db, league, linking, opts = {}) {
         moves.push({ player: r.player_name, to: o.from_team });
       }
       const result = await league.trade({ moves, by: `offer:${o.id}` });
+      await settled();
       emit('transaction', { kind: 'trade', result, via: 'offer' });
       message = 'Trade accepted.';
     } else if (o.kind === 'move') {
@@ -630,7 +700,7 @@ export function createOffice(db, league, linking, opts = {}) {
       emit('brand', { ...result, via: 'offer' });
       message = `${result.after.name} is updated.`;
     }
-    await db('offers').where({ id: o.id }).update({ status: 'accepted', responded_at: now() });
+    await settled();
     const offer = offerOut(await db('offers').where({ id: o.id }).first());
     emit('offer', { action: 'accepted', offer });
     return { offer, message };
@@ -749,7 +819,7 @@ export function createOffice(db, league, linking, opts = {}) {
     answerersOf,
     makerOf,
     answerOffer,
-    withdrawOffer,
+    withdrawOffer, sweepOffers, offerSent, sentOffers, forgetSent,
     offersFor,
     nameOf,
     releasePlayer,

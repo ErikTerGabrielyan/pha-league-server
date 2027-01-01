@@ -4,7 +4,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { LeagueError } from '../league.js';
-import { anyLook } from '../portal.js';
+import { EDITS_MAX, anyLook } from '../portal.js';
 import { config } from '../config.js';
 import { FILE_NEEDS } from './check-setup.js';
 import { myTeam, offerOrAsk, whoIs } from './gm-commands.js';
@@ -82,12 +82,31 @@ export function createPortalBot({ client, portal, office, linking, media, logger
     }
   }
 
+  /** Changes the message of a post that's up, or puts it up if Discord doesn't have it. */
+  async function republish(post, { guild, file = null, count = 0 }) {
+    const old = post.messageId && (await client.channels.fetch(post.channelId).then((c) => c.messages.fetch(post.messageId)).catch(() => null));
+    if (!old) return publish(post, { guild, file });
+    let drawn = null;
+    try {
+      const pic = file ?? (drawn = await draw(post));
+      const who = post.kind === 'lft' ? (await linking.getLinkByRoblox(post.playerId))?.discordUserId : null;
+      return await old.edit({ content: words(post.kind, { card: post, team: post.team }, who) + quote(post, pic), files: pic ? [fileOf(pic, post.kind)] : [], attachments: [], components: postButtons(post, count), allowedMentions: quiet });
+    } finally {
+      drop(drawn);
+    }
+  }
+
   async function redoButtons(post, count) {
     const p = (await portal.byId(post.id)) ?? post;
     if (!p.messageId) return;
     const channel = await client.channels.fetch(p.channelId);
     const msg = await channel.messages.fetch(p.messageId);
     await msg.edit({ components: postButtons(p, count) });
+  }
+
+  async function unpublish(post) {
+    const p = (await portal.byId(post.id)) ?? post;
+    if (p.messageId) await (await (await client.channels.fetch(p.channelId)).messages.fetch(p.messageId)).delete();
   }
 
   async function tellTeam({ post, player }) {
@@ -106,7 +125,9 @@ export function createPortalBot({ client, portal, office, linking, media, logger
   office.events.on('portal', (ev) => {
     (async () => {
       if (ev.action === 'posted' && !ev.sent) await publish(ev.post, { guild: await leagueGuild() });
-      if (ev.action === 'closed') await redoButtons(ev.post);
+      if (ev.action === 'edited' && !ev.sent) await republish(ev.post, { guild: await leagueGuild(), count: ev.count });
+      // A post that didn't count goes away, so a mistake doesn't stay in the channel.
+      if (ev.action === 'closed') await (ev.post.givenBack ? unpublish(ev.post) : redoButtons(ev.post));
       if (ev.action === 'interest') {
         if (!ev.off && !ev.again) await tellTeam(ev);
         await redoButtons(ev.post, ev.count);
@@ -118,9 +139,9 @@ export function createPortalBot({ client, portal, office, linking, media, logger
   timer.unref?.();
 
   // ---------------------------------------------------------------- /lft and /lfp
-  const previewButtons = (key, d) => [row(button(`portal:post:${key}`, 'Post it', ButtonStyle.Success), ...(d.redraws < REDRAWS ? [button(`portal:again:${key}`, 'Different background', ButtonStyle.Primary)] : []), button(`portal:cancel:${key}`, 'Cancel'))];
+  const previewButtons = (key, d) => [row(button(`portal:post:${key}`, d.draft.edit ? 'Change my post' : 'Post it', ButtonStyle.Success), ...(d.redraws < REDRAWS ? [button(`portal:again:${key}`, 'Different background', ButtonStyle.Primary)] : []), button(`portal:cancel:${key}`, 'Cancel'), ...(d.draft.edit ? [button(`portal:down:${d.draft.edit}`, 'Take my post down', ButtonStyle.Danger)] : []))];
   const preview = (key, d) => ({
-    content: `This is how your post will look in <#${d.channelId}>. ${d.draft.kind === 'lft' ? 'Players can post once a week.' : 'Each owner and coach can post once a day.'}${d.file ? '' : `\nI can't draw the picture right now, so it would go up as words:\n\n${words(d.draft.kind, d.draft)}${quote(d.draft, null)}`}`,
+    content: `${d.draft.edit ? `You have a post up in <#${d.channelId}>. This is how it will look after the change, which doesn't count as a new post.` : `This is how your post will look in <#${d.channelId}>. ${d.draft.kind === 'lft' ? 'Players can post once a week.' : 'Each owner and coach can post once a day.'} It only counts once you press Post it.`}${d.file ? '' : `\nI can't draw the picture right now, so it would go up as words:\n\n${words(d.draft.kind, d.draft)}${quote(d.draft, null)}`}`,
     files: d.file ? [fileOf(d.file, d.draft.kind)] : [], attachments: [], components: previewButtons(key, d), allowedMentions: quiet,
   });
 
@@ -137,7 +158,11 @@ export function createPortalBot({ client, portal, office, linking, media, logger
       const input = { user: actor.robloxUserId, note: opt('message') };
       if (kind === 'lft') Object.assign(input, { position: opt('position'), backup: opt('backup'), show: opt('show') ?? undefined });
       else Object.assign(input, { team: await myTeam(interaction, office, actor), positions: ['need', 'need2', 'need3'].map(opt).filter(Boolean) });
-      const draft = await portal.prepare(kind, input);
+      const draft = await portal.prepare(kind, input).catch(async (err) => {
+        // Too soon for a new one: with a post still up, this changes it.
+        if (err.code !== 'too_soon') throw err;
+        return portal.prepare(kind, { ...input, edit: true }).catch((e) => { throw e.code === 'no_offer' || e.code === 'too_many' ? Object.assign(err, { changes: e.code === 'too_many' }) : e; });
+      });
       for (const [k, d] of drafts) if (d.userId === interaction.user.id) forget(k); // one preview each
       const key = crypto.randomUUID().slice(0, 8);
       const d = { draft, userId: interaction.user.id, channelId: channel.id, redraws: 0, file: null };
@@ -151,7 +176,7 @@ export function createPortalBot({ client, portal, office, linking, media, logger
       if (err.code !== 'too_soon') return say(err.message);
       const mine = (await portal.open()).find((p) => p.kind === kind && p.author === actor.robloxUserId);
       const link = mine?.messageId ? ` [Your post](https://discord.com/channels/${interaction.guildId}/${mine.channelId}/${mine.messageId}) is still up.` : '';
-      return say(`You can post once ${kind === 'lft' ? 'a week' : 'a day'}. Your next one can go up ${time(err.nextAt, 'F')}, ${time(err.nextAt, 'R')}.${link}`, { components: mine ? [downRow(mine.id)] : [] });
+      return say(`You can post once ${kind === 'lft' ? 'a week' : 'a day'}. Your next one can go up ${time(err.nextAt, 'F')}, ${time(err.nextAt, 'R')}.${link}${err.changes ? ` You've changed it ${EDITS_MAX} times, which is the most.` : ''}`, { components: mine ? [downRow(mine.id)] : [] });
     }
   }
 
@@ -174,16 +199,18 @@ export function createPortalBot({ client, portal, office, linking, media, logger
         return await interaction.editReply(preview(key, d));
       }
       let msg;
-      const send = async (p) => {
+      const send = async (p, count) => {
         try {
-          msg = await publish(p, { guild: interaction.guild, file: d.file });
+          msg = await (d.draft.edit ? republish(p, { guild: interaction.guild, file: d.file, count }) : publish(p, { guild: interaction.guild, file: d.file }));
         } catch (err) {
           logger.warn(`[portal] could not post: ${err.message}`);
           throw new LeagueError('not_sent', "I couldn't post that in the channel. Nothing was used up, so try again in a few minutes.");
         }
       };
-      const post = await portal.post(d.draft, { send });
-      await interaction.editReply({ content: `${msg ? `Posted: ${msg.url}` : 'Posted.'}\nIt is in the game's Transfer Portal too, and stays up until ${time(post.until, 'D')}.`, files: [], attachments: [], components: [downRow(post.id)] });
+      const post = await (d.draft.edit ? portal.change(d.draft, { send }) : portal.post(d.draft, { send }));
+      const back = await portal.backUntil(post);
+      const fix = [`Made a mistake? Use \`/${d.draft.kind}\` again to change it.`, ...(back ? [`Take it down before ${time(back, 't')} and it doesn't count, so you can post again.`] : [])].join(' ');
+      await interaction.editReply({ content: `${d.draft.edit ? 'Changed' : 'Posted'}${msg?.url ? `: ${msg.url}` : '.'}\nIt is in the game's Transfer Portal too, and stays up until ${time(post.until, 'D')}.\n${fix}`, files: [], attachments: [], components: [downRow(post.id)] });
       forget(key);
     } catch (err) {
       if (!(err instanceof LeagueError)) throw err;
@@ -202,8 +229,8 @@ export function createPortalBot({ client, portal, office, linking, media, logger
     try {
       const actor = await whoIs(interaction, linking);
       if (what === 'down') {
-        await portal.takeDown({ id, user: actor.robloxUserId, staff: isStaff(interaction) });
-        return await interaction.update({ content: 'The post is down.', components: [] });
+        const { givenBack } = await portal.takeDown({ id, user: actor.robloxUserId, staff: isStaff(interaction) });
+        return await interaction.update({ content: givenBack ? "The post is down. It didn't count, so you can post again." : 'The post is down.', components: [], files: [], attachments: [] });
       }
       if (what === 'interest') {
         const { post } = await portal.interest({ id, user: actor.robloxUserId });

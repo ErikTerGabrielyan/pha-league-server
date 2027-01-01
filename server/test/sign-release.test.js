@@ -7,7 +7,7 @@ import { createHub } from '../src/hub.js';
 import { createLeague } from '../src/league.js';
 import { createLinking } from '../src/linking.js';
 import { createOffice } from '../src/office.js';
-import { handleGm, handleGmButton } from '../src/bot/gm-commands.js';
+import { gmAutocomplete, handleGm, handleGmButton } from '../src/bot/gm-commands.js';
 import { createPortalBot } from '../src/bot/portal-commands.js';
 import { offerSummary } from '../src/bot/office-bot.js';
 
@@ -146,4 +146,54 @@ test('staff: /sign can release, and the draft is as before', async () => {
   assert.ok((await onTeam('TOR')).includes('Kay')); // rolled back
   await league.sign({ player: 'Small', team: 'TOR', stars: 5, override: true, release: ['Kay'], by: 'staff' });
   assert.ok((await onTeam('TOR')).includes('Kay'));
+});
+
+test('/gm sign picks from the free agents', async () => {
+  const i = { commandName: 'gm', user: { id: D('100') }, options: { getSubcommand: () => 'sign', getFocused: () => ({ name: 'player', value: 's' }) }, respond: async (c) => (i.list = c) };
+  await gmAutocomplete(i, { office, league, linking });
+  assert.deepEqual(i.list, [{ name: 'Small · 1★', value: '700' }, { name: 'Star · 4★', value: '200' }]);
+  const sign = async (opts) => { const p = press('100', { sub: 'sign', opts }); await handleGm(p, { office, league, linking }); return p.said; };
+  assert.match(await sign({ player: 'Nobody' }), /isn't a free agent/);
+  assert.match(await sign({ player: '400' }), /isn't a free agent/, 'on a team');
+  assert.match(await sign({}), /Pick a free agent/);
+  assert.match(await sign({ player: '700' }), /^TOR|over the 10★ cap|Offer sent to \*\*Small/);
+  await office.releasePlayer({ robloxUserId: '400', actor: { robloxUserId: '100' } });
+  await db('offers').del();
+  assert.match(await sign({ player: 'small' }), /Offer sent to \*\*Small\*\*/);
+});
+
+test('/gm trade with only a team opens menus, and the offer follows the hub\'s rules', async () => {
+  await league.sign({ player: 'Small', robloxUserId: '700', team: 'KYO', by: 'test' });
+  await league.sign({ player: 'Star', robloxUserId: '200', team: 'KYO', by: 'test' });
+  const tap = async (rid, button, values) => { const p = press(rid, { button, values }); await handleGmButton(p, { office, linking }); return p; };
+  let i = press('100', { sub: 'trade', opts: { team: 'KYO' } });
+  await handleGm(i, { office, league, linking });
+  assert.match(i.said, /Trade with the \*\*Kyoto Kitsune\*\*[\s\S]*Toronto Wizards: 9.5\/10★/);
+  assert.deepEqual(parts(i)[0].options.map((o) => o.label).sort(), ['Coach', 'Hank', 'Kay'], 'not the owner');
+  const first = parts(i);
+  assert.match((await tap('300', first[0].custom_id, ['400'])).said, /Only TOR's owner/);
+  i = await tap('100', first[0].custom_id, ['400']);
+  assert.match(i.said, /You send \*\*Hank\*\* \(3★\)/);
+  const start = parts(i).at(-1).custom_id;
+  i = await tap('100', parts(i)[0].custom_id, ['200']);
+  assert.match(i.said, /You send: \*\*Hank\*\*.*\nYou get: \*\*Star\*\*/);
+  assert.equal(offers.length, 0);
+  assert.match((await tap('100', parts(i)[0].custom_id)).said, /Toronto Wizards would be at 10.5★/);
+  i = await tap('100', start);
+  i = await tap('100', parts(i)[0].custom_id, ['400', '600']);
+  i = await tap('100', parts(i)[0].custom_id, ['200']);
+  assert.match((await tap('100', parts(i)[0].custom_id)).said, /Trade offer sent/);
+  const [o] = offers.map((e) => e.offer);
+  assert.deepEqual([o.kind, o.fromTeam, o.toTeam, o.give, o.get], ['trade', 'TOR', 'KYO', ['400', '600'], ['200']]);
+  assert.match((await tap('100', parts(i)[0].custom_id)).said, /already sent/);
+  assert.deepEqual(moves.filter((m) => m.startsWith('trade')), [], 'nobody moves until the other team says yes');
+  // A gift: nobody the other way.
+  i = await tap('100', parts(await tap('100', start))[0].custom_id, ['600']);
+  i = await tap('100', parts(i).find((c) => c.label === 'Nobody').custom_id);
+  assert.match(i.said, /You get: nobody/);
+  await league.release({ player: 'Kay', by: 'test' });
+  assert.match((await tap('100', parts(i)[0].custom_id)).said, /isn't on the Toronto Wizards any more/);
+  // The longest IDs still fit in a button (Discord allows 100 characters).
+  const long = Array(3).fill('12345678901').join(',');
+  assert.ok(`gm:tsend:TOR:KYO:${long}:${long}`.length <= 100);
 });

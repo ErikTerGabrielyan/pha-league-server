@@ -59,6 +59,9 @@ export const config = {
   // true = those same roles may also use /import-results, /new-season, /team and /team-owner, for a Discord where
   // the people running the league don't have Manage Server or Administrator (FBL).
   staffRunLeague: /^(1|true|yes)$/i.test(process.env.STAFF_RUN_LEAGUE || ''),
+  // Command-only channels (/channel-lock). Messages typed in a channel the bot posts in are deleted unless staff wrote
+  // them. FBL only, unless set to true.
+  lockPostChannels: process.env.LOCK_POST_CHANNELS ? /^true$/i.test(process.env.LOCK_POST_CHANNELS) : (process.env.LEAGUE_SHORT || 'FBL') === 'FBL',
   transactionsChannelId: process.env.TRANSACTIONS_CHANNEL_ID || '', // optional: post every move here
   // Which website may read /public/league and /public/live. "*" lets any site read them (they're public anyway).
   publicCorsOrigin: process.env.PUBLIC_CORS_ORIGIN || '*',

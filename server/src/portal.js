@@ -12,6 +12,10 @@ import { addUp } from './stats.js';
 const DAY = 24 * 3600_000;
 export const EVERY = { lft: 7 * DAY, lfp: DAY }; // how often one person can post
 export const OPEN_FOR = { lft: 14 * DAY, lfp: 7 * DAY }; // how long a post stays up
+// A mistake doesn't cost a post: change it while it's up, or take it down soon after and post again.
+export const EDITS_MAX = 5; // changes to one post
+export const BACK_MS = 10 * 60_000; // taken down this soon, a post doesn't count
+export const BACK_MAX = 2; // that many times a week for a player, a day for an owner or coach
 export const NOTE_MAX = 120;
 export const SHOWS = { season: 'This season', career: 'Career', best: 'Best season', awards: 'Awards and titles' };
 /** Backgrounds for the picture, one picked at random per post. Drawn ones are in media/templates/portal.html. */
@@ -105,7 +109,7 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
 
   const out = (r) => {
     const card = JSON.parse(r.card);
-    return { id: Number(r.id), kind: r.kind, at: Number(r.created_at), until: Number(r.created_at) + OPEN_FOR[r.kind], author: r.roblox_user_id, team: r.team ?? null, note: r.note, background: r.background, closed: r.closed_at ? r.closed_why : null, channelId: r.channel_id ?? null, messageId: r.message_id ?? null, ...card };
+    return { id: Number(r.id), kind: r.kind, at: Number(r.created_at), until: Number(r.created_at) + OPEN_FOR[r.kind], author: r.roblox_user_id, team: r.team ?? null, note: r.note, background: r.background, closed: r.closed_at ? r.closed_why : null, edits: Number(r.edits), givenBack: !!r.given_back, channelId: r.channel_id ?? null, messageId: r.message_id ?? null, ...card };
   };
   const byId = async (id) => {
     const r = /^\d{1,9}$/.test(String(id ?? '')) ? await db('portal_posts').where({ id: Number(id) }).first() : null;
@@ -113,9 +117,9 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
   };
   const spotOf = (season, rid) => db('roster').where({ season, roblox_user_id: rid }).whereNull('left_at').first();
 
-  async function close(post, why) {
-    const done = await db('portal_posts').where({ id: post.id }).whereNull('closed_at').update({ closed_at: now(), closed_why: String(why).slice(0, 60) });
-    if (done) office.announce('portal', { action: 'closed', post: { ...post, closed: why } });
+  async function close(post, why, { givenBack = false } = {}) {
+    const done = await db('portal_posts').where({ id: post.id }).whereNull('closed_at').update({ closed_at: now(), closed_why: String(why).slice(0, 60), given_back: givenBack });
+    if (done) office.announce('portal', { action: 'closed', post: { ...post, closed: why, givenBack } });
     return !!done;
   }
 
@@ -143,8 +147,9 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
 
   // ---------------------------------------------------------------- who may post, and when
   const soon = (kind, at) => Object.assign(new LeagueError('too_soon', `You can post once ${kind === 'lft' ? 'a week' : 'a day'}. Your next one can go up ${fmtTime(at)}.`), { nextAt: at });
+  const byPerson = (kind, { author, discordUserId }) => db('portal_posts').where({ kind }).where((q) => q.where({ roblox_user_id: author }).orWhere({ discord_user_id: discordUserId }));
   async function lastBy(kind, link) {
-    const r = await db('portal_posts').where({ kind }).where((q) => q.where({ roblox_user_id: link.robloxUserId }).orWhere({ discord_user_id: link.discordUserId })).orderBy('created_at', 'desc').first();
+    const r = await byPerson(kind, { author: link.robloxUserId, discordUserId: link.discordUserId }).where({ given_back: false }).orderBy('created_at', 'desc').first();
     return Number(r?.created_at ?? 0);
   }
   async function mainLink(rid) {
@@ -162,21 +167,35 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
     if ((await office.teamsManagedBy({ robloxUserId: link.robloxUserId })).length) throw new LeagueError('on_team', 'This is for free agents, and you run a team.');
     return link;
   }
-  async function may(kind, rid, team = null) {
-    if (kind === 'lft') {
-      const link = await assertFree(rid);
-      const next = (await lastBy(kind, link)) + EVERY[kind];
-      if (next > now()) throw soon(kind, next);
-      return { link };
-    }
+  /** Who may have a post of this kind at all, whenever their last one was. */
+  async function eligible(kind, rid, team = null) {
+    if (kind === 'lft') return { link: await assertFree(rid) };
     const link = await mainLink(rid);
     const mine = await office.teamsManagedBy({ robloxUserId: link.robloxUserId });
     if (!mine.length) throw new LeagueError('forbidden', "Only a team's owner, head coach or assistant coach can post for it.");
     if (team && !mine.includes(team)) throw new LeagueError('forbidden', "You don't run that team.");
-    const next = (await lastBy(kind, link)) + EVERY[kind];
-    if (next > now()) throw soon(kind, next);
     return { link, team: team ?? mine[0] };
   }
+  async function may(kind, rid, team = null) {
+    const who = await eligible(kind, rid, team);
+    const next = (await lastBy(kind, who.link)) + EVERY[kind];
+    if (next > now()) throw soon(kind, next);
+    return who;
+  }
+  /** This person's own post that's up, for changing. */
+  async function editable(kind, rid, team = null) {
+    const p = (await open()).find((x) => x.kind === kind && x.author === String(rid) && (!team || x.team === team));
+    if (!p) throw new LeagueError('no_offer', "You don't have a post up to change.");
+    if (p.edits >= EDITS_MAX) throw new LeagueError('too_many', `You've changed this post ${EDITS_MAX} times, which is the most.`);
+    return p;
+  }
+  const backLeft = async (p) => {
+    const r = await db('portal_posts').where({ id: p.id }).first();
+    const used = (await byPerson(p.kind, { author: r.roblox_user_id, discordUserId: r.discord_user_id }).where({ given_back: true }).where('created_at', '>', now() - EVERY[p.kind])).length;
+    return Math.max(0, BACK_MAX - used);
+  };
+  /** Until when taking this post down gives the post back, or null. */
+  const backUntil = async (p) => (now() < p.at + BACK_MS && (await backLeft(p)) ? p.at + BACK_MS : null);
 
   // ---------------------------------------------------------------- what a post shows
   const pageOf = async (who) => {
@@ -220,20 +239,24 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
 
   // ---------------------------------------------------------------- posting
   /** Checks everything and works out the post without putting it up. Discord shows it as a preview first. */
-  async function prepare(kind, { user, team, position, backup, show = 'career', positions, note, background } = {}) {
+  async function prepare(kind, { user, team, position, backup, show = 'career', positions, note, background, edit = false } = {}) {
     const text = cleanNote(note);
+    // edit: work out a change to the post they have up. It doesn't count as a new one.
+    const old = edit ? await editable(kind, user, team) : null;
+    const allowed = old ? eligible : may;
+    background ??= old?.background;
     if (kind === 'lft') {
-      const { link } = await may(kind, user);
+      const { link } = await allowed(kind, user);
       if (!POSITIONS.includes(position)) throw new LeagueError('bad_request', `Choose a position: ${POSITIONS.join(', ')}.`);
       backup = backup && backup !== position && position !== 'Anywhere' ? backup : null;
       if (backup && !BACKUPS.includes(backup)) throw new LeagueError('bad_request', `Choose a backup position: ${BACKUPS.join(', ')}.`);
       if (!SHOWS[show]) throw new LeagueError('bad_request', `Choose what to show: ${Object.values(SHOWS).join(', ')}.`);
-      return { kind, link, author: link.robloxUserId, team: null, note: text, background: background ?? anyLook(kind), card: await playerCard(link, { position, backup, show }) };
+      return { kind, edit: old?.id ?? null, link, author: link.robloxUserId, team: null, note: text, background: background ?? anyLook(kind), card: await playerCard(link, { position, backup, show }) };
     }
     const list = [...new Set(Array.isArray(positions) ? positions : [])];
-    const who = await may(kind, user, team);
+    const who = await allowed(kind, user, old?.team ?? team);
     if (!list.length || list.some((p) => !BACKUPS.includes(p))) throw new LeagueError('bad_request', `Choose the positions you need: ${BACKUPS.join(', ')}.`);
-    return { kind, link: who.link, author: who.link.robloxUserId, team: who.team, note: text, background: background ?? anyLook(kind), card: await teamCard(who.team, list) };
+    return { kind, edit: old?.id ?? null, link: who.link, author: who.link.robloxUserId, team: who.team, note: text, background: background ?? anyLook(kind), card: await teamCard(who.team, list) };
   }
 
   /**
@@ -262,15 +285,30 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
     return made;
   });
 
+  /** Change the post that's up. send(post) changes the message in Discord first: if that fails, nothing changes. */
+  const change = (draft, { send = null } = {}) => inTurn(async () => {
+    await eligible(draft.kind, draft.author, draft.team);
+    const p = await editable(draft.kind, draft.author, draft.team);
+    if (p.id !== draft.edit) throw new LeagueError('no_offer', 'That post is no longer up.');
+    const count = (await interestOf([p.id])).length;
+    const next = { ...p, ...draft.card, note: draft.note, background: draft.background, edits: p.edits + 1 };
+    if (send) await send(next, count);
+    await db('portal_posts').where({ id: p.id }).update({ note: draft.note, background: draft.background, card: JSON.stringify(draft.card), edits: next.edits });
+    office.announce('portal', { action: 'edited', post: next, count, sent: !!send });
+    return next;
+  });
+
   const posted = (id, { channelId, messageId }) => db('portal_posts').where({ id }).update({ channel_id: channelId, message_id: messageId });
 
-  /** Take a post down: its author, anyone who runs the team, or staff. The limit still counts. */
+  /** Take a post down: its author, anyone who runs the team, or staff. Soon after posting it doesn't count (BACK_MS). */
   async function takeDown({ id, user, staff = false }) {
     const p = await byId(id);
     if (!p || p.closed) throw new LeagueError('no_offer', 'That post is already down.');
-    if (!staff && p.author !== String(user) && !(p.team && (await office.teamsManagedBy({ robloxUserId: String(user) })).includes(p.team))) throw new LeagueError('forbidden', "That isn't your post.");
-    await close(p, staff && p.author !== String(user) ? 'Taken down by staff' : 'Taken down');
-    return p;
+    const own = p.author === String(user) || (!!p.team && !!user && (await office.teamsManagedBy({ robloxUserId: String(user) })).includes(p.team));
+    if (!staff && !own) throw new LeagueError('forbidden', "That isn't your post.");
+    const givenBack = own && (await backUntil(p)) !== null;
+    await close(p, own ? 'Taken down' : 'Taken down by staff', { givenBack });
+    return { ...p, givenBack };
   }
 
   // ---------------------------------------------------------------- interest in a team
@@ -299,12 +337,14 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
   // ---------------------------------------------------------------- for the hub
   async function mayView(kind, rid, mine) {
     const own = mine.find((p) => p.kind === kind)?.id ?? null;
+    const wrote = mine.find((p) => p.kind === kind && p.author === rid);
+    const fix = { editsLeft: wrote ? Math.max(0, EDITS_MAX - wrote.edits) : 0, backUntil: wrote ? await backUntil(wrote) : null };
     try {
       await may(kind, rid);
-      return { can: true, postId: own };
+      return { can: true, postId: own, ...fix };
     } catch (err) {
       if (!(err instanceof LeagueError)) throw err;
-      return { can: false, why: err.message, nextAt: err.nextAt ?? null, postId: own };
+      return { can: false, why: err.message, nextAt: err.nextAt ?? null, postId: own, ...fix };
     }
   }
 
@@ -331,5 +371,5 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
     };
   }
 
-  return { prepare, post, posted, open, byId, takeDown, interest, view, may, assertFree };
+  return { prepare, post, change, backUntil, posted, open, byId, takeDown, interest, view, may, assertFree };
 }

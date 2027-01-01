@@ -4,8 +4,10 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
+import { offerEnded } from '../office.js';
 import { moveOf, postMove, postSignup, tradeMoves } from './move-bars.js';
 import { syncTeamRoles } from './team-roles.js';
+import { quietHere } from './channel-guard.js';
 import { theme } from './theme.js';
 
 const ts = (ms, style = 'F') => (ms ? `<t:${Math.floor(ms / 1000)}:${style}>` : 'TBD');
@@ -64,6 +66,8 @@ export function offerSummary(o, teams = {}) {
       return `${name(o.fromTeam)} sent an offer.`;
   }
 }
+
+export const NO_ROOM = "There's no room under the star cap right now. It can go through once there is.";
 
 const KIND_TITLE = { sign: 'CONTRACT OFFER', trade: 'TRADE OFFER', move: 'GAME MOVE REQUEST', game: 'SCHEDULE REQUEST', brand: 'TEAM CHANGE REQUEST' };
 
@@ -136,8 +140,49 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
     }
   });
 
+  // An offer's message follows the offer: it says when it's on hold, and when it ended it says why and loses its buttons.
+  const shown = new Map(); // offer ID -> whether its messages say it's on hold
+  const HOLD = 'On hold';
+  async function refreshSent() {
+    for (const o of await office.sentOffers()) {
+      const open = o.status === 'pending';
+      if (open && o.held === shown.get(o.id)) continue;
+      let later = false;
+      for (const [channelId, messageId] of o.messages) {
+        try {
+          const msg = await (await client.channels.fetch(channelId)).messages.fetch(messageId);
+          if (!msg.components?.length) continue; // it says so already: this is where they answered
+          const embed = new EmbedBuilder(msg.embeds[0]?.data ?? {});
+          if (open && !o.held && !(embed.data.fields ?? []).some((f) => f.name === HOLD)) continue; // nothing to change
+          embed.setFields((embed.data.fields ?? []).filter((f) => f.name !== HOLD));
+          if (open) await msg.edit({ embeds: [o.held ? embed.addFields({ name: HOLD, value: NO_ROOM }) : embed] });
+          else await msg.edit({ embeds: [embed.setColor(theme.muted).addFields({ name: 'Closed', value: offerEnded(o) })], components: [] });
+        } catch (err) {
+          if (typeof err?.code !== 'number' || err.status >= 500) later = true; // Discord is having trouble. A deleted message is fine.
+        }
+      }
+      if (later) continue;
+      if (open) shown.set(o.id, o.held);
+      else {
+        shown.delete(o.id);
+        await office.forgetSent(o.id);
+      }
+    }
+  }
+  let refreshing = Promise.resolve();
+  const refresh = () => (refreshing = refreshing.then(refreshSent).catch((e) => logger.warn(`[bot] could not update offer messages: ${e.message}`)));
+  office.events.on('offers', refresh);
+  setInterval(() => void office.sweepOffers(), 10 * 60_000).unref(); // offers that ran out, and a new star cap
+  const remember = async (o, msg) => {
+    if (!msg?.id) return;
+    shown.set(o.id, false);
+    await office.offerSent(o.id, msg.channelId, msg.id);
+    await refresh(); // it may have ended meanwhile
+  };
+
   office.events.on('offer', async (ev) => {
     const o = ev.offer;
+    if (ev.action !== 'made' || ev.counter) void refresh();
     if (ev.action === 'no_room') {
       try {
         const maker = await office.makerOf(o);
@@ -174,10 +219,10 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
         ],
         components: [offerButtons(o.id, '', o.kind)],
       };
-      if (o.kind === 'brand') return void (await send(client, config.staffChannelId || config.logChannelId, payload));
+      if (o.kind === 'brand') return void (await remember(o, await send(client, config.staffChannelId || config.logChannelId, payload)));
       for (const id of await office.answerersOf(o)) {
         try {
-          await (await client.users.fetch(id)).send(payload);
+          await remember(o, await (await client.users.fetch(id)).send(payload));
         } catch {
           /* DMs closed: they can still answer with /gm offers or in the hub */
         }
@@ -187,7 +232,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
     if (ev.action !== 'made' || !ev.discordUserId) return;
     try {
       const user = await client.users.fetch(ev.discordUserId);
-      await user.send({
+      const msg = await user.send({
         embeds: [
           new EmbedBuilder()
             .setColor(hex(ev.team?.primary))
@@ -198,6 +243,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
         ],
         components: [offerButtons(o.id)],
       });
+      await remember(o, msg);
     } catch {
       /* DMs closed: they can still answer in the hub */
     }
@@ -313,7 +359,7 @@ const timeForm = (id) =>
     .setTitle('Offer another time')
     .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('when').setLabel('New time, in Eastern time').setPlaceholder('2027-02-06 8:30 pm').setStyle(TextInputStyle.Short).setMaxLength(30).setRequired(true)));
 
-export async function handleSchedule(interaction, { office, league }) {
+export async function handleSchedule(interaction, { office, league, guard = null }) {
   const sub = interaction.options.getSubcommand();
   try {
     if (sub === 'list') {
@@ -324,7 +370,7 @@ export async function handleSchedule(interaction, { office, league }) {
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
       const list = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
       const text = [list, ...(late.length ? ['', '**Postponed, waiting for a new time**', ...late.map((g) => `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`)] : [])].join('\n').slice(0, 4000);
-      return interaction.reply({ embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  SCHEDULE` }).setDescription(text).setFooter({ text: `${theme.footer} · times show in your own time zone` })] });
+      return interaction.reply({ embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  SCHEDULE` }).setDescription(text).setFooter({ text: `${theme.footer} · times show in your own time zone` })], ...(await quietHere(interaction, guard)) });
     }
     if (!isStaff(interaction)) {
       return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can change the schedule here. Teams can ask to move a game in the Front Office.`, flags: MessageFlags.Ephemeral });

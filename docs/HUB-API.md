@@ -85,7 +85,7 @@ Everything one Front Office screen needs, for one player.
       "owner": { "id": "123", "name": "OwnerErik" }, "people": [{ "id": "456", "name": "HammerHank", "stars": 3 }],
       "count": 1, "interested": false,
       "who": [{ "id": "789", "name": "FreeAgentFred", "stars": 3, "at": 1767225600000 }] }],  // only for the people who run that team
-    "me": { "lft": { "can": false, "why": "You can post once a week. ...", "nextAt": 1767830400000, "postId": 3 }, "lfp": { "can": true, "postId": null } }
+    "me": { "lft": { "can": false, "why": "You can post once a week. ...", "nextAt": 1767830400000, "postId": 3, "editsLeft": 5, "backUntil": 1767226200000 }, "lfp": { "can": true, "postId": null, "editsLeft": 0, "backUntil": null } }   // editsLeft: changes left to the post they wrote. backUntil: taking it down before this gives the post back, or null
   },
   "tradeBlock": [{ "playerId": "456", "teamId": "DCP", "at": 1767225600000, "note": "Looking for a goalie" }],  // players teams are open to trading, newest first. Names and stars are in teams[].players. Missing on older servers
   "signRelease": true,          // offer_sign takes releaseIds. Missing on older servers
@@ -124,7 +124,8 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `facility_invite` | `guestId`, `name`, `teamId`? | anyone on that team, staff | That player can join for 12 hours. |
 | `lft_post` | `position`, `backup`?, `show`? (`season`/`career`/`best`/`awards`), `note`? (up to 120 characters, no links) | linked free agents who run no team | Post in the Transfer Portal and in #looking-for-team. Once in 7 days per person, up for 14 days. `409 too_soon` before that. |
 | `lfp_post` | `positions[]` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`), `note`?, `fromTeamId`? | owner/coach | The same for a team, in #looking-for-players. Once in 24 hours per person, up for 7 days. Takes the place of the team's last post. |
-| `portal_close` | `postId` | whoever posted it, the team's owner/coaches, staff | Post taken down. The limit still counts. |
+| `lft_edit`, `lfp_edit` | the same as `lft_post` and `lfp_post` | whoever wrote the post that's up | Changes that post in the hub and in Discord. Doesn't count as a new post. Up to 5 changes per post, then `409 too_many`. `404 no_offer` with no post up. |
+| `portal_close` | `postId` | whoever posted it, the team's owner/coaches, staff | Post taken down. Within 10 minutes of posting it doesn't count, and they can post again: up to 2 times a week for a player, a day for an owner or coach. `message` says which. After that the limit still counts. |
 | `interest`, `interest_withdraw` | `postId` of a team's post | linked free agents who run no team | The team's owner and coaches see who it is and get a DM the first time. To answer, they use `offer_sign`. |
 | `block_add` | `playerId`, `note`? (up to 120 characters, no links) | owner/coach of that player's team, staff | On the trade block, and posted in #trade-block. They come off by themselves when they leave the team. Owners can't be listed. |
 | `block_remove` | `playerId` | the same | Off the trade block. |
@@ -134,7 +135,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 
 `at` accepts epoch ms, epoch seconds, an ISO time with zone, or `"YYYY-MM-DD HH:MM"` (optional `am`/`pm`) in league time (America/New_York).
 
-Offers expire after 3 days (`team_edit` after 14). `teams[]` also carries `color2` and `logo` (a Roblox image ID, or null). `/public/league` teams with a logo also get `logoUrl`, a picture address, once Roblox has approved the image. A team's owner can't be traded, and only staff can release one. A team can have 10 requests waiting at once. A move request also expires when the game starts. Signing a player in any way (an accepted offer, the draft or staff) voids their other sign offers. Every acceptance re-checks the cap and roster rules at that moment.
+Offers expire after 3 days (`team_edit` after 14). `teams[]` also carries `color2` and `logo` (a Roblox image ID, or null). `/public/league` teams with a logo also get `logoUrl`, a picture address, once Roblox has approved the image. A team's owner can't be traded, and only staff can release one. A team can have 10 requests waiting at once. A move request also expires when the game starts. Signing a player in any way (an accepted offer, the draft or staff) voids their other sign offers. A trade offer ends as soon as a player in it leaves that team. An offer that no longer fits under the star cap stays open with `held: true` (and says so in its text) until there's room, or it runs out. Every acceptance re-checks the cap and roster rules at that moment.
 
 Error codes: `bad_request` 400 (also the default for rule errors such as cap or roster limits), `unauthorized` 401, `forbidden` 403, `no_offer`/`no_team`/`no_game` 404, `offer_closed`/`duplicate`/`game_started`/`game_final` 409. Always show `message`.
 

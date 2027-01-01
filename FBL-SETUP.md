@@ -72,6 +72,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | See who's coming, or who didn't show | `/reminders checkins` |
 | Load past results | `/import-results channel:#league-games` |
 | Start a real season | `/new-season`. Leave `number` empty: the history already has a season 1, and used numbers are refused. `clear_owners:true` starts with no team owners. Last season's team roles come off in Discord, and the reply lists anyone who hasn't linked |
+| Keep a channel for posts from the game and the bot | `/channel-lock lock` (`status` lists them, `unlock` opens one). See below |
 | Delete a finished test season | `/delete-season`, after `/new-season`. It shows what goes and what stays, and deletes only when you press the button. It saves a full copy first. Real seasons and the current one are refused |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
 | Save a copy of the league | `/backup now` |
@@ -103,6 +104,23 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 
 Score graphics, recaps, draft cards, the log of restored games and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post. The bars are off until staff turn them on too, and a pick that gets a card there never also gets a bar. The bot needs Attach Files in #transactions; if a bar can't be drawn, the plain post stays.
+
+
+### Locked channels
+
+In a locked channel the bot deletes what people type and shows them a short note, which goes away after 8 seconds. Posts from the game, webhooks and bots stay, and so does anything league staff write. Commands, buttons and threads keep working. Don't take Send Messages away instead: Discord then refuses slash commands there.
+
+The transactions, schedule, #looking-for-team, #looking-for-players and #trade-block channels are locked from the start, and so is any channel staff choose for graphics, draft cards, the dev log, game times, the media bot or reminders. #league-games, #bot-commands and staff channels stay open. Staff can lock #league-games or any other text channel.
+
+The bot needs Manage Messages in each one, next to View Channel and Send Messages. `/check-setup` says where it's missing.
+
+### Old offers
+
+When an offer ends, its Discord message says why and loses its buttons, and it leaves the hub. That happens when the player signs somewhere, a team takes it back, it runs out, or a player in a trade leaves that team. An offer that doesn't fit under the star cap any more says it's on hold, and opens again once there's room.
+
+### Posting limits
+
+A player can post with `/lft` once a week, and an owner or coach with `/lfp` once a day, in Discord and the hub together. Only a post that went up counts. Using the command again changes a post that's up, up to 5 times. Taken down within 10 minutes, a post doesn't count: twice a week for players, twice a day for owners and coaches. The trade block has no limit, but one player gets one post a day.
 
 ## Star ratings
 The Board of Directors role and every role above it, plus server admins, rate everyone who signed up in the Front Office game, from 0 to 5 in half stars. `/star-votes status` lists the roles that count, so check it once.
@@ -152,8 +170,8 @@ Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` 
 | To... | Use |
 |---|---|
 | Answer or withdraw offers | `/gm offers` |
-| Offer a free agent a contract | `/gm sign` |
-| Offer a trade (up to three players each way) | `/gm trade` |
+| Offer a free agent a contract | `/gm sign`, and pick from the free agents |
+| Offer a trade (up to three players each way) | `/gm trade team:`, then pick the players from menus |
 | Send a schedule request | `/gm game` |
 | Offer a new time, or ask to postpone | `/gm move` |
 | Release a player | `/gm release` |

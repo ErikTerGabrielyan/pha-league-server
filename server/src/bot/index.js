@@ -19,6 +19,7 @@ import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-
 import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
 import { createPortalBot } from './portal-commands.js';
 import { createTradeBlockBot } from './trade-block-commands.js';
+import { createChannelGuard, handleChannelLock, watchChannels } from './channel-guard.js';
 import { createSeasonDelete } from '../delete-season.js';
 import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
@@ -237,6 +238,7 @@ async function ensureTeamRoles(client, league, logger) {
 }
 
 export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, portal = null, block = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+  const guard = settings ? createChannelGuard({ settings, logger }) : null;
   const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
@@ -244,9 +246,12 @@ export async function startBot({ linking, league, db, office, backups = null, me
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
-  if (readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
+  if (readMessages || config.lockPostChannels) intents.push(GatewayIntentBits.GuildMessages); // not one Discord has to approve
+  if (readMessages) intents.push(GatewayIntentBits.MessageContent);
   const client = new Client({ intents });
   if (league && readMessages) watchResults(client, league, logger, (r) => office?.announceFinal(r, { source: 'post' }));
+
+  if (guard) watchChannels(client, guard, logger);
 
   let portalBot = null; // set once the bot is logged in
   let blockBot = null;
@@ -305,7 +310,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
         return interaction.reply({ content: 'Something went wrong. Try again in the Front Office.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
-    if ((interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) || (interaction.isStringSelectMenu() && interaction.customId.startsWith('gm:drop:'))) {
+    if ((interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) || (interaction.isStringSelectMenu() && interaction.customId.startsWith('gm:'))) {
       try {
         return interaction.customId.startsWith('gm:') ? await handleGmButton(interaction, { office, linking }) : await handleBackupButton(interaction, { backups });
       } catch (err) {
@@ -348,6 +353,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can use /${interaction.commandName}.`, flags: MessageFlags.Ephemeral }).catch(() => {});
     }
     try {
+      if (interaction.commandName === 'channel-lock' && guard) return await handleChannelLock(interaction, { guard });
       if (interaction.commandName === 'link') return await handleLink(interaction, linking, league, logger);
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
@@ -361,7 +367,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
       if (interaction.commandName === 'portal' && portalBot) return await portalBot.staff(interaction);
       if (interaction.commandName === 'trade-block' && blockBot) return await blockBot.command(interaction);
-      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
+      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
       if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });
@@ -374,13 +380,16 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
       if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
-      if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
+      if (interaction.commandName === 'cap') {
+        await handleCap(interaction, { league });
+        return void office?.sweepOffers(); // some offers may fit now, or no longer
+      }
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, league, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
       if (leagueHandler) {
-        await leagueHandler(interaction, { linking, league, media, settings });
+        await leagueHandler(interaction, { linking, league, media, settings, guard });
         office?.announce('transaction', { kind: 'staff' }); // posted already; the Transfer Portal and trade block still have to look
         return;
       }

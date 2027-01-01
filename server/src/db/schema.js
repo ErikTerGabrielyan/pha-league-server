@@ -507,6 +507,23 @@ export async function migrate(knex) {
     });
   }
 
+  // Where an offer was sent in Discord, so the message can change when the offer does. Why it ended, and whether it waits for cap room.
+  if (!(await knex.schema.hasColumn('offers', 'messages'))) {
+    await knex.schema.alterTable('offers', (t) => {
+      t.text('messages'); // JSON: [[channel ID, message ID], ...], emptied once they say the offer ended
+      t.string('why', 120);
+      t.boolean('held').notNullable().defaultTo(false);
+    });
+  }
+
+  // Mistakes don't cost a post: changes made to it, and whether it was taken down early enough not to count.
+  if (!(await knex.schema.hasColumn('portal_posts', 'edits'))) {
+    await knex.schema.alterTable('portal_posts', (t) => {
+      t.integer('edits').notNullable().defaultTo(0);
+      t.boolean('given_back').notNullable().defaultTo(false);
+    });
+  }
+
   // The trade block: players a team is open to trading.
   if (!(await s.hasTable('trade_block'))) {
     await s.createTable('trade_block', (t) => {
