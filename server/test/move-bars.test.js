@@ -14,7 +14,7 @@ import { createOffice } from '../src/office.js';
 import { createDraft } from '../src/draft.js';
 import { createHub } from '../src/hub.js';
 import { createSignups } from '../src/signups.js';
-import { PICTURES, createMedia, pruneCache, wireMedia } from '../src/media.js';
+import { PICTURES, createMedia, memoryDetail, pruneCache, wireMedia } from '../src/media.js';
 import { createSettings } from '../src/settings.js';
 import { config } from '../src/config.js';
 import { checkSetup } from '../src/bot/check-setup.js';
@@ -296,4 +296,14 @@ test('a sign-up sample looks like the real one: no team, so FBL colors', async (
   drawn = [];
   await bars({ sub: 'preview' });
   assert.deepEqual(drawn[0].d.bars.filter((b) => !b.team).map((b) => b.type), ['signup']);
+});
+
+test('the memory report reads what the host gives and never breaks /health', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbl-mem-'));
+  fs.writeFileSync(path.join(dir, 'memory.max'), '1000000000\n');
+  fs.writeFileSync(path.join(dir, 'memory.high'), 'max\n');
+  const { server, ...m } = memoryDetail(dir);
+  assert.deepEqual(m, { max: 954, high: null, used: null, peak: null });
+  assert.ok(server > 0);
+  fs.rmSync(dir, { recursive: true });
 });

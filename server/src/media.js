@@ -30,6 +30,28 @@ export function memoryLimitMb() {
   return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
 }
 
+/** What the host allows and uses, in MB, for /health: the hard limit, the soft one it slows down at, and use now and at most. */
+export function memoryDetail(dir = '/sys/fs/cgroup') {
+  const mb = (v) => (/^\d+$/.test(v) && Number(v) < 2 ** 50 ? Math.round(Number(v) / 1024 / 1024) : null);
+  const read = (...names) => {
+    for (const n of names) {
+      try {
+        return mb(fs.readFileSync(path.join(dir, n), 'utf8').trim());
+      } catch {
+        /* not on this host */
+      }
+    }
+    return null;
+  };
+  return {
+    max: read('memory.max', 'memory/memory.limit_in_bytes'),
+    high: read('memory.high', 'memory/memory.soft_limit_in_bytes'),
+    used: read('memory.current', 'memory/memory.usage_in_bytes'),
+    peak: read('memory.peak', 'memory/memory.max_usage_in_bytes'),
+    server: Math.round(process.memoryUsage.rss() / 1024 / 1024),
+  };
+}
+
 // A fingerprint of the templates and the pipeline code. Cached images made with an older look are re-rendered.
 let looksCache = null;
 export function looksVersion() {
