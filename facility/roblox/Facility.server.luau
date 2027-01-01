@@ -146,7 +146,11 @@ local function setTeam(t)
 	folder:SetAttribute("Name", t.name)
 	folder:SetAttribute("Color", t.color or "#FFC400")
 	task.spawn(function()
-		for _ = 1, 60 do if waiting() and RS:FindFirstChild("LeagueSetup") then break end task.wait(0.5) end
+		for _ = 1, 60 do
+			local setup = RS:FindFirstChild("LeagueSetup") -- the folder is there about a second before its settings are
+			if waiting() and setup and setup:GetAttribute("AwayKit") ~= nil then break end
+			task.wait(0.5)
+		end
 		dress("Home", t.name)
 	end)
 end
