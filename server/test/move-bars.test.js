@@ -289,3 +289,11 @@ test('FBL starts with bars on, once: only if it can post and draw, and never ove
   assert.equal((await settings.moveBars()).on, false);
   assert.equal(sent.length, 0);
 });
+
+test('a sign-up sample looks like the real one: no team, so FBL colors', async () => {
+  await bars({ sub: 'preview', move: 'signup' });
+  assert.ok(drawn[0].d.bars.every((b) => b.type === 'signup' && b.team === null));
+  drawn = [];
+  await bars({ sub: 'preview' });
+  assert.deepEqual(drawn[0].d.bars.filter((b) => !b.team).map((b) => b.type), ['signup']);
+});

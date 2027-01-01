@@ -222,7 +222,7 @@ export async function handleMoveBars(interaction, { settings, media, league, lin
       const user = interaction.user;
       const shown = type ? groupFor(media, bars, type).map((look) => [type, look]) : Object.keys(MOVES).map((t) => [t, pickLook(media, bars, t)]);
       const me = await sample({ league, linking, user });
-      const { file, files } = await drawn(media, shown.map(([t, look]) => ({ ...me, type: t, background: backgroundOf(media, look) })));
+      const { file, files } = await drawn(media, shown.map(([t, look]) => ({ ...me, ...(t === 'signup' ? { team: null, from: null } : {}), type: t, background: backgroundOf(media, look) })));
       try {
         return await interaction.editReply({ content: `${said} ${type ? `These are samples of every background ${MOVES[type].toLowerCase()} use` : 'This is a sample of each kind of move'}, and only you can see them.`.trim(), files });
       } finally {

@@ -52,8 +52,7 @@ export function createSettings(db) {
   const gameTimes = async () => ({ channel: '', minutes: 15, ping: true, ...(await get('game_times')) });
   const setGameTimes = async (patch) => set('game_times', { ...(await gameTimes()), ...patch });
 
-  /** Image bars on #transactions posts. look is a built-in background or a saved image; looks holds one per kind of move. */
-  // groups: { [kind of move]: [backgrounds] }, only for the kinds staff changed.
+  /** Image bars on #transactions posts. groups: { [kind of move]: [backgrounds] }, only for the kinds staff changed. */
   const moveBars = async () => {
     const { on = false, signups = true, groups = {} } = (await get('move_bars')) ?? {};
     return { on, signups, groups };
