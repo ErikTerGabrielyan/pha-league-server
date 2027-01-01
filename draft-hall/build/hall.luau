@@ -215,11 +215,8 @@ return function(sections: number)
 		end
 		local spot = part(s, "JerseySpot", V(1, 1, 1), V(cx, h + 3, cz), DARK)
 		spot.Transparency, spot.CanCollide, spot.CastShadow = 1, false, false
-		-- One big table for the players they draft, behind the owner's table, with two chandeliers over it. The middle
-		-- stays open, so the screen is clear from the best seats.
-		local big = CFrame.new(x, h + 0.1, z + 4.5)
-		furniture.playersTable(s, i, big)
-		furniture.chandelierBeam(s, big, 44, { -7.6, 7.6 })
+		-- One big table for the players they draft, behind the owner's table.
+		furniture.playersTable(s, i, CFrame.new(x, h + 0.1, z + 4.5))
 	end
 
 	-- ------------------------------------------------------------ audience

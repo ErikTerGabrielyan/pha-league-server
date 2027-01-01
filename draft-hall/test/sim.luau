@@ -767,13 +767,15 @@ end
 check(deskSeats == 3, "three chairs at the owner's table")
 do -- the players' table behind it, in every section
 	for _, m in hallModel.Sections:GetChildren() do
-		local top, chairs, drops = nil, {}, 0
+		local top, chairs, drops, high = nil, {}, 0, 0
 		for _, c in m:GetChildren() do
 			if c.Name == "Stretcher" then top = c end
 			if c.Name == "TeamSeat" and not c:GetAttribute("Desk") then table.insert(chairs, c) end
-			if c.Name == "ChandelierHub" then drops += 1 end
+			if c.Name == "CandelabraStem" then drops += 1 end
+			if not c:GetAttribute("Desk") and c:IsA("BasePart") and c.Name ~= "Card" and c.Name ~= "CardFrame" then high = math.max(high, if c.Position.Z > m.Platform.Position.Z then c.Position.Y - m.Platform.Position.Y * 2 else 0) end
 		end
-		check(top and #chairs == 8 and drops == 2, `{m.Name}: eight places at one table under two chandeliers`)
+		check(top and #chairs == 8 and drops == 2, `{m.Name}: eight places at one table with two candelabras`)
+		check(high < 5.7, `{m.Name}: nothing at the table blocks the view ({high})`)
 		for i, c in chairs do
 			local at, platform = c.CFrame.Position, m.Platform
 			check(math.abs(at.X - platform.Position.X) < 20 and math.abs(at.Z - platform.Position.Z) < 18, "every chair is on the platform")

@@ -199,6 +199,31 @@ return function(part, teamTrim, countSeat)
 		end
 	end
 
+	-- A gold candelabra with five candles and crystals. Two studs tall, so it stays under everyone's view of the stage.
+	local function candelabra(parent, cf)
+		round(parent, "CandelabraFoot", 1.1, 0.14, cf * CFrame.new(0, 0.07, 0), GOLD, M.Metal)
+		round(parent, "CandelabraFoot", 0.7, 0.14, cf * CFrame.new(0, 0.2, 0), GOLD, M.Metal)
+		round(parent, "CandelabraStem", 0.16, 1.2, cf * CFrame.new(0, 0.7, 0), GOLD, M.Metal)
+		deco(parent, "CandelabraKnob", V(0.36, 0.36, 0.36), cf * CFrame.new(0, 0.62, 0), GOLD, M.Metal, "Ball")
+		local function candle(at)
+			round(parent, "CandleCup", 0.34, 0.1, at, GOLD, M.Metal)
+			round(parent, "Candle", 0.17, 0.44, at * CFrame.new(0, 0.26, 0), IVORY, M.SmoothPlastic)
+			return deco(parent, "Flame", V(0.15, 0.28, 0.15), at * CFrame.new(0, 0.6, 0), CANDLE, M.Neon, "Ball")
+		end
+		for k = 0, 1 do
+			deco(parent, "CandelabraArm", V(1.7, 0.1, 0.1), cf * A(0, math.pi / 4 + k * math.pi / 2, 0) * CFrame.new(0, 1.02, 0), GOLD, M.Metal)
+		end
+		for k = 0, 3 do
+			local at = cf * A(0, math.pi / 4 + k * math.pi / 2, 0) * CFrame.new(0.85, 1.08, 0)
+			candle(at)
+			local drop = deco(parent, "Crystal", V(0.13, 0.36, 0.13), at * CFrame.new(0, -0.28, 0) * A(0, math.pi / 4, 0), CRYSTAL, M.SmoothPlastic)
+			drop.Transparency, drop.Reflectance = 0.25, 0.25
+		end
+		local light = Instance.new("PointLight")
+		light.Range, light.Brightness, light.Color = 14, 0.9, rgb(255, 220, 160)
+		light.Parent = candle(cf * CFrame.new(0, 1.34, 0))
+	end
+
 	-- The big table for everyone the team drafts: 30 studs of walnut with round ends, a brass edge and a black marble
 	-- inlay, like the owner's. Six chairs along the back and one at each end, so nobody has their back to the stage.
 	function F.playersTable(parent, slot, cf)
@@ -218,7 +243,8 @@ return function(part, teamTrim, countSeat)
 		local logo = deco(parent, "TableLogo", V(2.4, 2.4, 0.03), cf * CFrame.new(0, y, -0.5) * A(-math.pi / 2, 0, 0), MARBLE, M.Marble)
 		logo:SetAttribute("Slot", slot)
 		for _, e in { -1, 1 } do
-			lamp(parent, slot, cf * CFrame.new(e * 7.6, y, -0.5))
+			lamp(parent, slot, cf * CFrame.new(e * 9.9, y, -0.5))
+			candelabra(parent, cf * CFrame.new(e * 5.4, y, -0.5))
 		end
 		-- The chairs in the middle come first, so they fill first.
 		local places = {}
@@ -234,49 +260,6 @@ return function(part, teamTrim, countSeat)
 			deco(parent, "Blotter", V(2.2, 0.04, 1.3), way * CFrame.new(0, top + 0.09, edge - 0.95), LEATHER, M.Leather)
 			water(parent, way * CFrame.new(1.5, top + 0.07, edge - 1.1))
 		end
-	end
-
-	-- A gold beam on two slim posts, with chandeliers under it. cf is the floor in the middle of it, and each number in
-	-- the list is how far to the side a chandelier hangs. Nothing goes up to the roof, and it all stays below the big
-	-- screen as seen from the rows behind.
-	function F.chandelierBeam(parent, cf, wide, hang)
-		local high = 11.5
-		deco(parent, "LightBeam", V(wide, 0.3, 0.3), cf * CFrame.new(0, high, 0), GOLD, M.Metal)
-		for _, e in { -1, 1 } do
-			local at = cf * CFrame.new(e * wide / 2, 0, 0)
-			part(parent, "LightPost", V(0.36, high, 0.36), at * CFrame.new(0, high / 2, 0), GOLD, M.Metal).CastShadow = false
-			round(parent, "LightFoot", 1.3, 0.24, at * CFrame.new(0, 0.12, 0), GOLD, M.Metal)
-			deco(parent, "LightFinial", V(0.7, 0.7, 0.7), at * CFrame.new(0, high + 0.3, 0), GOLD, M.Metal, "Ball")
-			deco(parent, "LightBrace", V(0.2, 2.6, 0.2), at * CFrame.new(-e * 0.9, high - 0.95, 0) * A(0, 0, math.rad(-e * 45)), GOLD, M.Metal)
-		end
-		for _, x in hang do
-			F.chandelier(parent, cf * CFrame.new(x, high - 1.9, 0), 1.9)
-		end
-	end
-
-	-- A crystal chandelier on a short stem. cf is the middle of its arms.
-	function F.chandelier(parent, cf, stem)
-		round(parent, "ChandelierStem", 0.2, stem, cf * CFrame.new(0, stem / 2, 0), GOLD, M.Metal)
-		round(parent, "ChandelierCrown", 1.5, 0.14, cf * CFrame.new(0, 1, 0), GOLD, M.Metal)
-		deco(parent, "ChandelierHub", V(0.8, 0.8, 0.8), cf, GOLD, M.Metal, "Ball")
-		for k = 0, 2 do
-			deco(parent, "ChandelierArm", V(4.6, 0.16, 0.16), cf * A(0, k * math.pi / 3, 0), GOLD, M.Metal)
-		end
-		for k = 0, 5 do
-			local way = cf * A(0, k * math.pi / 3, 0)
-			local at = way * CFrame.new(2.3, 0, 0)
-			round(parent, "ChandelierCandle", 0.26, 0.5, at * CFrame.new(0, 0.3, 0), IVORY, M.SmoothPlastic)
-			deco(parent, "Flame", V(0.26, 0.48, 0.26), at * CFrame.new(0, 0.78, 0), CANDLE, M.Neon, "Ball")
-			for _, d in { { at * CFrame.new(0, -0.4, 0), 0.62 }, { way * CFrame.new(0.68, 0.6, 0), 0.7 } } do
-				local drop = deco(parent, "Crystal", V(0.2, d[2], 0.2), d[1] * A(0, math.pi / 4, 0), CRYSTAL, M.SmoothPlastic)
-				drop.Transparency, drop.Reflectance = 0.25, 0.25
-			end
-		end
-		local ball = deco(parent, "Crystal", V(0.7, 0.7, 0.7), cf * CFrame.new(0, -0.8, 0), CRYSTAL, M.SmoothPlastic, "Ball")
-		ball.Transparency, ball.Reflectance = 0.2, 0.25
-		local light = Instance.new("PointLight")
-		light.Range, light.Brightness, light.Color = 16, 0.8, rgb(255, 220, 160)
-		light.Parent = ball
 	end
 
 	-- The grand ones, high over the floor: three gold rings of candles with crystals hanging under them.
