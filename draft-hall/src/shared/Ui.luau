@@ -180,10 +180,16 @@ end
 
 -- The team's logo, or a block in its color with its letters if it doesn't have one yet. on: the color behind it. A team's block
 -- on its own color turns white, so it never disappears.
+-- Logos Roblox couldn't load (Client fills this in). Those teams get their letters.
+Ui.broken = {} :: { [string]: boolean }
+
 function Ui.crest(parent: Instance, x: number, y: number, size: number, team: any, on: Color3?)
 	local logo = Util.image(team.Logo)
-	if logo ~= "" then
-		Ui.image(parent, x, y, size, size, logo)
+	if logo ~= "" and not Ui.broken[logo] then
+		-- No tile behind it: the white edge drawn around each logo stands out on any color. A little over size, because the
+		-- picture has a margin.
+		local extra = size * 0.06
+		Ui.image(parent, x - extra, y - extra, size + extra * 2, size + extra * 2, logo)
 		return
 	end
 	local a, b = Util.color(team.Primary), Util.color(team.Secondary)
@@ -221,7 +227,7 @@ end
 -- Star cap bar. dark: on a dark background.
 function Ui.cap(parent: Instance, x: number, y: number, w: number, used: number, cap: number, color: Color3, dark: boolean?)
 	Ui.text(parent, { Text = "STAR CAP", X = x, Y = y, W = w / 2, Size = 24, Color = if dark then Ui.color.quiet else Ui.color.muted, Weight = "medium" })
-	Ui.text(parent, { Text = `{Util.stars(used)} / {cap}`, X = x + w / 2, Y = y, W = w / 2, Size = 24, Align = "Right", Color = if dark then Ui.color.white else Ui.color.text })
+	Ui.text(parent, { Text = `{Util.stars(used)} / {cap}`, X = x + w / 2, Y = y - 8, W = w / 2, Size = 30, Align = "Right", Color = if dark then Ui.color.white else Ui.color.text })
 	local bar = Ui.box(parent, x, y + 26, w, 10, if dark then Ui.color.muted else Ui.color.line)
 	Ui.box(bar, 0, 0, w * math.clamp(used / math.max(cap, 1), 0, 1), 10, if used > cap then Ui.color.bad else color)
 end

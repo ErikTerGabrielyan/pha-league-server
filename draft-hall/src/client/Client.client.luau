@@ -1,5 +1,6 @@
 --!strict
 -- FBL draft hall, client side: keeps the latest state and hands it to the screens, the effects and the panel.
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -43,6 +44,36 @@ local function teamOnClock(): any?
 	local slot = state.draft and state.draft.slots[state.draft.current]
 	local entry = slot and state.rosters and state.rosters[slot.team]
 	return entry and entry.team
+end
+
+-- Logos that don't load (still in review, or taken down) fall back to the team's letters.
+local checked: { [string]: boolean } = {}
+local function checkLogos()
+	local logos = {}
+	for _, entry in state.rosters do
+		local logo = Util.image(entry.team.Logo)
+		if logo ~= "" and not checked[logo] then
+			checked[logo] = true
+			table.insert(logos, logo)
+		end
+	end
+	if #logos == 0 then
+		return
+	end
+	task.spawn(function()
+		local missing = false
+		ContentProvider:PreloadAsync(logos, function(id: string, status: Enum.AssetFetchStatus)
+			if status == Enum.AssetFetchStatus.Failure then
+				Ui.broken[id] = true
+				missing = true
+			end
+		end)
+		if missing then
+			Screens.redraw()
+			Signs.refresh()
+			Panel.set(state)
+		end
+	end)
 end
 
 local function onState(channel: string, data: any)
@@ -96,6 +127,7 @@ local function onState(channel: string, data: any)
 	if not (state.draft and state.rosters and state.prospects and state.screen) then
 		return
 	end
+	checkLogos()
 	Effects.on = state.screen.effects
 	Effects.soundOn = state.screen.sounds
 	Effects.music()

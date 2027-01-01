@@ -149,7 +149,7 @@ local function refresh()
 		end
 		local entry, live = at(s.slot)
 		local owner = if entry then Who.owner(entry) else nil
-		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{live}{owner and owner.name}{if s.draw == tablet then (nextPick(entry.team.Code) or { overall = 0 }).overall else ""}{if s.draw == tablet and state.draft.lottery then `{state.draft.lottery.step == "done"}{drawn(entry.team.Code)}` else ""}` else "none"
+		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{Ui.broken[Util.image(entry.team.Logo)]}{live}{owner and owner.name}{if s.draw == tablet then (nextPick(entry.team.Code) or { overall = 0 }).overall else ""}{if s.draw == tablet and state.draft.lottery then `{state.draft.lottery.step == "done"}{drawn(entry.team.Code)}` else ""}` else "none"
 		if s.key ~= key then
 			s.key = key
 			s.frame:ClearAllChildren()

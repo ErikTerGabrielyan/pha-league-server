@@ -202,7 +202,7 @@ local function drawHeader(entry: any?, up: boolean)
 	local slot = d.slots[d.current]
 	local team = if entry then entry.team else nil
 	if team then
-		Ui.crest(header, 0, 0, HEAD - 4, team, C.dark)
+		Ui.crest(header, 12, 9, HEAD - 22, team, C.dark)
 	else
 		Ui.ball(header, 12, 10, 68)
 	end

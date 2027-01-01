@@ -23,9 +23,8 @@ return {
 			local y = 70 + ((i - 1) % rows) * (ch + gap)
 			local row = Ui.box(root, x, y, cw, ch, C.panel)
 			Ui.box(row, 0, 0, 84, ch, C.dark)
-			Ui.box(row, 84, 0, ch, ch, Util.block(team))
 			Ui.text(row, { Text = tostring(i), X = 6, Y = 0, W = 72, H = ch, Size = ch * 0.8, Fit = true, Align = "Center", Color = C.white })
-			Ui.crest(row, 84, 0, ch, team)
+			Ui.crest(row, 90, 6, ch - 12, team)
 			Ui.text(row, { Text = string.upper(team.Name), X = 104 + ch, Y = 0, W = cw - ch - 120, H = ch, Size = math.min(54, ch * 0.7), Fit = true })
 		end
 		return nil

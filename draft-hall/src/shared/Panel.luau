@@ -69,6 +69,15 @@ local function paint(b: TextButton, style: string)
 	b.TextColor3 = (STYLES :: any)[style][2]
 end
 
+-- Changes when a logo turns out not to load, so lists that show logos know to draw themselves again.
+local function logoKey(): number
+	local n = 0
+	for _ in Ui.broken do
+		n += 1
+	end
+	return n
+end
+
 local function button(parent: Instance, text: string, x: number, y: number, w: number, h: number, style: string, click: () -> ()): TextButton
 	local b = Ui.new("TextButton", {
 		Text = text,
@@ -493,7 +502,7 @@ local function orderTab(page: Frame)
 		paint(snake, if d.snake then "on" else "plain")
 		local setup = d.phase == "setup"
 		note.Text = if setup then "Order of the first round. Tap a team below it to add it." else "Tap a team to trade it the pick on the clock."
-		local key = `{setup}{table.concat(d.order, ",")}{d.current}`
+		local key = `{setup}{table.concat(d.order, ",")}{d.current}{logoKey()}`
 		if key == shown then
 			return
 		end
@@ -609,7 +618,7 @@ local function lotteryTab(page: Frame)
 			end
 		else
 			note.Text = "Balls in the bowl, and the chance of coming out first"
-			key = "odds"
+			key = `odds{logoKey()}`
 			for _, code in d.order do
 				key ..= `{code}{d.lotteryBalls[code] or 1}`
 			end

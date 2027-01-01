@@ -37,7 +37,7 @@ return {
 					table.insert(honors, `{p.awards} award{if p.awards == 1 then "" else "s"}`)
 				end
 			end
-			Ui.text(row, { Text = table.concat(honors, ", "), X = cw - 306, Y = 38, W = 290, Size = 34, Align = "Right", Color = C.muted, Weight = "medium", Fit = true })
+			Ui.text(row, { Text = table.concat(honors, ", "), X = cw - 306, Y = 38, W = 290, Size = 34, Align = "Right", Weight = "medium", Fit = true })
 		end
 		return nil
 	end,

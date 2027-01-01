@@ -148,6 +148,7 @@ end
 function Effects.toast(gui: ScreenGui, text: string, color: Color3)
 	local t = Ui.box(gui, 0, 0, 420, 50, Ui.color.dark)
 	-- Just above the buttons, clear of the big screen.
+	t.Name = "Toast"
 	t.AnchorPoint = Vector2.new(0.5, 1)
 	t.Position = UDim2.new(0.5, 0, 1, 60)
 	-- Clear of the buttons on whatever is open: above the "you've been drafted" card, or above the pick window.

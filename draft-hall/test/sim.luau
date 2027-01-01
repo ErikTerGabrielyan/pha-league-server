@@ -30,6 +30,8 @@ local function world(options)
 	end
 	for _, t in server.require(shared.Teams) do
 		if t.Code == "TOR" then t.Home, t.Away = nil, nil end -- every team in the league has a jersey picture, so one goes without here
+		if t.Code == "PHX" and not process.env.REAL_LOGOS then t.Logo = "404" end -- a picture Roblox won't show
+		if t.Code == "KYO" and not process.env.REAL_LOGOS then t.Logo = "900002" end
 	end
 	local function deliver(client, channel, data)
 		client.game:GetService("ReplicatedStorage").DraftHall.Remotes.State.OnClientEvent:fire(channel, data)
@@ -305,6 +307,15 @@ do
 	check(texts(panel):find("16.7%%"), "six teams, equal odds")
 	panel.Visible = true
 	snap(ec, "lottery-odds")
+	local images, letters = {}, {}
+	for _, d in panel:GetDescendants() do
+		if d:IsA("ImageLabel") then images[d.Image] = true end
+		if d:IsA("TextLabel") then letters[d.Text] = true end
+	end
+	if not process.env.REAL_LOGOS then
+		check(images["rbxassetid://900002"] and not letters.KYO, "a team with a logo shows it")
+		check(letters.PHX and not images["rbxassetid://404"], "a logo that won't load leaves the letters")
+	end
 	check(not w.act(owner, "lotteryBalls", { team = "NOR", balls = 5 }), "an owner can't touch the odds")
 	check(w.act(erik, "lotteryBalls", { team = "NOR", balls = 3 }) and w.draft.lotteryBalls.NOR == 3, "more balls for a team")
 	w.frames(2)
@@ -761,6 +772,7 @@ do -- what the furniture shows
 				local words = {}
 				for _, d in g:GetDescendants() do
 					if d:IsA("TextLabel") then table.insert(words, d.Text) end
+					if d:IsA("ImageLabel") then table.insert(words, d.Image) end
 				end
 				shown[g.Adornee.Name] = table.concat(words, " ")
 			end
@@ -801,7 +813,7 @@ do -- a team with no jersey picture
 	local function team(code) for k, t in all do if k == code or t.Code == code then return t end end end
 	jersey.wear(rookie.Character, assert(team("TOR"), "TOR"), "Home")
 	local print = rookie.Character.Torso:FindFirstChild("JerseyCrest")
-	check(print and texts(print):find("TOR") and texts(print):find("WIZARDS") and shirt(rookie) == "", "without a picture they wear the colors, logo and name")
+	check(print and (texts(print):find("TOR") or print:FindFirstChild("ImageLabel", true)) and texts(print):find("WIZARDS") and shirt(rookie) == "", "without a picture they wear the colors, logo and name")
 	jersey.wear(rookie.Character, team("NOR"), "Home")
 	check(not rookie.Character.Torso:FindFirstChild("JerseyCrest") and shirt(rookie):find("3226808741"), "and a jersey with a picture replaces it")
 	rookie.Character:FindFirstChildOfClass("Shirt"):Destroy()

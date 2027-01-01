@@ -78,6 +78,11 @@ function Me.drafted(last: any, team: any)
 	end)
 	local close = button(f, "Close", 24, 254, 572, 32, C.light, closeCard)
 	close.TextSize = 20
+	for _, t in gui:GetChildren() do -- a notice that's already up would sit on the buttons
+		if t.Name == "Toast" then
+			t:Destroy()
+		end
+	end
 	TweenService:Create(f, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 1, -64) }):Play()
 end
 

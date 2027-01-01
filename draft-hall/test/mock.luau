@@ -574,7 +574,13 @@ function Mock.side(place: any, options: any)
 		side.teleports = side.teleports or {}
 		for _, p in players do table.insert(side.teleports, { player = p, job = how.ServerInstanceId }) end
 	end })
-	service("ContentProvider", { PreloadAsync = function(_, list) assert(#list > 0) task.wait(0.3) end })
+	service("ContentProvider", { PreloadAsync = function(_, list, done)
+		assert(#list > 0)
+		task.wait(0.3)
+		for _, id in if done then list else {} do
+			done(id, if id == "rbxassetid://404" then roblox.Enum.AssetFetchStatus.Failure else roblox.Enum.AssetFetchStatus.Success)
+		end
+	end })
 	service("Debris", { AddItem = function(_, i, s) task.delay(s, function() if D(i).parent then i:Destroy() end end) end })
 	service("TweenService", { Create = function(_, o, info, goal)
 		for k in goal do assert(classHas(D(o).real.ClassName, k), `can't tween {k}`) end
