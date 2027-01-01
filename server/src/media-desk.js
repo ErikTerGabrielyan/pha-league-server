@@ -276,15 +276,18 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
   }
 
   /** What each kind of post looks like right now, from the newest games. Nothing is sent. */
-  const preview = (kind) => inTurn(() => sample(kind));
-  async function sample(kind) {
+  // game: a made-up game for the matchup. any: take an older season's game when this one has none (the hub's test panel).
+  const preview = (kind, how) => inTurn(() => sample(kind, how));
+  async function sample(kind, { game = null, any = false } = {}) {
     const s = await season();
     if (kind === 'matchup') {
+      if (game) return matchupMessage(game);
       const next = await db('games').where({ status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(db)).orderBy('starts_at').first();
       const last = next ? null : (await stories.finals(s.number)).at(-1);
       return next ? matchupMessage(next) : last ? matchupMessage({ ...last, starts_at: now() + HOUR }) : null;
     }
-    const games = (await stories.finals(s.number)).reverse();
+    let games = (await stories.finals(s.number)).reverse();
+    if (!games.length && any) games = await db('games').where({ status: 'final' }).orderBy('starts_at', 'desc').limit(5);
     if (kind === 'weekly') return games.length ? roundupMessage({ until: games[0].at, onlyCovered: false }) : null;
     for (const g of games.slice(0, 5)) {
       const out = await recapMessage(g.id);

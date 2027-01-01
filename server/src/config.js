@@ -106,6 +106,9 @@ export const config = {
   mediaCacheBytes: Number(process.env.MEDIA_CACHE_MB || 100) * 1024 * 1024,
   robloxLookup: !/^(off|false|0)$/i.test(process.env.ROBLOX_LOOKUP || ''),
 
+  // Roblox user IDs that may use the hub's test panel, which sends made-up posts to Discord. FBL: Erik (GoatedErik).
+  testPanelUsers: (process.env.TEST_PANEL_USERS ?? ((process.env.LEAGUE_SHORT || 'FBL') === 'FBL' ? '26400141' : '')).split(',').map((s) => s.trim()).filter(Boolean),
+
   resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
 };
 

@@ -361,8 +361,8 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   }
 
   /** Data for one draft pick card: the pick, the team, its owner and the player's all-time profile. */
-  async function pickData(season, overall) {
-    const row = await db('draft_picks').where({ season: Number(season), overall: Number(overall) }).first();
+  async function pickData(season, overall, given = null) {
+    const row = given ?? await db('draft_picks').where({ season: Number(season), overall: Number(overall) }).first();
     if (!row) return null;
     const teamsList = await league.listTeams(db, { all: true });
     const t = teamsList.find((x) => x.code === row.team) ?? { code: row.team, name: row.team };
@@ -426,6 +426,15 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     })().finally(() => inflight.delete(key));
     inflight.set(key, job);
     return job;
+  }
+
+  /** A card for a pick that isn't saved, for the test panel. row looks like one from draft_picks. The caller deletes the file. */
+  async function renderPickSample(row) {
+    const data = await pickData(row.season, row.overall, row);
+    const file = path.join(dir, 'draft-samples', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('pick', data, file, { avatars: config.robloxLookup !== false });
+    return { file, data };
   }
 
   function teamLook(t) {
@@ -495,7 +504,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
-  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
+  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */

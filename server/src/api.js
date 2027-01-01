@@ -36,7 +36,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -151,7 +151,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const user = String(req.query.user ?? '');
         if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
-        res.json(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) }));
+        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}) });
       } catch (err) {
         next(err);
       }
@@ -164,6 +164,20 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+  }
+
+  // ---- The hub's test panel: made-up posts to Discord, for the people in TEST_PANEL_USERS (contract in docs/HUB-API.md) ----
+  if (testPosts) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.get('/test-posts', answer((req) => testPosts.view({ user: req.query.user })));
+    v1.post('/test-posts', answer((req) => testPosts.send(req.body ?? {})));
+    v1.post('/test-posts/delete', answer((req) => testPosts.clear(req.body ?? {})));
   }
 
   // ---- Player pages, leaders and award races (contract in docs/STATS-API.md) ----
