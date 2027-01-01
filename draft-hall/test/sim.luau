@@ -765,6 +765,32 @@ for _, c in section:GetChildren() do
 	if c.Name == "TeamSeat" and c:GetAttribute("Desk") then deskSeats += 1 end
 end
 check(deskSeats == 3, "three chairs at the owner's table")
+do -- the dinner tables behind it, in every section
+	for _, m in hallModel.Sections:GetChildren() do
+		local cloths, chairs, drops = {}, {}, 0
+		for _, c in m:GetChildren() do
+			if c.Name == "TableCloth" then table.insert(cloths, c) end
+			if c.Name == "TeamSeat" and not c:GetAttribute("Desk") then table.insert(chairs, c) end
+			if c.Name == "ChandelierHub" then drops += 1 end
+		end
+		check(#cloths == 3 and #chairs == 21 and drops == 3, `{m.Name}: 21 places at three tables under three chandeliers`)
+		for i, c in chairs do
+			local at, platform = c.CFrame.Position, m.Platform
+			check(math.abs(at.X - platform.Position.X) < 21 and math.abs(at.Z - platform.Position.Z) < 18, "every chair is on the platform")
+			check(at.Z > m.Card.Position.Z + 12, "behind the owner's table")
+			local faces
+			for _, t in cloths do
+				local away = (t.Position - at) * roblox.Vector3.new(1, 0, 1)
+				check(away.Magnitude > 4.7, "no chair is inside a table")
+				if away.Magnitude < 5.5 and away.Unit:Dot(c.CFrame.LookVector) > 0.99 then faces = t end
+			end
+			check(faces, "every chair faces its table")
+			for j = i + 1, #chairs do
+				check((chairs[j].Position - at).Magnitude > 2.9, "chairs don't overlap")
+			end
+		end
+	end
+end
 do -- what the furniture shows
 	local shown = {}
 	for _, g in oc.gui:GetChildren() do

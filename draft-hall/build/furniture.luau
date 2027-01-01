@@ -11,6 +11,9 @@ local WALNUT, WALNUT_DARK = rgb(92, 56, 34), rgb(58, 35, 22)
 local BRASS, CHROME = rgb(196, 156, 84), rgb(176, 182, 192)
 local MARBLE, LEATHER, BLACK = rgb(24, 25, 29), rgb(38, 28, 24), rgb(14, 15, 18)
 
+local GOLD, IVORY, LINEN = rgb(214, 172, 84), rgb(240, 234, 220), rgb(246, 243, 236)
+local CANDLE, CRYSTAL = rgb(255, 214, 142), rgb(232, 240, 250)
+
 local F = {}
 
 return function(part, teamTrim, countSeat)
@@ -169,6 +172,143 @@ return function(part, teamTrim, countSeat)
 		phone(parent, cf * CFrame.new(-2.55, y, 0.35) * A(0, math.rad(12), 0))
 		lamp(parent, slot, cf * CFrame.new(-8.1, y, -0.2) * A(0, math.rad(35), 0))
 		lamp(parent, slot, cf * CFrame.new(8.1, y, -0.2) * A(0, math.rad(-35), 0))
+	end
+
+	-- ------------------------------------------------------------ the draft dinner
+	local function round(parent, name, d, h, cf, color, material)
+		return deco(parent, name, V(h, d, d), cf * UP, color, material, "Cylinder")
+	end
+
+	-- A gold banquet chair with ivory upholstery.
+	local function diningChair(parent, slot, cf)
+		local s = part(parent, "TeamSeat", V(2.3, 0.42, 2.2), cf * CFrame.new(0, 1.9, 0), IVORY, M.Fabric, "Seat")
+		s.CastShadow = false
+		countSeat()
+		local back = cf * CFrame.new(0, 2, 1.12) * A(math.rad(7), 0, 0)
+		deco(parent, "BackFrame", V(2.3, 3, 0.16), back * CFrame.new(0, 1.45, 0.1), GOLD, M.Metal)
+		local pad = part(parent, "BackPad", V(2, 2.6, 0.3), back * CFrame.new(0, 1.5, 0.06), IVORY, M.Fabric)
+		pad.CastShadow = false
+		-- A sash in the team's color around the back.
+		teamTrim(parent, slot, V(2.36, 0.42, 0.4), back * CFrame.new(0, 1.7, 0.08))
+		for _, x in { -1, 1 } do
+			for _, z in { -0.95, 1 } do
+				deco(parent, "ChairLeg", V(0.17, 1.6, 0.17), cf * CFrame.new(x * 1.06, 0.8, z), GOLD, M.Metal)
+			end
+		end
+	end
+
+	-- A round dinner table. Everyone sits around the back of it, so nobody has their back to the stage.
+	-- Seats are made from the middle out: the best ones fill first. Returns one function per seat.
+	F.tableSeats = 7
+	function F.dinnerTable(parent, slot, cf)
+		local top = 3.1
+		-- White linen to the floor, with a cloth in the team's color over it.
+		local cloth = part(parent, "TableCloth", V(top - 0.1, 7, 7), cf * CFrame.new(0, (top - 0.1) / 2, 0) * UP, LINEN, M.Fabric)
+		cloth.Shape = Enum.PartType.Cylinder
+		cloth.CastShadow = false
+		round(parent, "ClothHem", 7.16, 0.16, cf * CFrame.new(0, 0.1, 0), GOLD, M.Metal)
+		local overlay = teamTrim(parent, slot, V(0.5, 7.14, 7.14), cf * CFrame.new(0, top - 0.24, 0) * UP)
+		overlay.Shape = Enum.PartType.Cylinder
+		overlay.Material = M.Fabric
+		round(parent, "ClothEdge", 7.2, 0.07, cf * CFrame.new(0, top - 0.47, 0), GOLD, M.Metal)
+		round(parent, "ClothTop", 6.5, 0.04, cf * CFrame.new(0, top + 0.02, 0), LINEN, M.Fabric)
+
+		-- The centerpiece: white flowers in a gold bowl with three candles. Low, so it never hides the screen.
+		local y = top + 0.04
+		round(parent, "FlowerBowl", 1.3, 0.4, cf * CFrame.new(0, y + 0.2, 0), GOLD, M.Metal)
+		for k = 0, 4 do
+			local at = cf * A(0, k * math.pi * 2 / 5, 0) * CFrame.new(0, y + 0.52, 0.42)
+			deco(parent, "Flower", V(0.62, 0.62, 0.62), at, if k % 2 == 0 then rgb(250, 248, 244) else rgb(244, 226, 214), M.SmoothPlastic, "Ball")
+		end
+		deco(parent, "Flower", V(0.8, 0.8, 0.8), cf * CFrame.new(0, y + 0.72, 0), rgb(250, 248, 244), M.SmoothPlastic, "Ball")
+		for k = 0, 2 do
+			local at = cf * A(0, k * math.pi * 2 / 3 + math.pi, 0) * CFrame.new(0, y, 1.25)
+			round(parent, "Candle", 0.2, 1.1, at * CFrame.new(0, 0.55, 0), GOLD, M.Metal)
+			deco(parent, "Flame", V(0.13, 0.24, 0.13), at * CFrame.new(0, 1.2, 0), CANDLE, M.Neon, "Ball")
+		end
+
+		local seats = {}
+		for _, k in { 0, -1, 1, -2, 2, -3, 3 } do
+			table.insert(seats, function()
+				local way = cf * A(0, math.rad(k * 37), 0)
+				diningChair(parent, slot, way * CFrame.new(0, 0, 5.1))
+				-- Their place: a gold charger, a plate, a folded napkin in the team's color and a water goblet.
+				local place = way * CFrame.new(0, y, 2.55)
+				round(parent, "Charger", 1.3, 0.04, place * CFrame.new(0, 0.02, 0), GOLD, M.Metal)
+				round(parent, "Plate", 1.06, 0.05, place * CFrame.new(0, 0.06, 0), rgb(252, 252, 250), M.SmoothPlastic)
+				teamTrim(parent, slot, V(0.3, 0.1, 0.72), place * CFrame.new(0, 0.12, 0))
+				local glass = round(parent, "Goblet", 0.26, 0.55, place * CFrame.new(0.82, 0.3, -0.5), rgb(216, 230, 240), M.SmoothPlastic)
+				glass.Transparency = 0.45
+			end)
+		end
+		return seats
+	end
+
+	-- A gold beam on two slim posts, with chandeliers under it. cf is the floor in the middle of it, and each number in
+	-- the list is how far to the side a chandelier hangs. Nothing goes up to the roof, and it all stays below the big
+	-- screen as seen from the rows behind.
+	function F.chandelierBeam(parent, cf, wide, hang)
+		local high = 11.5
+		deco(parent, "LightBeam", V(wide, 0.3, 0.3), cf * CFrame.new(0, high, 0), GOLD, M.Metal)
+		for _, e in { -1, 1 } do
+			local at = cf * CFrame.new(e * wide / 2, 0, 0)
+			part(parent, "LightPost", V(0.36, high, 0.36), at * CFrame.new(0, high / 2, 0), GOLD, M.Metal).CastShadow = false
+			round(parent, "LightFoot", 1.3, 0.24, at * CFrame.new(0, 0.12, 0), GOLD, M.Metal)
+			deco(parent, "LightFinial", V(0.7, 0.7, 0.7), at * CFrame.new(0, high + 0.3, 0), GOLD, M.Metal, "Ball")
+			deco(parent, "LightBrace", V(0.2, 2.6, 0.2), at * CFrame.new(-e * 0.9, high - 0.95, 0) * A(0, 0, math.rad(-e * 45)), GOLD, M.Metal)
+		end
+		for _, x in hang do
+			F.chandelier(parent, cf * CFrame.new(x, high - 1.9, 0), 1.9)
+		end
+	end
+
+	-- A crystal chandelier on a short stem. cf is the middle of its arms.
+	function F.chandelier(parent, cf, stem)
+		round(parent, "ChandelierStem", 0.2, stem, cf * CFrame.new(0, stem / 2, 0), GOLD, M.Metal)
+		round(parent, "ChandelierCrown", 1.5, 0.14, cf * CFrame.new(0, 1, 0), GOLD, M.Metal)
+		deco(parent, "ChandelierHub", V(0.8, 0.8, 0.8), cf, GOLD, M.Metal, "Ball")
+		for k = 0, 2 do
+			deco(parent, "ChandelierArm", V(4.6, 0.16, 0.16), cf * A(0, k * math.pi / 3, 0), GOLD, M.Metal)
+		end
+		for k = 0, 5 do
+			local way = cf * A(0, k * math.pi / 3, 0)
+			local at = way * CFrame.new(2.3, 0, 0)
+			round(parent, "ChandelierCandle", 0.26, 0.5, at * CFrame.new(0, 0.3, 0), IVORY, M.SmoothPlastic)
+			deco(parent, "Flame", V(0.26, 0.48, 0.26), at * CFrame.new(0, 0.78, 0), CANDLE, M.Neon, "Ball")
+			for _, d in { { at * CFrame.new(0, -0.4, 0), 0.62 }, { way * CFrame.new(0.68, 0.6, 0), 0.7 } } do
+				local drop = deco(parent, "Crystal", V(0.2, d[2], 0.2), d[1] * A(0, math.pi / 4, 0), CRYSTAL, M.SmoothPlastic)
+				drop.Transparency, drop.Reflectance = 0.25, 0.25
+			end
+		end
+		local ball = deco(parent, "Crystal", V(0.7, 0.7, 0.7), cf * CFrame.new(0, -0.8, 0), CRYSTAL, M.SmoothPlastic, "Ball")
+		ball.Transparency, ball.Reflectance = 0.2, 0.25
+		local light = Instance.new("PointLight")
+		light.Range, light.Brightness, light.Color = 16, 0.8, rgb(255, 220, 160)
+		light.Parent = ball
+	end
+
+	-- The grand ones, high over the floor: three gold rings of candles with crystals hanging under them.
+	function F.grandChandelier(parent, cf, roof)
+		round(parent, "ChandelierStem", 0.7, roof - cf.Position.Y + 1, cf * CFrame.new(0, (roof - cf.Position.Y - 1) / 2, 0), GOLD, M.Metal)
+		for tier, t in { { 11.5, 20 }, { 7.6, 14 }, { 3.8, 8 } } do
+			local r, n = t[1], t[2]
+			local at = cf * CFrame.new(0, (tier - 1) * 3.6, 0)
+			for k = 0, n - 1 do
+				local a = at * A(0, k * math.pi * 2 / n, 0) * CFrame.new(0, 0, r)
+				deco(parent, "ChandelierRing", V(2 * r * math.tan(math.pi / n) + 0.12, 0.5, 0.4), a, GOLD, M.Metal)
+				deco(parent, "Flame", V(0.5, 0.95, 0.5), a * CFrame.new(0, 0.95, 0), CANDLE, M.Neon, "Ball")
+				local drop = deco(parent, "Crystal", V(0.42, 1.5, 0.42), a * CFrame.new(0, -1, 0) * A(0, math.pi / 4, 0), CRYSTAL, M.SmoothPlastic)
+				drop.Transparency, drop.Reflectance = 0.25, 0.25
+			end
+			for k = 0, 3 do
+				deco(parent, "ChandelierArm", V(r * 2, 0.2, 0.2), at * A(0, k * math.pi / 4, 0), GOLD, M.Metal)
+			end
+		end
+		local ball = deco(parent, "Crystal", V(2, 2, 2), cf * CFrame.new(0, -0.9, 0), CRYSTAL, M.SmoothPlastic, "Ball")
+		ball.Transparency, ball.Reflectance = 0.2, 0.25
+		local light = Instance.new("PointLight")
+		light.Range, light.Brightness, light.Color = 50, 1, rgb(255, 224, 170)
+		light.Parent = ball
 	end
 
 	-- The hosts' desk on stage: a sweeping curve facing the hall (+Z), with seats behind it.

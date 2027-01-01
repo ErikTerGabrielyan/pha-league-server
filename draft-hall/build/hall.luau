@@ -215,17 +215,19 @@ return function(sections: number)
 		end
 		local spot = part(s, "JerseySpot", V(1, 1, 1), V(cx, h + 3, cz), DARK)
 		spot.Transparency, spot.CanCollide, spot.CastShadow = 1, false, false
-		-- Seats for the team and everyone they draft.
-		for k = 0, 1 do
-			local sz, sy = z + 2 + k * 9, h + k * 1.2
-			if k > 0 then
-				part(s, "Riser", V(42, 1.2, 9), V(x, h + 0.6, sz + 1), rgb(76, 76, 79), M.Fabric)
+		-- Dinner tables for the team and everyone they draft, behind the owner's table. The middle one sits further back.
+		local places = {}
+		for _, t in { { 0, 10.4 }, { -14.6, 3.6 }, { 14.6, 3.6 } } do
+			local at = CFrame.new(x + t[1], h + 0.1, z + t[2])
+			table.insert(places, furniture.dinnerTable(s, i, at))
+		end
+		furniture.chandelierBeam(s, CFrame.new(x, h + 0.1, z + 10.4), 44, { 0 })
+		furniture.chandelierBeam(s, CFrame.new(x, h + 0.1, z + 3.6), 44, { -14.6, 14.6 })
+		-- The tables fill up evenly, best seats first.
+		for n = 1, furniture.tableSeats do
+			for _, seats_ in places do
+				seats_[n]()
 			end
-			for n = 1, 10 do
-				seat(s, "TeamSeat", V(x + (n - 5.5) * 4, sy + 1.4, sz))
-			end
-			teamTrim(s, i, V(39, 2.6, 0.5), V(x, sy + 2.8, sz + 1.4)).CanCollide = true
-			part(s, "SeatRail", V(39, 1.1, 1), V(x, sy + 0.55, sz + 0.2), STEEL, M.Metal)
 		end
 	end
 
@@ -352,6 +354,10 @@ return function(sections: number)
 				beam.Parent = can
 			end
 		end
+	end
+	-- High enough to clear the view of the banners and the sign over the screen from the last row.
+	for _, x in { -88, 0, 88 } do
+		furniture.grandChandelier(lights, CFrame.new(x, 107, 8), TOP)
 	end
 	for _, x in { -110, -66, -22, 22, 66, 110 } do
 		for _, z in { -30, 30, 110 } do
