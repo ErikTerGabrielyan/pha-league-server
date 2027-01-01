@@ -1201,7 +1201,12 @@ for _, mode in { "live", "practice" } do
 		local got = lw.sent[who].choices
 		check(not got.sample and table.concat(got.list["1"], ",") == "NOR,EDM,KYO" and table.concat(got.list["5"], ",") == "EDM" and not got.list["2"] and not got.list["3"] and not got.list["4"], `{mode}: owners and coaches get the league's answers, cleaned up`)
 	end
+	check(#lw.prospects == 5, `{mode}: everyone gets the player list`)
+	for _, p in lw.prospects do
+		check(p.wants == nil, `{mode}: with the league's answers taken out`)
+	end
 	for _, who in { regular, guest } do
+		check(not serde.encode("json", lw.sent[who]):find("wants"), `{mode}: nor in anything sent on joining`)
 		check(next(lw.sent[who].choices.list) == nil, `{mode}: nobody else does, on a team or not`)
 	end
 	answered = false
