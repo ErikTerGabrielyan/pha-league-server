@@ -129,3 +129,32 @@ test('the draft hall lists a Fielder', async () => {
   await join({}, OTHER, 'Second_One');
   assert.equal((await draft.view()).prospects.find((p) => p.id === OTHER).position, 'Fielder');
 });
+
+test('a backup position: saved, shown, kept by an older hub, and cleared when it makes no sense', async () => {
+  await settings.set('signups', { season: 'Season 1', open: true });
+  await assert.rejects(join({ backup: 'Fielder' }), /different from your position/);
+  await assert.rejects(join({ backup: 'Anywhere' }), code('bad_request'));
+  await assert.rejects(join({ backup: ['Goalkeeper'] }), code('bad_request'));
+  assert.equal((await mine()).backups, true);
+  assert.equal((await mine()).form, 2);
+
+  await join({ backup: 'Goalkeeper' });
+  assert.equal((await mine()).mine.backup, 'Goalkeeper');
+  assert.equal((await mine(OTHER)).players.find((p) => p.id === ME).backup, 'Goalkeeper');
+  assert.equal((await draft.view()).prospects.find((p) => p.id === ME).backup, 'Goalkeeper');
+  assert.match((await staff('list')).content, /Fielder \(backup: Goalkeeper\)/);
+
+  await join({ position: 'Offense' }); // the hub players use today sends no backup
+  assert.equal((await mine()).mine.backup, 'Goalkeeper');
+  await draft.setPosition({ id: ME, user: ME, playerId: ME, position: 'Goalkeeper' });
+  assert.equal('backup' in (await draft.view()).prospects.find((p) => p.id === ME), false, 'not the same one twice');
+  await join({ position: 'Goalkeeper' });
+  assert.equal((await mine()).mine.backup, null);
+  await join({ backup: 'Defense' });
+  await join({ position: 'Anywhere', backup: 'Defense' });
+  assert.equal((await mine()).mine.backup, null);
+  await join({ backup: 'Defense' });
+  await join({ backup: '' });
+  assert.equal((await mine()).mine.backup, null);
+  assert.equal('backup' in (await draft.view()).prospects.find((p) => p.id === ME), false);
+});

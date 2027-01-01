@@ -110,9 +110,11 @@ export function createDraft({ db, league, office, settings = createSettings(db),
     const pool = await settings.draftPool();
     const signedUp = await signups.rows();
     const experience = new Map(signedUp.map((r) => [r.roblox_user_id, r.experience]));
+    const backups = new Map(signedUp.map((r) => [r.roblox_user_id, r.backup]));
     const prospects = (await eligible(season, known, signedUp))
       .filter((p) => (pool === 'signups' ? experience.has(p.id) : pool === 'any' || p.registered))
-      .map((p) => ({ ...p, position: positions[p.id] ?? null, experience: experience.get(p.id) ?? null }));
+      .map((p) => ({ ...p, position: positions[p.id] ?? null, experience: experience.get(p.id) ?? null }))
+      .map((p) => (backups.get(p.id) && backups.get(p.id) !== p.position ? { ...p, backup: backups.get(p.id) } : p));
     const usernames = Object.fromEntries((await db('account_links').select('roblox_user_id', 'roblox_username')).map((r) => [String(r.roblox_user_id), r.roblox_username]));
     return {
       season: { number: season, name: row?.name ?? `Season ${season}`, cap, test: !!row?.is_test },

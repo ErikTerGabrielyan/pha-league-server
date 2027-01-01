@@ -5,6 +5,8 @@ import { OWNED, oldNamesOf } from '../signups.js';
 import { isStaff } from './office-bot.js';
 import { profileUrl, theme } from './theme.js';
 
+const playsAs = (r) => `${r.position}${r.backup ? ` (backup: ${r.backup})` : ''}`;
+
 /** /signups owners: everyone who applied to own a team, or one application in full. */
 async function owners({ signups, league, db, rows, season, player }) {
   const all = await signups.applications();
@@ -17,7 +19,7 @@ async function owners({ signups, league, db, rows, season, player }) {
     const link = await db('account_links').where({ roblox_user_id: a.id }).first();
     const old = oldNamesOf(signup);
     const e = new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  OWNER APPLICATION` }).setTitle(a.name).setURL(profileUrl(a.id)).setFooter({ text: season }).setTimestamp(a.at)
-      .setDescription([link && `<@${link.discord_user_id}>`, signup && `${signup.position}, ${signup.experience === 'New' ? 'rookie' : 'has played before'}`, old.length && `Old names: ${old.map(escapeMarkdown).join(', ')}`].filter(Boolean).join('\n') || null)
+      .setDescription([link && `<@${link.discord_user_id}>`, signup && `${playsAs(signup)}, ${signup.experience === 'New' ? 'rookie' : 'has played before'}`, old.length && `Old names: ${old.map(escapeMarkdown).join(', ')}`].filter(Boolean).join('\n') || null)
       .addFields(
         { name: 'Teams', value: a.picks.map((c, i) => `${i + 1}. ${escapeMarkdown(team(c))}`).join('\n') },
         { name: 'Owned before', value: `${OWNED[a.owned]}${a.where ? `: ${escapeMarkdown(a.where)}` : ''}` },
@@ -64,7 +66,7 @@ export async function handleSignups(interaction, { signups, settings, league, db
   const linked = new Set((await db('account_links').select('roblox_user_id')).map((r) => String(r.roblox_user_id)));
   const onTeam = rows.filter((r) => teamOf[r.roblox_user_id]).length;
   const applied = new Set((await signups.applications()).map((a) => a.id));
-  const line = (r) => [r.player_name, r.position, r.experience, oldNamesOf(r).length && `was ${oldNamesOf(r).join(', ')}`, applied.has(r.roblox_user_id) && 'wants to own a team', linked.has(r.roblox_user_id) ? 'Discord linked' : 'not linked', teamOf[r.roblox_user_id] && `on ${teamOf[r.roblox_user_id]}`, r.note && `"${r.note}"`].filter(Boolean).join(' · ');
+  const line = (r) => [r.player_name, playsAs(r), r.experience, oldNamesOf(r).length && `was ${oldNamesOf(r).join(', ')}`, applied.has(r.roblox_user_id) && 'wants to own a team', linked.has(r.roblox_user_id) ? 'Discord linked' : 'not linked', teamOf[r.roblox_user_id] && `on ${teamOf[r.roblox_user_id]}`, r.note && `"${r.note}"`].filter(Boolean).join(' · ');
   const head = `**${escapeMarkdown(season)}** signups are ${open ? 'open' : 'closed'}: ${rows.length} player${rows.length === 1 ? '' : 's'}.${onTeam ? ` ${onTeam} can't be drafted yet because they're on a roster now.` : ''}`;
   const list = rows.map((r) => escapeMarkdown(line(r))).join('\n');
   if (head.length + list.length < 1900) return say(`${head}\n${list}`.trim());

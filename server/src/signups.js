@@ -6,6 +6,7 @@ import { createSettings } from './settings.js';
 import { finalRatings } from './star-votes.js';
 
 export const POSITIONS = ['Goalkeeper', 'Fielder', 'Offense', 'Defense', 'Anywhere']; // Fielder = offense or defense
+export const BACKUPS = POSITIONS.filter((p) => p !== 'Anywhere');
 export const OWNED = { No: 'No', FBL: 'Yes, in FBL', Other: 'Yes, in another league', Both: 'Yes, in FBL and another league' };
 export const EXPERIENCE = ['New', 'Some', 'Veteran'];
 const NOTE_MAX = 100;
@@ -45,14 +46,15 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     const applied = id ? await application(id) : null;
     return {
       form: 2, // old names, Fielder and owner applications work here
+      backups: true, // a signup can name a second position
       open,
       season,
       count: all.length,
       blocked: id ? await blocked(id) : null,
-      mine: mine ? { position: mine.position, experience: mine.experience, note: mine.note, oldNames: oldNamesOf(mine), at: Number(mine.created_at) } : null,
+      mine: mine ? { position: mine.position, backup: mine.backup ?? null, experience: mine.experience, note: mine.note, oldNames: oldNamesOf(mine), at: Number(mine.created_at) } : null,
       teams: await ownableTeams(), // the teams an owner application can name
       owner: { mine: applied && { picks: applied.picks, owned: applied.owned, where: applied.where, why: applied.why, roster: applied.roster, at: applied.at } },
-      players: all.slice(0, LIST_MAX).map((r) => ({ id: r.roblox_user_id, name: r.player_name, position: r.position, experience: r.experience, stars: stars.get(r.roblox_user_id) ?? null })),
+      players: all.slice(0, LIST_MAX).map((r) => ({ id: r.roblox_user_id, name: r.player_name, position: r.position, backup: r.backup ?? null, experience: r.experience, stars: stars.get(r.roblox_user_id) ?? null })),
       rated, // the board's star ratings for this season are final
     };
   }
@@ -64,8 +66,11 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     return (await db('teams').whereNotNull('code').orderBy('name')).filter((t) => t.active || !past[t.code]?.folded).map((t) => t.code);
   }
 
-  /** Sign up, or change a signup. Sending the same one twice is safe. Without oldNames, the saved ones stay. */
-  async function add({ user, name, position, experience, note, oldNames } = {}) {
+  /**
+   * Sign up, or change a signup. Sending the same one twice is safe. Left out, oldNames and backup stay as saved, so an
+   * older hub can't wipe them. An empty backup takes it away (Roblox can't send null).
+   */
+  async function add({ user, name, position, experience, note, oldNames, backup } = {}) {
     const { season, open } = await round();
     if (!open) throw new LeagueError('signups_closed', `Signups for ${season} aren't open.`);
     const id = String(user ?? '');
@@ -73,6 +78,8 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     if (!/^\d{1,20}$/.test(id)) throw new LeagueError('bad_request', 'Missing user.');
     if (!isName(player)) throw new LeagueError('bad_player', 'Give a valid Roblox username.');
     if (!POSITIONS.includes(position)) throw new LeagueError('bad_request', `Choose a position: ${POSITIONS.join(', ')}.`);
+    if (backup && !BACKUPS.includes(backup)) throw new LeagueError('bad_request', `Choose a backup position: ${BACKUPS.join(', ')}.`);
+    if (backup && backup === position) throw new LeagueError('bad_request', 'Choose a backup that is different from your position.');
     if (!EXPERIENCE.includes(experience)) throw new LeagueError('bad_request', `Choose your experience: ${EXPERIENCE.join(', ')}.`);
     const text = clean(note);
     if (oldNames !== undefined && oldNames !== null && !Array.isArray(oldNames)) throw new LeagueError('bad_request', 'oldNames must be a list.');
@@ -85,10 +92,12 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     if (why) throw new LeagueError('forbidden', why);
     if (!(await db('account_links').where({ roblox_user_id: id }).first())) throw new LeagueError('not_linked', 'Link your Discord first, then sign up.');
     const before = await find(id);
+    const second = backup === undefined ? before?.backup : backup;
     const had = oldNamesOf(before);
     const names = oldNames === undefined || oldNames === null ? had : [...typed.values()];
     const at = now();
-    const row = { player_name: player, position, experience, note: text || null, old_names: JSON.stringify(names), updated_at: at };
+    // Someone who plays anywhere needs no backup, and a saved one goes when it becomes the first choice.
+    const row = { player_name: player, position, backup: position === 'Anywhere' || second === position ? null : second || null, experience, note: text || null, old_names: JSON.stringify(names), updated_at: at };
     await db.transaction(async (trx) => {
       await trx('signups').insert({ round: season, roblox_user_id: id, created_at: at, ...row }).onConflict(['round', 'roblox_user_id']).merge(row);
       await trx('player_positions').insert({ roblox_user_id: id, position, updated_at: at }).onConflict('roblox_user_id').merge();
