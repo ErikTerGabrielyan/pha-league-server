@@ -137,6 +137,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
       stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
+      statsPages: ['best', 'awards'], // what /v1/stats answers beyond its first version; a hub shows only what is listed
     };
   }
 

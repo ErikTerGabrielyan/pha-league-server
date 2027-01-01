@@ -54,7 +54,8 @@ Everything one Front Office screen needs, for one player.
     "request": { "oldName": "OtherOld", "status": "pending", "at": 1767225600000 }   // "pending" | "declined", or null
   },
   "venues": { "next": 12, "arenas": [], "facilities": [] },  // open servers and team facilities, see VENUES-API.md
-  "stats": true                 // player pages, leaders and award races are at /v1/stats, see STATS-API.md
+  "stats": true,                // player pages, leaders and award races are at /v1/stats, see STATS-API.md
+  "statsPages": ["best", "awards"] // stats pages added after the first version; missing on older servers
 }
 ```
 
