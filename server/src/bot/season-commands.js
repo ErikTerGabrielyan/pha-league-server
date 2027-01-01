@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AttachmentBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { config } from '../config.js';
+import { syncTeamRoles } from './team-roles.js';
 import { theme } from './theme.js';
 
-export async function handleNewSeason(interaction, { league }) {
+export async function handleNewSeason(interaction, { league, linking = null }) {
   const name = interaction.options.getString('name', true);
   const number = interaction.options.getInteger('number') ?? undefined;
   const cap = interaction.options.getNumber('cap') ?? undefined;
@@ -30,7 +31,25 @@ export async function handleNewSeason(interaction, { league }) {
         `Season ${r.previous} and older stay in the history on the website.`,
       ].join('\n'),
     );
-  return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+  await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+  if (!linking || !interaction.guild) return;
+
+  // Last season's players and owners lose the roles of teams they aren't on any more.
+  const people = [...r.roster, ...r.owners.filter((o) => !r.roster.some((p) => p.robloxUserId === o.id)).map((o) => ({ robloxUserId: o.id, name: null }))];
+  const notes = new Set(), unlinked = [];
+  let changed = 0;
+  for (const p of people) {
+    const done = await syncTeamRoles(interaction.guild, { league, linking }, p).catch(() => ({ notes: [`I couldn't change the roles of ${p.name ?? p.robloxUserId}`], changed: 0, linked: true }));
+    if (!done.linked) unlinked.push(p.name ?? `Roblox user ${p.robloxUserId}`);
+    if (done.changed) changed++;
+    for (const n of done.notes) notes.add(n);
+  }
+  const text = [
+    `Team roles now match the new season. Changed for **${changed}** ${changed === 1 ? 'person' : 'people'}.`,
+    ...(unlinked.length ? [`These haven't linked Discord, so check their team roles by hand: ${unlinked.join(', ')}`] : []),
+    ...[...notes].map((n) => `• ${n}`),
+  ].join('\n');
+  return interaction.followUp({ content: text.slice(0, 1990), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 }
 
 function toPlain(m) {

@@ -106,6 +106,7 @@ export function createOffice(db, league, linking, opts = {}) {
 
   async function setOwner({ team, robloxUserId }) {
     const t = await league.getTeam(team);
+    const before = (await db('teams').where({ code: t.code }).first()).owner_roblox_id;
     await db.transaction(async (trx) => {
       await trx('teams').where({ code: t.code }).update({ owner_roblox_id: robloxUserId ? String(robloxUserId) : null });
       // Where rosters carry an owner spot (FBL), it moves with the ownership.
@@ -118,7 +119,7 @@ export function createOffice(db, league, linking, opts = {}) {
         if (next) await trx('roster').where({ id: next.id }).update({ role: 'OWN' });
       }
     });
-    return { team: t, ownerRobloxId: robloxUserId ? String(robloxUserId) : null };
+    return { team: t, ownerRobloxId: robloxUserId ? String(robloxUserId) : null, previous: before ? String(before) : null };
   }
 
   // ---------------------------------------------------------------- schedule
@@ -373,8 +374,8 @@ export function createOffice(db, league, linking, opts = {}) {
     if (!link) throw new LeagueError('not_linked', "That player hasn't linked their Discord yet, so they can't be signed.");
     if (link.linkType === 'alt') throw new LeagueError('alt_account', "That's an alt account. Offer the player's main account instead.");
     const { number: season } = await league.currentSeason();
-    const onTeam = await db('roster').where({ season, roblox_user_id: rid }).whereNull('left_at').first();
-    if (onTeam) throw new LeagueError('on_team', `${onTeam.player_name} is already on ${onTeam.team}.`);
+    const onTeam = await league.teamOf(link);
+    if (onTeam) throw new LeagueError('on_team', `${link.robloxUsername} is already on ${onTeam.code}.`);
     await expireOld();
     if (await db('offers').where({ kind: 'sign', to_player: rid, from_team: t.code, status: 'pending' }).first()) {
       throw new LeagueError('duplicate', `${t.name} already has an offer out to ${link.robloxUsername}.`);
@@ -592,7 +593,6 @@ export function createOffice(db, league, linking, opts = {}) {
         throw new LeagueError('over_cap', `${(await league.getTeam(o.from_team)).name} don't have room under the star cap right now. They've been told, and the offer stays open until it runs out.`);
       });
       for (const r of result.released) emit('transaction', { kind: 'release', result: r, robloxUserId: r.robloxUserId, player: r.transaction.player, via: 'offer' });
-      await db('offers').where({ kind: 'sign', to_player: o.to_player, status: 'pending' }).whereNot({ id: o.id }).update({ status: 'void', responded_at: now() });
       emit('transaction', { kind: 'sign', result, robloxUserId: o.to_player, player: p.name, via: 'offer' });
       message = `You signed with ${result.team.name}!`;
     } else if (o.kind === 'trade') {
@@ -708,9 +708,11 @@ export function createOffice(db, league, linking, opts = {}) {
 
   async function freeAgents() {
     const { number: season } = await league.currentSeason();
-    const onTeams = new Set((await db('roster').where({ season }).whereNull('left_at').whereNotNull('roblox_user_id').select('roblox_user_id')).map((r) => r.roblox_user_id));
+    const spots = await db('roster').where({ season }).whereNull('left_at').select('roblox_user_id', 'player_key');
+    const onTeams = new Set(spots.map((r) => r.roblox_user_id).filter(Boolean));
+    const byName = new Set(spots.filter((r) => !r.roblox_user_id).map((r) => r.player_key)); // signed before anybody knew their ID
     const mains = await db('account_links').where({ link_type: 'main' }).select('roblox_user_id', 'roblox_username', 'linked_at');
-    return mains.filter((m) => !onTeams.has(String(m.roblox_user_id))).map((m) => ({ robloxUserId: String(m.roblox_user_id), name: m.roblox_username, linkedAt: n(m.linked_at) }));
+    return mains.filter((m) => !onTeams.has(String(m.roblox_user_id)) && !byName.has(String(m.roblox_username).trim().toLowerCase())).map((m) => ({ robloxUserId: String(m.roblox_user_id), name: m.roblox_username, linkedAt: n(m.linked_at) }));
   }
 
   async function recentTransactions(limit = 20) {

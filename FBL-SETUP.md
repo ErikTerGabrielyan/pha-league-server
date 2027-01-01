@@ -40,7 +40,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 - Every team in the league's history, the Season 30 data and earlier seasons, Test Season 0 with its 14 games up to December 12, and current rosters.
 - Six active teams. Winnipeg Snowpiercers is folded (#transactions, December 20). Its history is kept.
 - Northern Nightmares has the two players posted in #transactions on December 15.
-- Team owners come from the owner spot on each roster. Change one with `/team-owner`.
+- Team owners come from the owner spot on each roster. Change one with `/team-owner`, which also moves the team's Discord role.
+- Team roles follow the league: whoever is on a team or owns it has its role, and loses it when they leave. This needs a linked Discord account and the bot's role above the team roles.
 
 ## How it differs from PHA
 - Bloxlink gives verified players the **Flickballers** role on `/verify`, so the bot doesn't hand it out. There is no Free Agent or Signed Player role; set `FREE_AGENT_ROLE_NAME` or `SIGNED_ROLE_NAME` if FBL adds them.
@@ -70,7 +71,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Ping teams before games, with check-in | `/reminders on channel:#...` (then `/reminders status`) |
 | See who's coming, or who didn't show | `/reminders checkins` |
 | Load past results | `/import-results channel:#league-games` |
-| Start a real season | `/new-season`. Leave `number` empty: the history already has a season 1, and used numbers are refused. `clear_owners:true` starts with no team owners |
+| Start a real season | `/new-season`. Leave `number` empty: the history already has a season 1, and used numbers are refused. `clear_owners:true` starts with no team owners. Last season's team roles come off in Discord, and the reply lists anyone who hasn't linked |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
 | Save a copy of the league | `/backup now` |
 | Go back to a saved copy | `/backup restore` |

@@ -5,6 +5,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { moveOf, postMove, postSignup, tradeMoves } from './move-bars.js';
+import { syncTeamRoles } from './team-roles.js';
 import { theme } from './theme.js';
 
 const ts = (ms, style = 'F') => (ms ? `<t:${Math.floor(ms / 1000)}:${style}>` : 'TBD');
@@ -31,29 +32,14 @@ async function send(client, channelId, payload) {
   return null;
 }
 
-/** Give/take team, Free Agent and Signed Player roles for a linked player. */
-async function syncMemberRoles(client, linking, robloxUserId, { addTeamName, removeTeamName }) {
+/** Put a player's roles right after a move. A post must never fail because of them. */
+async function syncMemberRoles(client, ctx, robloxUserId) {
   if (!robloxUserId || !config.discordGuildId) return;
-  const link = await linking.getLinkByRoblox(String(robloxUserId));
-  if (!link) return;
   try {
-    const guild = await client.guilds.fetch(config.discordGuildId);
-    const member = await guild.members.fetch(link.discordUserId);
-    const byName = (name) => (name ? guild.roles.cache.find((r) => r.name === name) : null);
-    const fa = byName(config.freeAgentRoleName);
-    const signed = byName(config.signedRoleName);
-    const reason = `${config.leagueShort} roster move`;
-    if (removeTeamName && byName(removeTeamName)) await member.roles.remove(byName(removeTeamName), reason).catch(() => {});
-    if (addTeamName) {
-      if (byName(addTeamName)) await member.roles.add(byName(addTeamName), reason).catch(() => {});
-      if (fa) await member.roles.remove(fa, reason).catch(() => {});
-      if (signed) await member.roles.add(signed, reason).catch(() => {});
-    } else if (removeTeamName) {
-      if (fa) await member.roles.add(fa, reason).catch(() => {});
-      if (signed) await member.roles.remove(signed, reason).catch(() => {});
-    }
+    const { notes } = await syncTeamRoles(await client.guilds.fetch(config.discordGuildId), ctx, { robloxUserId });
+    for (const n of notes) ctx.logger?.warn?.(`[bot] roles of ${robloxUserId}: ${n}`);
   } catch {
-    /* member left the server, or roles are above the bot */
+    /* Discord is having trouble */
   }
 }
 
@@ -111,7 +97,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
     try {
       if (ev.kind === 'sign') {
         const { team, stars, transaction } = ev.result;
-        await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
+        await syncMemberRoles(client, { league, linking, logger }, ev.robloxUserId);
         const embed = new EmbedBuilder()
           .setColor(hex(team.primary))
           .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
@@ -124,22 +110,22 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
         await postSignup(client, ev, bars);
       } else if (ev.kind === 'draft') {
         const { team } = ev.result;
-        if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
+        if (ev.robloxUserId) await syncMemberRoles(client, { league, linking, logger }, ev.robloxUserId);
         if (!(await settings?.cardReplacesPost(ev))) await postPlainPick(client, ev, bars);
       } else if (ev.kind === 'draft_undo') {
-        if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: ev.team.name });
+        if (ev.robloxUserId) await syncMemberRoles(client, { league, linking, logger }, ev.robloxUserId);
         await send(client, config.transactionsChannelId, {
           embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  DRAFT` }).setTitle(`Pick ${ev.overall} was taken back`).setDescription(`${ev.player} is available again`).setFooter({ text: theme.footer }).setTimestamp()],
         });
       } else if (ev.kind === 'release') {
         const { team, transaction } = ev.result;
-        await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: team.name });
+        await syncMemberRoles(client, { league, linking, logger }, ev.robloxUserId);
         const embed = new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  RELEASE` }).setTitle(`${team.name} release ${ev.player}`).setDescription('Back to free agency').setFooter({ text: theme.footer }).setTimestamp();
         await postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId)], bars);
       } else if (ev.kind === 'trade') {
         const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
         for (const m of ev.result.moved) {
-          await syncMemberRoles(client, linking, m.robloxUserId, { addTeamName: teams[m.to]?.name, removeTeamName: teams[m.from]?.name });
+          await syncMemberRoles(client, { league, linking, logger }, m.robloxUserId);
         }
         const lines = ev.result.transactions.map((t) => `**${t.player}** → ${teams[t.to_team]?.name ?? t.to_team}`).join('\n');
         const embed = new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  TRADE` }).setTitle('Trade completed').setDescription(lines).setFooter({ text: theme.footer }).setTimestamp();
@@ -362,7 +348,7 @@ export async function handleSchedule(interaction, { office, league }) {
   }
 }
 
-export async function handleTeamOwner(interaction, { office, linking }) {
+export async function handleTeamOwner(interaction, { office, league, linking }) {
   const team = interaction.options.getString('team', true);
   const member = interaction.options.getUser('member');
   const rid = interaction.options.getString('roblox_id');
@@ -374,7 +360,13 @@ export async function handleTeamOwner(interaction, { office, linking }) {
       if (!id) throw new LeagueError('not_linked', `<@${member.id}> hasn't linked a Roblox account yet.`);
     }
     const r = await office.setOwner({ team, robloxUserId: id || null });
-    return interaction.reply({ content: id ? `${r.team.name}'s owner is now Roblox user \`${id}\`.` : `${r.team.name} has no owner now.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    // The team's role goes with the ownership. Somebody who is still on the roster keeps it.
+    const notes = new Set();
+    for (const who of new Set([r.previous, r.ownerRobloxId].filter(Boolean))) {
+      const done = await syncTeamRoles(interaction.guild, { league, linking }, { robloxUserId: who }).catch(() => ({ notes: [`I couldn't change the roles of Roblox user ${who}`], linked: true }));
+      for (const n of done.linked ? done.notes : [`Roblox user ${who} hasn't linked Discord, so their roles are as they were`]) notes.add(n);
+    }
+    return interaction.reply({ content: [id ? `${r.team.name}'s owner is now Roblox user \`${id}\`.` : `${r.team.name} has no owner now.`, ...[...notes].map((n) => `• ${n}`)].join('\n'), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   } catch (err) {
     if (!(err instanceof LeagueError)) throw err;
     return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });

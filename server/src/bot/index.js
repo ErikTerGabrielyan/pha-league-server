@@ -57,9 +57,9 @@ async function applyMemberUpdates(interaction, link, league, logger) {
 
   const roleNames = [config.linkedRoleName];
   if (link.linkType === 'main') {
-    // Someone already on a roster gets their team's role, not Free Agent.
-    const team = league ? await league.teamOf(link).catch(() => null) : null;
-    if (team) roleNames.push(team.name, config.signedRoleName);
+    // Someone already on a roster, or who owns a team, gets that team's role, not Free Agent.
+    const teams = league ? await league.teamsOf(link).catch(() => []) : [];
+    if (teams.length) roleNames.push(...teams.map((t) => t.name), config.signedRoleName);
     else roleNames.push(config.freeAgentRoleName);
   }
   for (const name of roleNames.filter(Boolean)) {
@@ -346,7 +346,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
-      if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
+      if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league, linking });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
       if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
       if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
@@ -368,11 +368,15 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
       if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
       if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
-      if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });
+      if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, league, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
-      if (leagueHandler) return await leagueHandler(interaction, { linking, league, media, settings });
+      if (leagueHandler) {
+        await leagueHandler(interaction, { linking, league, media, settings });
+        office?.announce('transaction', { kind: 'staff' }); // posted already; the Transfer Portal and trade block still have to look
+        return;
+      }
     } catch (err) {
       logger.error(`[bot] /${interaction.commandName} failed`, err);
       const payload = { content: 'Something went wrong on the league server. Try again in a minute.', embeds: [] };

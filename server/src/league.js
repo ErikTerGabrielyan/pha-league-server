@@ -181,6 +181,7 @@ export function createLeague(db, opts = {}) {
     let copied = 0;
     let owners = [];
     let offers = 0;
+    const roster = await db('roster').where({ season: cur.number }).whereNull('left_at').select('roblox_user_id', 'player_name');
     await db.transaction(async (trx) => {
       const existing = await trx('seasons').where({ number: n }).first();
       if (!(existing?.is_test && test) && (await seasonUsed(n, trx))) {
@@ -212,7 +213,7 @@ export function createLeague(db, opts = {}) {
     });
     // Ratings the board voted on before this season started.
     const rated = test ? 0 : await applyStars(db, { number: n, name: label }, { onlyNew: true });
-    return { number: n, name: label, cap: starCap, copied, rated, previous: cur.number, test: !!test, owners, ownersCleared: !!clearOwners, offersWithdrawn: offers };
+    return { number: n, name: label, cap: starCap, copied, rated, previous: cur.number, test: !!test, owners, ownersCleared: !!clearOwners, offersWithdrawn: offers, roster: roster.map((r) => ({ robloxUserId: r.roblox_user_id, name: r.player_name })) };
   }
 
   async function listTeams(trx = db, { all = false } = {}) {
@@ -265,6 +266,14 @@ export function createLeague(db, opts = {}) {
       (await db('roster').where({ season, roblox_user_id: String(robloxUserId) }).whereNull('left_at').first()) ??
       (await db('roster').where({ season, player_key: keyOf(robloxUsername) }).whereNull('roblox_user_id').whereNull('left_at').first());
     return spot ? getTeam(spot.team) : null;
+  }
+
+  /** Every team somebody is on or owns now. */
+  async function teamsOf(link) {
+    const on = await teamOf(link);
+    const owned = await db('teams').where({ owner_roblox_id: String(link.robloxUserId), active: true }).select('code');
+    const codes = new Set([on?.code, ...owned.map((t) => t.code)].filter(Boolean));
+    return (await listTeams()).filter((t) => codes.has(t.code));
   }
 
   async function lastStars(season, playerName, trx = db) {
@@ -322,7 +331,8 @@ export function createLeague(db, opts = {}) {
     const { number: season, cap } = await currentSeason();
 
     return db.transaction(async (trx) => {
-      const existing = await trx('roster').where({ season, player_key: keyOf(player) }).whereNull('left_at').first();
+      // By ID too: they may have changed their username since they signed.
+      const existing = await trx('roster').where({ season }).whereNull('left_at').where((q) => (robloxUserId ? q.where({ player_key: keyOf(player) }).orWhere({ roblox_user_id: String(robloxUserId) }) : q.where({ player_key: keyOf(player) }))).first();
       if (existing) {
         throw new LeagueError('on_team', `${existing.player_name} is already on ${existing.team}. Release or trade them first.`);
       }
@@ -357,6 +367,8 @@ export function createLeague(db, opts = {}) {
         role,
         joined_at: now(),
       }).returning('id');
+      // Every other offer to them is off, however they signed: an accepted offer, the draft or staff.
+      if (robloxUserId) await trx('offers').where({ kind: 'sign', to_player: String(robloxUserId), status: 'pending' }).update({ status: 'void', responded_at: now() });
       const type = draft ? 'DRAFT' : role === 'P' ? 'SIGN' : 'HIRE';
       const note = draft
         ? `Round ${draft.round}, pick ${draft.overall} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
@@ -1090,6 +1102,7 @@ export function createLeague(db, opts = {}) {
     removeTeam,
     listTeams,
     teamOf,
+    teamsOf,
     getTeam,
     activeRoster,
     findActive,
