@@ -406,6 +406,13 @@ export function createOffice(db, league, linking, opts = {}) {
     };
     await check(give, from.code);
     await check(get, to.code);
+    // Say so now if it can't fit, not when the other team presses Accept.
+    const [mine, theirs] = [await league.teamSummary(from.code), await league.teamSummary(to.code)];
+    const sum = (roster, ids) => roster.filter((r) => ids.includes(String(r.robloxUserId))).reduce((a, r) => a + (r.stars ?? 0), 0);
+    const [out, into] = [sum(mine.roster, give), sum(theirs.roster, get)];
+    for (const [t, total] of [[mine, mine.used - out + into], [theirs, theirs.used - into + out]]) {
+      if (total > t.cap) throw new LeagueError('over_cap', `${t.team.name} would be at ${total}★ after this trade, over the ${t.cap}★ cap.`);
+    }
     await assertRoom(from.code);
     for (const o of await db('offers').where({ kind: 'trade', from_team: from.code, to_team: to.code, status: 'pending' })) {
       const p = parse(o.payload);

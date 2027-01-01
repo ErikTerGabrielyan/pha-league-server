@@ -104,7 +104,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 |---|---|---|---|
 | `offer_sign` | `playerId`, `stars`? (staff only; owners' offers use the player's rating), `role`? (`P`/`HC`/`AHC`), `fromTeamId`? | owner/coach, staff | Pending offer; the bot DMs the player Accept/Decline buttons. |
 | `release` | `playerId` | owner/coach of that team, staff | Released right away; posts to #transactions. |
-| `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. |
+| `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. Refused with `over_cap` if either team would be over the star cap afterwards. |
 | `offer_move` | `gameId`, `at` or `postpone: true`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. `postpone` asks to put the game off without a new time. For a postponed game, `at` offers its new time. If the other team already asked, this answers them with another time. |
 | `counter` | `offerId`, `at` or `postpone: true` | whoever has `canAnswer` on a move or game request | Answers with another time. The old request closes and a new one goes the other way, as many rounds as it takes. |
 | `offer_game` | `teamId`, `at`, `venue`?, `fromTeamId`? | owner/coach, staff | Pending request for the other team. Accepting puts the game on the schedule with the asking team at home. |

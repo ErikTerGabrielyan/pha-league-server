@@ -125,6 +125,26 @@ test('trade offer: the other team answers and players swap', async () => {
   assert.deepEqual(h.teams.find((t) => t.id === 'NYH').players.map((p) => p.id), ['200']);
 });
 
+test('a trade that would put either team over the cap is refused when it is offered', async () => {
+  const over = async (cap, body, words) => {
+    await league.setCap(cap);
+    const r = await act({ action: 'offer_trade', ...body });
+    const text = await r.text();
+    assert.equal(r.status, 400, text);
+    assert.match(JSON.parse(text).message, words);
+  };
+  // DCP has HammerHank (3), NYH has FreeAgentFred (4).
+  await over(3, { user: '100', teamId: 'NYH', giveIds: ['400'], getIds: ['200'] }, /DC Phantoms would be at 4★ after this trade, over the 3★ cap/);
+  await over(5, { user: '100', teamId: 'NYH', giveIds: ['400'], getIds: [] }, /New York Hammers would be at 7★ after this trade, over the 5★ cap/);
+  assert.equal((await db('offers').where({ kind: 'trade', status: 'pending' })).length, 0);
+  // Exactly at the cap is fine.
+  await league.setCap(4);
+  const r = await act({ user: '100', action: 'offer_trade', teamId: 'NYH', giveIds: ['400'], getIds: ['200'] });
+  assert.equal(r.status, 200, await r.clone().text());
+  await office.withdrawOffer({ id: (await db('offers').where({ kind: 'trade', status: 'pending' }).first()).id, actor: { robloxUserId: '100' } });
+  await league.setCap(10);
+});
+
 test('move request: the other team accepts and the game moves; staff schedule from Discord', async () => {
   const start = Date.now() + 3 * 86400000;
   const game = await office.scheduleGame({ home: 'DCP', away: 'NYH', startsAt: start, actor: { staff: true } });
