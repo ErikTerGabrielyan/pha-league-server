@@ -66,7 +66,7 @@ test('/check-setup lists what is missing', async () => {
     members: { me: { permissions: { has: () => true }, roles: { highest: { position: top } } } },
     roles: { cache: Object.assign([...roles], {}) },
     channels: {
-      cache: ['looking-for-team', 'looking-for-players'].map((name) => ({ id: name, name, type: 0, permissionsFor: () => ({ has: () => true }) })),
+      cache: ['looking-for-team', 'looking-for-players', 'trade-block'].map((name) => ({ id: name, name, type: 0, permissionsFor: () => ({ has: () => true }) })),
       fetch: async (id) => ({ id, permissionsFor: () => ({ has: (b) => can.includes(b) }) }),
     },
   });

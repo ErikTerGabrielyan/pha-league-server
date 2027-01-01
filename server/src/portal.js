@@ -18,6 +18,7 @@ export const SHOWS = { season: 'This season', career: 'Career', best: 'Best seas
 export const LOOKS = {
   lft: ['lights', 'rays', 'confetti', 'chevrons', 'streaks', 'pic:goal', 'pic:corner', 'pic:hall'],
   lfp: ['stripes', 'playbook', 'slash', 'streaks', 'chevrons', 'pic:walkway', 'pic:goalmouth', 'pic:stadium'],
+  block: ['slash', 'streaks', 'chevrons', 'rays', 'stripes'], // the trade block (trade-block.js), in the team's colors
 };
 export const anyLook = (kind, not = null) => {
   const list = LOOKS[kind].filter((l) => l !== not);

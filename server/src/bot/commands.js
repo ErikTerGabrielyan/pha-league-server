@@ -474,6 +474,14 @@ export const commandDefinitions = [
     .addStringOption(myTeamOption),
 
   new SlashCommandBuilder()
+    .setName('trade-block')
+    .setDescription('Players that teams are open to trading')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('add').setDescription('Owners and coaches: put one of your players on the block').addStringOption((o) => o.setName('player').setDescription('Your player').setRequired(true).setAutocomplete(true)).addStringOption((o) => o.setName('message').setDescription('What you want back, no links').setMaxLength(NOTE_MAX)))
+    .addSubcommand((s) => s.setName('remove').setDescription('Owners and coaches: take one of your players off the block').addStringOption((o) => o.setName('player').setDescription('Your player').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('list').setDescription('Show everybody on the block')),
+
+  new SlashCommandBuilder()
     .setName('portal')
     .setDescription('Staff: the Transfer Portal')
     .setContexts(InteractionContextType.Guild)

@@ -90,6 +90,9 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
     add(!problem, problem ? `/${kind} can't post: ${problem}` : `/${kind} posts in <#${channel.id}>`);
   }
 
+  const blocks = portalChannel(guild, 'block');
+  add(!blocks.problem, blocks.problem ? `The trade block can't post: ${blocks.problem}` : `The trade block posts in <#${blocks.channel.id}>`);
+
   const linkIn = linkChannels(guild, cfg);
   if (linkIn.length) add(true, `/link only works in ${linkIn.map((c) => `<#${c.id}>`).join(' and ')}`);
   else if (cfg.linkChannelId || cfg.linkChannelName) add(false, `I can't find ${cfg.linkChannelId ? 'the link channel' : `#${cfg.linkChannelName}`}, so /link works in every channel`);

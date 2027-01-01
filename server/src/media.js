@@ -447,13 +447,14 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     }
   }
 
-  /** The picture for one Transfer Portal post (portal.js): { kind, team, note, background, card }. The caller deletes it. */
+  /** The picture for one Transfer Portal post (portal.js), or a player on the trade block (kind "block", trade-block.js): { kind, team, note, background, card }. The caller deletes it. */
   async function renderPortal({ kind, team, note, background, card }) {
     const look = (config.robloxLookup !== false && load('avatars.js')) || { headshots: async (list) => list.map(() => null) };
     const data = { kind, logo: config.leagueShort.toUpperCase() === 'FBL', note, background: background.startsWith('pic:') ? { src: `../assets/post-backgrounds/${background.slice(4)}.jpg` } : background };
-    if (kind === 'lft') {
+    if (kind !== 'lfp') {
       const [avatar] = await look.headshots([{ id: card.playerId, name: card.name }], { body: true });
       Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors });
+      if (team) data.team = teamLook((await league.listTeams(db, { all: true })).find((x) => x.code === team)); // the trade block
     } else {
       const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);
       const faces = await look.headshots([card.owner, ...card.people].filter(Boolean));

@@ -87,6 +87,7 @@ Everything one Front Office screen needs, for one player.
       "who": [{ "id": "789", "name": "FreeAgentFred", "stars": 3, "at": 1767225600000 }] }],  // only for the people who run that team
     "me": { "lft": { "can": false, "why": "You can post once a week. ...", "nextAt": 1767830400000, "postId": 3 }, "lfp": { "can": true, "postId": null } }
   },
+  "tradeBlock": [{ "playerId": "456", "teamId": "DCP", "at": 1767225600000, "note": "Looking for a goalie" }],  // players teams are open to trading, newest first. Names and stars are in teams[].players. Missing on older servers
   "stats": true                 // player pages, leaders and award races are at /v1/stats, see STATS-API.md
 }
 ```
@@ -124,6 +125,8 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `lfp_post` | `positions[]` (`Goalkeeper`/`Fielder`/`Offense`/`Defense`), `note`?, `fromTeamId`? | owner/coach | The same for a team, in #looking-for-players. Once in 24 hours per person, up for 7 days. Takes the place of the team's last post. |
 | `portal_close` | `postId` | whoever posted it, the team's owner/coaches, staff | Post taken down. The limit still counts. |
 | `interest`, `interest_withdraw` | `postId` of a team's post | linked free agents who run no team | The team's owner and coaches see who it is and get a DM the first time. To answer, they use `offer_sign`. |
+| `block_add` | `playerId`, `note`? (up to 120 characters, no links) | owner/coach of that player's team, staff | On the trade block, and posted in #trade-block. They come off by themselves when they leave the team. Owners can't be listed. |
+| `block_remove` | `playerId` | the same | Off the trade block. |
 | `facility_uninvite` | `guestId`, `teamId`? | anyone on that team, staff | Invite taken back. |
 
 `fromTeamId` is only needed when someone manages more than one team, or for staff acting for a team.
@@ -146,7 +149,8 @@ Error codes: `bad_request` 400 (also the default for rule errors such as cap or 
 - `/signups list|open|close|remove|owners` runs season signups (staff). Closing makes the list the draft pool. `owners` reads the applications to own a team.
 - `/star-votes status|close|reopen` runs the board's star vote (staff). Closing it makes each average, to the nearest half star, that player's rating for the season.
 - `/lft` and `/lfp` show a preview with a random background and post it in the channels named `#looking-for-team` and `#looking-for-players` (the bot needs View Channel, Send Messages, Embed Links and Attach Files there). Posts made in the hub go there too. Notes written in Discord haven't been through Roblox's text filter, so a Roblox place must filter every `note` before showing it. A post comes down by itself when the player joins a team.
-- `/portal status|remove` shows where posts go and takes one down (staff). `/check-setup` checks the two channels.
+- `/trade-block add|remove|list` is the same trade block. Each player gets a post in the channel named `#trade-block` (same permissions as above), with a button that offers a trade for them. Its notes need Roblox's text filter too. Putting a player back on within a day changes their last post and sends no new one.
+- `/portal status|remove` shows where posts go and takes one down (staff). `/check-setup` checks these channels.
 - `/cap stars` sets every team's star cap for the current season (staff).
 
 Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.

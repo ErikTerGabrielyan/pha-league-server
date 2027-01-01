@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <link rel="stylesheet" href="base.css">
 <!-- One Transfer Portal post, 1200 by 675: a free agent looking for a team (kind "lft") or a team looking for
-     players (kind "lfp"). The background is a texture or a picture from LOOKS, in the team's colors or FBL's.
+     players (kind "lfp"), or a player on a team's trade block (kind "block"). The background is a texture or a picture from LOOKS, in the team's colors or FBL's.
      Data: src/media.js renderPortal(). -->
 <style>
   #card { position: relative; isolation: isolate; width: 1200px; height: 675px; overflow: hidden; background: #141414; font-family: "Barlow"; }
@@ -120,10 +120,10 @@ function player() {
   return `<div class="body">${d.avatar ? `<img data-body src="${E(d.avatar)}">` : nobody}</div>
     <div class="plate"></div>${round}
     <div class="in">
-      <div class="tag">LOOKING FOR TEAM</div>
+      <div class="tag">${d.kind === "block" ? "ON THE TRADE BLOCK" : "LOOKING FOR TEAM"}</div>
       ${fitted(d.player, "name")}
       ${rating(d.stars)}
-      <div class="spots"><div class="spot">${E(d.position)}</div>${d.backup ? `<div class="spot more"><small>Backup</small>${E(d.backup)}</div>` : ""}</div>
+      <div class="spots">${d.kind === "block" ? `<div class="spot more">${E([t.city, t.name].filter(Boolean).join(" "))}</div>` : ""}${d.position ? `<div class="spot">${E(d.position)}</div>` : ""}${d.backup ? `<div class="spot more"><small>Backup</small>${E(d.backup)}</div>` : ""}</div>
       <div class="table"><div class="cap"><b>${E(s.title)}</b><span>${E(s.side || "")}</span></div>
         ${s.cells?.length ? `<div class="cells">${s.cells.map(([v, l]) => `<div><b>${E(v)}</b><small>${E(l)}</small></div>`).join("")}</div>` : `<div class="lines">${(s.lines || []).map(E).join("<br>")}</div>`}
       </div>

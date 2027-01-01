@@ -13,24 +13,25 @@ import { isStaff } from './office-bot.js';
 import { theme } from './theme.js';
 
 export const CHANNELS = { lft: 'looking-for-team', lfp: 'looking-for-players' };
+const NAMES = { ...CHANNELS, block: 'trade-block' };
 const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const PREVIEW_MS = 14 * 60_000; // Discord lets the bot change a private reply for 15 minutes
 const REDRAWS = 5;
 const SWEEP_MS = 10 * 60_000;
-const quiet = { parse: [] };
+export const quiet = { parse: [] };
 const time = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 
 /** Where a kind of post goes: { channel, problem }. problem says what staff need to do, or is null. */
 export function portalChannel(guild, kind) {
-  const channel = guild?.channels?.cache?.find((c) => TEXT.includes(c.type) && plain(c.name) === CHANNELS[kind]) ?? null;
-  if (!channel) return { channel, problem: `there is no #${CHANNELS[kind]} channel I can see` };
+  const channel = guild?.channels?.cache?.find((c) => TEXT.includes(c.type) && plain(c.name) === NAMES[kind]) ?? null;
+  if (!channel) return { channel, problem: `there is no #${NAMES[kind]} channel I can see` };
   const perms = channel.permissionsFor(guild.members.me);
   const lacks = FILE_NEEDS.filter(([, bit]) => !perms?.has(bit)).map(([name]) => name);
   return { channel, problem: lacks.length ? `I need ${lacks.join(', ')} in <#${channel.id}>` : null };
 }
 
-const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label.slice(0, 80)).setStyle(style);
-const row = (...b) => new ActionRowBuilder().addComponents(...b);
+export const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label.slice(0, 80)).setStyle(style);
+export const row = (...b) => new ActionRowBuilder().addComponents(...b);
 const downRow = (id) => row(button(`portal:down:${id}`, 'Take it down'));
 
 const interestLabel = (count) => (count ? `I'm interested (${count})` : "I'm interested");

@@ -12,9 +12,10 @@ import { createSettings } from './settings.js';
 import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
 import { createPortal } from './portal.js';
+import { createTradeBlock } from './trade-block.js';
 import { createSeasonSchedule } from './season-schedule.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }) }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
 
   function offerText(o, teamName) {
@@ -144,6 +145,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
       portal: await portal.view(rid),
+      tradeBlock: await block.view(),
       stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
     };
   }
@@ -237,6 +239,10 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return `The ${(await portal.interest({ id: body.postId, user })).post.teamName} now know you're interested.`;
       case 'interest_withdraw':
         return `The ${(await portal.interest({ id: body.postId, user, off: true })).post.teamName} no longer have you on their list.`;
+      case 'block_add':
+        return `${(await block.add({ user, staff: actor.staff, playerId: body.playerId, note: body.note })).name} is on the trade block.`;
+      case 'block_remove':
+        return `${(await block.remove({ user, staff: actor.staff, playerId: body.playerId })).name} is off the trade block.`;
       case 'facility_status':
         return venues.setStatus({ user, staff: actor.staff, team: body.teamId, status: body.status });
       case 'facility_invite':
@@ -248,5 +254,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, venues, stats, stars, portal };
+  return { view, act, venues, stats, stars, portal, block };
 }

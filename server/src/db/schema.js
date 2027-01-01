@@ -497,4 +497,24 @@ export async function migrate(knex) {
       t.primary(['post_id', 'roblox_user_id']);
     });
   }
+
+  // The trade block: players a team is open to trading.
+  if (!(await s.hasTable('trade_block'))) {
+    await s.createTable('trade_block', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('roblox_user_id', 20).notNullable().index();
+      t.string('player_name', 40).notNullable();
+      t.string('added_by', 25).notNullable();
+      t.string('note', 200).notNullable();
+      t.string('background', 24).notNullable();
+      t.text('card').notNullable(); // JSON: what the post shows, as it was then
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('removed_at');
+      t.string('removed_why', 60);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+    });
+  }
 }
