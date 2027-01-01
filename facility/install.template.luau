@@ -45,6 +45,12 @@ for _, fn in ipairs(write) do fn() end
 local gone = {}
 local function drop(o) if o then table.insert(gone, o.Name) o:Destroy() end end
 for _, n in ipairs({"LeagueResultsReporter", "LeagueServerLink", "LiveCoverage", "ArenaReport", "PVEye"}) do drop(SSS:FindFirstChild(n)) end
+-- Scripts that send things outside Roblox: reports to a Discord address that is blank, a recorder of everyone's key
+-- presses for the same, and a look-up of where the server is. None is needed here, and requests are on in this place.
+for _, n in ipairs({"ExploitWebhook", "keylogs", "hitboxManager"}) do drop(SSS["Anti Exploit"]:FindFirstChild(n)) end
+for _, n in ipairs({"Stats_Manager", "Location_Manager"}) do drop(SSS.Managers:FindFirstChild(n)) end
+for _, n in ipairs({"Logger", "ScoreBoard"}) do drop(game:GetService("StarterPack"):FindFirstChild(n)) end
+game:GetService("HttpService").HttpEnabled = true -- the league server says whose facility this is
 for _, o in ipairs(workspace:GetChildren()) do -- the door check by group rank: the league server decides who comes in here
 	if o:IsA("Script") and string.find(o.Source, "Your group role must be", 1, true) then drop(o) end
 end
