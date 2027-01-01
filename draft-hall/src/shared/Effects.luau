@@ -146,14 +146,13 @@ end
 
 -- A short line at the top of this player's own screen, for anyone not looking at the big one.
 function Effects.toast(gui: ScreenGui, text: string, color: Color3)
-	local t = Ui.box(gui, 0, 0, 420, 50, Ui.color.panel)
+	local t = Ui.box(gui, 0, 0, 420, 50, Ui.color.dark)
 	-- Just above the buttons, clear of the big screen.
 	t.AnchorPoint = Vector2.new(0.5, 1)
 	t.Position = UDim2.new(0.5, 0, 1, 60)
 	t.ZIndex = 5
 	Ui.box(t, 0, 0, 10, 50, color)
-	Ui.box(t, 0, 48, 420, 2, Ui.color.dark)
-	Ui.text(t, { Text = text, X = 20, Y = 0, W = 390, H = 48, Size = 30, Weight = "medium", Align = "Center", Fit = true })
+	Ui.text(t, { Text = text, X = 20, Y = 0, W = 390, H = 50, Size = 30, Color = Ui.color.white, Weight = "medium", Align = "Center", Fit = true })
 	TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 1, -58) }):Play()
 	Debris:AddItem(t, 5)
 end
