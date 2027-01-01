@@ -61,6 +61,10 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Bring back an old team | `/team add code:WPG` |
 | Rate a player | `/rate stars:3 member:@someone` |
 | Schedule games | `/schedule add`, `/schedule move`, `/schedule cancel` |
+| Build a whole season | `/schedule build start:2027-02-05 nights:Fri 8pm, Sat 8pm` (see below) |
+| Take back a built season's unplayed games | `/schedule clear` |
+| Ping teams before games, with check-in | `/reminders on channel:#...` (then `/reminders status`) |
+| See who's coming, or who didn't show | `/reminders checkins` |
 | Load past results | `/import-results channel:#league-games` |
 | Start a real season | `/new-season` |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
@@ -83,6 +87,30 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Read, edit and post the next dev log | `/devlog` (first time: `/devlog channel:#game-update-log`) |
 
 Score graphics, recaps, draft cards and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post.
+
+## Building a season
+`/schedule build` makes a draft only you can see. Nothing is added or posted until you press a button, and you can shuffle it or build again as often as you like.
+
+| To get... | Fill in |
+|---|---|
+| Everyone plays everyone twice | `times_each:2` |
+| A set number of games, whatever the number of teams | `games_per_team:10` |
+| Only some teams | `teams:PHI TOR NOR KYO` |
+| Divisions | `teams:PHI TOR NOR / KYO PHX NYK times_each:2 times_other:1` |
+| Three games in a row against the same team | `series:3 times_each:3` and three start times on the night |
+| More games each week | `per_week:2`, and `per_night:2` if both can be on one night |
+| A limit on games at the same time | `at_once:2` |
+| Weeks off | `skip:2027-02-14, 2027-03-07` |
+
+Games go into the current season, so run `/new-season` first. Built games are ordinary `/schedule` games: staff can move or cancel them, and teams can ask to.
+
+## Game reminders
+Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` gets one message that pings both teams, with **I'm in** and **Can't make it** buttons, 6 hours before. 30 minutes before, players who haven't answered get a last call. Both times can be changed.
+
+- It pings a team's role if the bot may (the role allows mentions, or the bot has Mention Everyone). Otherwise it pings that team's linked players.
+- Only players on the two rosters with a linked account can check in.
+- A game that moves gets a new check-in. A cancelled one is marked on the old message.
+- After the game, `/reminders checkins` lists anyone who said they'd play but isn't in the box score.
 
 ## For owners and coaches
 | To... | Use |

@@ -122,6 +122,8 @@ export function createOffice(db, league, linking, opts = {}) {
   }
 
   // ---------------------------------------------------------------- schedule
+  const gameId = (season, home, away, at) => `S${season}-${home}-${away}-${Math.floor(at / 60000).toString(36)}`.slice(0, 32);
+
   async function scheduleGame({ home, away, startsAt, venue, week, actor = {} }) {
     const h = await league.getTeam(home);
     const a = await league.getTeam(away);
@@ -133,13 +135,51 @@ export function createOffice(db, league, linking, opts = {}) {
       if (!mine.includes(h.code) && !mine.includes(a.code)) throw new LeagueError('forbidden', 'Only league staff, or an owner or coach of one of the two teams, can schedule this game.');
     }
     const { number: season } = await league.currentSeason();
-    const id = `S${season}-${h.code}-${a.code}-${Math.floor(when / 60000).toString(36)}`.slice(0, 32);
+    const id = gameId(season, h.code, a.code, when);
     if (await db('games').where({ id }).first()) throw new LeagueError('duplicate', 'That game is already on the schedule.');
     const row = { id, season, week: week ?? null, home: h.code, away: a.code, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: venue ? String(venue).slice(0, 40) : null, starts_at: when, updated_at: now() };
     await db('games').insert(row);
     const game = gameOut(row);
     emit('schedule', { action: 'added', game, by: byLabel(actor) });
     return game;
+  }
+
+  /**
+   * Put a whole season's games on the schedule in one go: all of them or none. One event for the lot, so Discord gets
+   * one post when announce is true and nothing when it isn't. games: [{ home, away, at, week }]
+   */
+  async function scheduleSeason({ games, announce = false, actor = {}, trx: outer = db }) {
+    if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can build a season.');
+    const { number: season } = await league.currentSeason(outer);
+    const rows = games.map((g) => ({ id: gameId(season, g.home, g.away, g.at), season, week: g.week ?? null, home: g.home, away: g.away, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: null, starts_at: g.at, updated_at: now() }));
+    await outer.transaction(async (trx) => {
+      const taken = await trx('games').where({ season }).select('id');
+      const ids = new Set(taken.map((g) => g.id));
+      if (rows.some((r) => ids.has(r.id))) throw new LeagueError('duplicate', 'Some of these games are already on the schedule. Build it again.');
+      for (let i = 0; i < rows.length; i += 50) await trx('games').insert(rows.slice(i, i + 50));
+    });
+    const added = rows.map(gameOut);
+    return { games: added, tell: () => emit('schedule', { action: 'season', games: added, announce, by: byLabel(actor) }) };
+  }
+
+  /** Take many unplayed games off at once. Nothing is posted in Discord. Returns the games removed. */
+  async function clearGames({ ids, actor = {} }) {
+    if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can clear the schedule.');
+    const removed = await db.transaction(async (trx) => {
+      const rows = await clearable(ids, trx);
+      for (let i = 0; i < rows.length; i += 200) await trx('games').whereIn('id', rows.slice(i, i + 200).map((r) => r.id)).del();
+      return rows.map(gameOut);
+    });
+    if (removed.length) emit('schedule', { action: 'cleared', games: removed, by: byLabel(actor) });
+    return removed;
+  }
+
+  /** Of these games, the ones still ahead and not played. */
+  async function clearable(ids, trx = db) {
+    const wanted = new Set(ids);
+    const { number: season } = await league.currentSeason(trx);
+    const rows = await trx('games').where({ season, status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(trx)).orderBy('starts_at');
+    return rows.filter((r) => wanted.has(r.id));
   }
 
   async function rescheduleGame({ id, startsAt, venue, actor = {} }) {
@@ -548,6 +588,9 @@ export function createOffice(db, league, linking, opts = {}) {
     teamsManagedBy,
     setOwner,
     scheduleGame,
+    scheduleSeason,
+    clearGames,
+    clearable,
     rescheduleGame,
     cancelGame,
     upcoming,

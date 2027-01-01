@@ -225,7 +225,9 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
 
   office.events.on('schedule', async (ev) => {
     try {
+      if (ev.action === 'cleared' || (ev.action === 'season' && !ev.announce)) return;
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
+      if (ev.action === 'season') return void (await send(client, config.scheduleChannelId, seasonPost(ev.games, teams)));
       const g = ev.game;
       const title = `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`;
       const what = { added: 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled' }[ev.action] ?? 'Schedule update';
@@ -242,6 +244,24 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
       logger.warn('[bot] schedule post failed', e.message);
     }
   });
+}
+
+/** One post for a whole season: the opening week, and where to find the rest. */
+function seasonPost(games, teams) {
+  const name = (c) => teams[c]?.name ?? c;
+  const opening = games.filter((g) => g.week === games[0].week);
+  const lines = opening.slice(0, 20).map((g) => `${ts(g.startsAt, 'f')} · **${name(g.away)} @ ${name(g.home)}**`);
+  if (opening.length > lines.length) lines.push(`and ${opening.length - lines.length} more`);
+  return {
+    embeds: [
+      new EmbedBuilder()
+        .setColor(theme.accent)
+        .setAuthor({ name: `${theme.brand}  ·  SEASON SCHEDULE` })
+        .setTitle(`The schedule is out: ${games.length} games`)
+        .setDescription(`${ts(games[0].startsAt, 'D')} to ${ts(games.at(-1).startsAt, 'D')}\n\n**First week**\n${lines.join('\n')}`.slice(0, 4000))
+        .setFooter({ text: `${theme.footer} · see your team's games with /schedule list` }),
+    ],
+  };
 }
 
 export async function handleOfferButton(interaction, { office, linking }) {

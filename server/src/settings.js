@@ -44,7 +44,11 @@ export function createSettings(db) {
   const mediaBot = async () => ({ on: false, channel: '', ...(await get('media_bot')) });
   const setMediaBot = async (patch) => set('media_bot', { ...(await mediaBot()), ...patch });
 
-  return { mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  /** Game reminders. hours before the game, lastCall minutes before it (0 = none), players a team needs. */
+  const reminders = async () => ({ on: false, channel: '', hours: 6, lastCall: 30, players: 4, ...(await get('reminders')) });
+  const setReminders = async (patch) => set('reminders', { ...(await reminders()), ...patch });
+
+  return { reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */
