@@ -69,6 +69,8 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   }
   const desk = settings ? await settings.mediaBot() : null;
   if (desk?.on) channels.push(['Media bot', desk.channel, FILE_NEEDS]);
+  const pings = settings ? await settings.reminders() : null;
+  if (pings?.on) channels.push(['Reminders', pings.channel, CHANNEL_NEEDS]);
   for (const [label, id, needs] of channels) {
     const ch = await guild.channels.fetch(id).catch(() => null);
     if (!ch) {

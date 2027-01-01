@@ -1,0 +1,114 @@
+// /schedule build, draft and clear: the Discord side of the season schedule maker (src/season-schedule.js).
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from 'discord.js';
+import { config } from '../config.js';
+import { LeagueError } from '../league.js';
+import { LEAGUE_TZ } from '../office.js';
+import { isStaff } from './office-bot.js';
+import { theme } from './theme.js';
+
+export const BUILD_COMMANDS = ['build', 'draft', 'clear'];
+const PREVIEW_GAMES = 12;
+const noStaff = () => `Only ${config.transactionRoleNames.join(' or ')} can build the season.`;
+const day = new Intl.DateTimeFormat('en-US', { timeZone: LEAGUE_TZ, weekday: 'short', month: 'short', day: 'numeric' });
+const clock = new Intl.DateTimeFormat('en-US', { timeZone: LEAGUE_TZ, hour: 'numeric', minute: '2-digit' });
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The full draft as a text file, in league time. */
+export function draftText(d, names) {
+  const lines = [`${d.season.name}: ${plural(d.games.length, 'game')} over ${plural(d.weeks, 'week')}. Times are Eastern.`];
+  let week = 0, date = '';
+  for (const g of d.games) {
+    if (g.week !== week) { week = g.week; date = ''; lines.push('', `WEEK ${week}`); }
+    if (day.format(g.at) !== date) { date = day.format(g.at); lines.push(date); }
+    lines.push(`  ${clock.format(g.at).padEnd(9)} ${names[g.away] ?? g.away} @ ${names[g.home] ?? g.home}`);
+  }
+  return lines.join('\n');
+}
+
+export function draftMessage(d, names) {
+  const counts = Object.values(d.perTeam);
+  const low = Math.min(...counts), high = Math.max(...counts);
+  const first = d.games.slice(0, PREVIEW_GAMES);
+  const notes = [];
+  if (d.season.test) notes.push(`These games would go in **${d.season.name}**, which is a test season. For the real one, run \`/new-season\` first and build again.`);
+  if (low !== high) notes.push(`Not every team gets the same number of games: ${Object.entries(d.perTeam).filter(([, c]) => c === low).map(([t]) => names[t] ?? t).slice(0, 5).join(', ')} ${low === high - 1 && counts.filter((c) => c === low).length === 1 ? 'gets' : 'get'} ${low}.`);
+  if (d.already) notes.push(`${plural(d.already, 'game')} already on the schedule will stay. This draft works around ${d.already === 1 ? 'it' : 'them'}.`);
+  const embed = new EmbedBuilder()
+    .setColor(theme.accent)
+    .setAuthor({ name: `${theme.brand}  ·  SCHEDULE DRAFT` })
+    .setTitle(`${d.season.name}: ${plural(d.games.length, 'game')} over ${plural(d.weeks, 'week')}`)
+    .setDescription(
+      [
+        `**${plural(counts.length, 'team')}**, ${low === high ? plural(low, 'game') : `${low} to ${high} games`} each, ${day.format(d.games[0].at)} to ${day.format(d.games.at(-1).at)}`,
+        ...(d.groups.length > 1 ? d.groups.map((g, i) => `Group ${i + 1}: ${g.join(', ')}`) : []),
+        '',
+        ...first.map((g) => `Week ${g.week} · <t:${Math.floor(g.at / 1000)}:f> · ${names[g.away] ?? g.away} @ ${names[g.home] ?? g.home}`),
+        ...(d.games.length > first.length ? [`and ${d.games.length - first.length} more in the file`] : []),
+      ].join('\n').slice(0, 4000)
+    )
+    .setFooter({ text: 'Only you can see this. Nothing is on the schedule yet.' });
+  if (notes.length) embed.addFields({ name: 'Heads up', value: notes.join('\n').slice(0, 1024) });
+  const button = (what, label, style) => new ButtonBuilder().setCustomId(`season:${what}:${d.id}`).setLabel(label).setStyle(style);
+  const row = new ActionRowBuilder().addComponents(
+    button('add', 'Add games, no post', ButtonStyle.Success),
+    ...(config.scheduleChannelId ? [button('post', 'Add games and post once in the schedule channel', ButtonStyle.Primary)] : []),
+    button('shuffle', 'Shuffle', ButtonStyle.Secondary),
+    button('discard', 'Discard', ButtonStyle.Secondary)
+  );
+  return { content: '', embeds: [embed], components: [row], files: [new AttachmentBuilder(Buffer.from(draftText(d, names)), { name: 'schedule-draft.txt' })], attachments: [] };
+}
+
+const teamNames = async (league) => Object.fromEntries((await league.listTeams(undefined, { all: true })).map((t) => [t.code, t.name]));
+
+export async function handleSeasonBuild(interaction, { seasonSchedule, league }) {
+  if (!isStaff(interaction)) return interaction.reply({ content: noStaff(), flags: MessageFlags.Ephemeral });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const sub = interaction.options.getSubcommand();
+  const s = (n) => interaction.options.getString(n);
+  const i = (n) => interaction.options.getInteger(n);
+  try {
+    if (sub === 'clear') {
+      const { season, games } = await seasonSchedule.toClear();
+      if (!games.length) return interaction.editReply('The schedule maker has no upcoming games to remove.');
+      return interaction.editReply({
+        content: `Remove **${plural(games.length, 'game')}** the schedule maker added to ${season.name}? Played games stay, and so do games added with \`/schedule add\` or between owners. Nothing gets posted.`,
+        components: [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('season:clear:yes').setLabel(`Remove ${plural(games.length, 'game')}`).setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId('season:clear:no').setLabel('Keep them').setStyle(ButtonStyle.Secondary)
+        )],
+      });
+    }
+    const d = sub === 'draft'
+      ? await seasonSchedule.current()
+      : await seasonSchedule.build({ start: s('start'), nights: s('nights'), teams: s('teams'), skip: s('skip'), timesEach: i('times_each'), timesOther: i('times_other'), gamesPerTeam: i('games_per_team'), series: i('series'), perWeek: i('per_week'), perNight: i('per_night'), atOnce: i('at_once') });
+    if (!d) return interaction.editReply('There is no draft right now. Make one with `/schedule build`.');
+    return interaction.editReply(draftMessage(d, await teamNames(league)));
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return interaction.editReply({ content: err.message, allowedMentions: { parse: [] } });
+  }
+}
+
+export async function handleSeasonButton(interaction, { seasonSchedule, league }) {
+  if (!isStaff(interaction)) return interaction.reply({ content: noStaff(), flags: MessageFlags.Ephemeral });
+  const [, what, id] = interaction.customId.split(':');
+  const actor = { discordUserId: interaction.user.id, staff: true };
+  const done = (content) => interaction.editReply({ content, embeds: [], components: [], attachments: [] });
+  await interaction.deferUpdate();
+  try {
+    if (what === 'clear') {
+      if (id !== 'yes') return done('Nothing was removed.');
+      return done(`Removed ${plural((await seasonSchedule.clear(actor)).length, 'game')}.`);
+    }
+    if (what === 'shuffle') return interaction.editReply(draftMessage(await seasonSchedule.reshuffle(id), await teamNames(league)));
+    if (what === 'discard') {
+      await seasonSchedule.discard(id);
+      return done('Draft discarded.');
+    }
+    const { games } = await seasonSchedule.publish(id, { announce: what === 'post', actor });
+    return done(`Added **${plural(games.length, 'game')}** to the schedule${what === 'post' ? `. One post for the whole season goes to <#${config.scheduleChannelId}>` : ''}. Move one with \`/schedule move\`, or take them all back with \`/schedule clear\`.`);
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    return interaction.followUp({ content: err.message, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  }
+}

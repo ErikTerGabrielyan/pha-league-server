@@ -116,7 +116,44 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
     )
-    .addSubcommand((s) => s.setName('cancel').setDescription('Staff: cancel a game').addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))),
+    .addSubcommand((s) => s.setName('cancel').setDescription('Staff: cancel a game').addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) =>
+      s
+        .setName('build')
+        .setDescription('Staff: make a draft of a whole season. Nothing is added until you say so')
+        .addStringOption((o) => o.setName('start').setDescription('First day, YYYY-MM-DD').setRequired(true))
+        .addStringOption((o) => o.setName('nights').setDescription('Game nights and start times in Eastern time, e.g. Fri 7:30pm, Sat 8pm 9pm').setRequired(true).setMaxLength(200))
+        .addStringOption((o) => o.setName('teams').setDescription('Team codes; a slash splits groups, e.g. PHI TOR / NOR KYO (default: every team)').setMaxLength(1000))
+        .addIntegerOption((o) => o.setName('times_each').setDescription('Games against each team, or each team in the same group (default: 1)').setMinValue(1).setMaxValue(20))
+        .addIntegerOption((o) => o.setName('games_per_team').setDescription('Instead of times_each: how many games every team gets').setMinValue(1).setMaxValue(100))
+        .addIntegerOption((o) => o.setName('times_other').setDescription('With groups: games against each team in the other groups (default: 0)').setMinValue(0).setMaxValue(20))
+        .addIntegerOption((o) => o.setName('series').setDescription('Games in a row against the same team on one night (default: 1)').setMinValue(1).setMaxValue(7))
+        .addIntegerOption((o) => o.setName('per_week').setDescription('Most games a team plays in a week (default: 1)').setMinValue(1).setMaxValue(50))
+        .addIntegerOption((o) => o.setName('per_night').setDescription('Most games a team plays in a night (default: 1)').setMinValue(1).setMaxValue(10))
+        .addIntegerOption((o) => o.setName('at_once').setDescription('Most games at the same time (default: no limit)').setMinValue(1).setMaxValue(50))
+        .addStringOption((o) => o.setName('skip').setDescription('Dates with no games, e.g. 2027-02-14, 2027-03-07').setMaxLength(500))
+    )
+    .addSubcommand((s) => s.setName('draft').setDescription('Staff: open the latest season draft again'))
+    .addSubcommand((s) => s.setName('clear').setDescription('Staff: take back the unplayed games the season maker added (asks first)')),
+
+  new SlashCommandBuilder()
+    .setName('reminders')
+    .setDescription('Staff: ping both teams before their games, with check-in buttons')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Start sending reminders in a channel')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addIntegerOption((o) => o.setName('hours_before').setDescription('Hours before the game for the first reminder (default: 6)').setMinValue(1).setMaxValue(72))
+        .addIntegerOption((o) => o.setName('last_call').setDescription('Minutes before the game to ping anyone who has not answered, 0 for never (default: 30)').setMinValue(0).setMaxValue(180))
+        .addIntegerOption((o) => o.setName('players').setDescription('Players a team needs, goalkeeper included (default: 4)').setMinValue(1).setMaxValue(10))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Stop sending reminders'))
+    .addSubcommand((s) => s.setName('status').setDescription('Is it on, where, and what was sent lately'))
+    .addSubcommand((s) => s.setName('preview').setDescription('See the next reminder without sending it'))
+    .addSubcommand((s) => s.setName('checkins').setDescription("Who's coming to a game, and who didn't show").addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
     .setName('gm')

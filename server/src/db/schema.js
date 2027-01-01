@@ -401,4 +401,33 @@ export async function migrate(knex) {
       t.string('as_name', 40);
     });
   }
+
+  // Game reminders sent, one row each, so a restart never pings twice. starts_at is part of the key because a game
+  // that moves gets a fresh reminder and a fresh check-in.
+  if (!(await s.hasTable('reminder_posts'))) {
+    await s.createTable('reminder_posts', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.bigInteger('starts_at').notNullable();
+      t.string('kind', 10).notNullable(); // checkin | last_call
+      t.string('status', 10).notNullable(); // posting | posted | skipped | failed
+      t.string('note', 300);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+      t.integer('attempts').notNullable().defaultTo(0);
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['game_id', 'starts_at', 'kind']);
+    });
+  }
+  if (!(await s.hasTable('checkins'))) {
+    await s.createTable('checkins', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.bigInteger('starts_at').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('team', 6).notNullable();
+      t.string('answer', 4).notNullable(); // in | out
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['game_id', 'starts_at', 'roblox_user_id']);
+    });
+  }
 }
