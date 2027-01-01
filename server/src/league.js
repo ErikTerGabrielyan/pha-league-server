@@ -41,18 +41,21 @@ const EARLY_MS = 3600_000;
 /**
  * The /schedule entry a result was played for, or null: same two teams (either one at home), around that time.
  * An entry nobody has played yet comes first, so two entries on one night each get their game.
+ * A week that isn't released yet counts too: playing one of its games early settles it.
  * Null for a result sent under the entry's own ID: that row is the game, and pointing at itself would hide it.
  */
 export async function scheduleEntryFor(db, { id, season, home, away, at }) {
   const rows = await db('games')
-    .where({ season, status: 'scheduled' })
+    .where({ season })
+    .whereIn('status', ['scheduled', 'planned'])
     .whereIn('home', [home, away])
     .whereIn('away', [home, away])
     .whereBetween('starts_at', [at - PLAYED_UP_TO_MS, at + EARLY_MS])
     .orderBy('starts_at');
   if (!rows.length) {
-    // The two teams played a postponed game without setting its new time first.
-    const late = await db('games').where({ season, status: 'postponed' }).whereIn('home', [home, away]).whereIn('away', [home, away]).where(notPlayedYet(db)).orderBy('starts_at').first();
+    // The two teams played a postponed game without setting its new time first. A result from before it was
+    // postponed (updated_at) is another game, also when that result is read again.
+    const late = await db('games').where({ season, status: 'postponed' }).where('updated_at', '<=', at).whereIn('home', [home, away]).whereIn('away', [home, away]).where(notPlayedYet(db)).orderBy('starts_at').first();
     return late && late.id !== id ? late.id : null;
   }
   if (rows.some((r) => r.id === id)) return null;

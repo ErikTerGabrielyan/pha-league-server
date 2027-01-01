@@ -1,7 +1,7 @@
 // The season schedule maker: staff describe a season, look at a private draft, and only then put it on /schedule.
 // Nothing is saved as a game or posted until they press a button. The planning itself is in season-plan.js.
 import crypto from 'node:crypto';
-import { LeagueError, TO_PLAY, notPlayedYet } from './league.js';
+import { LeagueError, notPlayedYet } from './league.js';
 import { parseLeagueTime } from './office.js';
 import { dayText, leagueDay, parseNights, planSeason } from './season-plan.js';
 
@@ -37,8 +37,9 @@ export function createSeasonSchedule({ db, league, office, settings, now = () =>
   }
 
   /** Games still to play this season, as Map team -> start times. */
+  // A postponed game no longer takes up its old time.
   async function busyTeams(season) {
-    const rows = await db('games').where({ season }).whereIn('status', TO_PLAY).where('starts_at', '>', now()).where(notPlayedYet(db));
+    const rows = await db('games').where({ season }).whereIn('status', ['scheduled', 'planned']).where('starts_at', '>', now()).where(notPlayedYet(db));
     const busy = new Map();
     for (const g of rows) for (const t of [g.home, g.away]) busy.set(t, [...(busy.get(t) ?? []), Number(g.starts_at)]);
     return { busy, count: rows.length };

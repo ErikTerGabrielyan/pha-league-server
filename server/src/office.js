@@ -176,7 +176,7 @@ export function createOffice(db, league, linking, opts = {}) {
   async function releaseWeek({ week, announce = false, actor = {} }) {
     if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can release games.');
     const { number: season } = await league.currentSeason();
-    const ids = new Set((await db('games').where({ season, week, status: 'planned' }).update({ status: 'scheduled', updated_at: now() }).returning('id')).map((g) => g.id));
+    const ids = new Set((await db('games').where({ season, week, status: 'planned' }).where(notPlayedYet(db)).update({ status: 'scheduled', updated_at: now() }).returning('id')).map((g) => g.id));
     const games = (await db('games').where({ season, week }).orderBy('starts_at')).filter((g) => ids.has(g.id)).map(gameOut);
     if (games.length) emit('schedule', { action: 'week', week, games, announce, by: byLabel(actor) });
     return games;
@@ -273,7 +273,7 @@ export function createOffice(db, league, linking, opts = {}) {
       const t = await league.getTeam(team);
       q.where((w) => w.where({ home: t.code }).orWhere({ away: t.code }));
     }
-    const rows = await q.orderBy('starts_at', 'asc').limit(Math.min(Number(limit) || 20, 100));
+    const rows = await q.orderBy('starts_at', 'asc').limit(Math.min(Number(limit) || 20, 1000));
     return rows.map(gameOut);
   }
 
@@ -473,8 +473,7 @@ export function createOffice(db, league, linking, opts = {}) {
     const when = postpone ? null : await goodTime(at, [o.from_team, o.to_team], { except: g?.id });
     if (when && when === p.at) throw new LeagueError('bad_time', "That's the time they asked for. Accept it instead.");
     if (when && g?.status === 'scheduled' && when === n(g.starts_at)) throw new LeagueError('bad_time', "That's when the game already is. Decline to keep it there.");
-    const used = await db('offers').where({ id: o.id, status: 'pending' }).update({ status: 'countered', responded_at: now() });
-    if (!used) throw new LeagueError('offer_closed', 'That request was just answered.');
+    await closeOffer(o.id, 'countered');
     const payload = { ...p, at: when, instead: p.at ?? null, postpone: postpone || undefined, ...(o.kind === 'game' ? { home: p.home ?? o.from_team } : {}) };
     const offer = await insertOffer({ season: Number(o.season), kind: o.kind, from_team: o.to_team, to_team: o.from_team, game_id: o.game_id, made_by: byLabel(actor), payload, expires_at: g ? moveExpiry(g, when) : Math.min(now() + OFFER_TTL_MS, when) });
     emit('offer', { action: 'made', offer, counter: true });
@@ -527,15 +526,35 @@ export function createOffice(db, league, linking, opts = {}) {
     return (await teamsManagedBy(actor)).includes(o.to_team);
   }
 
+  /** Close a pending offer. Only one answer can: an owner and a coach may press different buttons at the same moment. */
+  async function closeOffer(id, status) {
+    const closed = await db('offers').where({ id, status: 'pending' }).update({ status, responded_at: now() });
+    if (!closed) throw new LeagueError('offer_closed', 'That request was just answered.');
+  }
+
   async function answerOffer({ id, accept, actor = {} }) {
     const o = await pendingOffer(id);
     if (!(await canAnswer(o, actor))) throw new LeagueError('forbidden', "That offer isn't yours to answer.");
     if (!accept) {
-      await db('offers').where({ id: o.id }).update({ status: 'declined', responded_at: now() });
+      await closeOffer(o.id, 'declined');
       const offer = offerOut(await db('offers').where({ id: o.id }).first());
       emit('offer', { action: 'declined', offer });
       return { offer, message: 'Offer declined.' };
     }
+    if (['move', 'game'].includes(o.kind)) {
+      await closeOffer(o.id, 'accepted');
+      try {
+        return await carryOut(o);
+      } catch (e) {
+        await db('offers').where({ id: o.id, status: 'accepted' }).update({ status: 'pending', responded_at: null });
+        throw e;
+      }
+    }
+    return carryOut(o);
+  }
+
+  /** Do what an accepted offer says. */
+  async function carryOut(o) {
     const p = parse(o.payload);
     let message;
     const gone = async () => {
@@ -591,7 +610,7 @@ export function createOffice(db, league, linking, opts = {}) {
   async function withdrawOffer({ id, actor = {} }) {
     const o = await pendingOffer(id);
     await assertCanManage(actor, o.from_team);
-    await db('offers').where({ id: o.id }).update({ status: 'withdrawn', responded_at: now() });
+    await closeOffer(o.id, 'withdrawn');
     const offer = offerOut(await db('offers').where({ id: o.id }).first());
     emit('offer', { action: 'withdrawn', offer });
     return offer;

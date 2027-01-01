@@ -136,7 +136,7 @@ export async function gmAutocomplete(interaction, { office, league, linking }) {
   } else if (focused.name === 'game') {
     const name = (c) => teams.find((t) => t.code === c)?.name ?? c;
     const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    choices = (await office.upcoming({ limit: 100, includeLive: false, also: inGm ? ['postponed'] : isStaff(interaction) ? ['postponed', 'planned'] : [] }))
+    choices = (await office.upcoming({ limit: 1000, includeLive: false, also: inGm ? ['postponed'] : isStaff(interaction) ? ['postponed', 'planned'] : [] }))
       .filter((g) => !inGm || mine.includes(g.home) || mine.includes(g.away))
       .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
   } else {

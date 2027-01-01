@@ -282,6 +282,71 @@ test('a result between two teams settles their postponed game', async () => {
   await fails(act('PHI', 'offer_move', { gameId: g.id, at: at + DAY }), /already been played/);
 });
 
+test("a result from before the postponement doesn't settle the game, one after it does", async () => {
+  const g = await game();
+  clock = T0 + DAY;
+  await office.postponeGame({ id: g.id, actor: staff });
+  const find = (at) => scheduleEntryFor(db, { id: 'r', season: 31, home: 'TOR', away: 'PHI', at });
+  assert.equal(await find(T0 + HOUR), null);
+  assert.equal(await find(T0 + DAY + HOUR), g.id);
+});
+
+test('a hidden game that gets played is settled, and its week is released without it', async () => {
+  await season();
+  const [first] = await maker.hidden();
+  const rows = await db('games').where({ week: first.week, status: 'planned' });
+  const g = rows[0];
+  const at = Number(g.starts_at) + HOUR;
+  assert.equal(await scheduleEntryFor(db, { id: 'r', season: 31, home: g.away, away: g.home, at }), g.id);
+  await db('games').insert({ id: 'r', season: 31, home: g.away, away: g.home, status: 'final', schedule_id: g.id, starts_at: at, updated_at: at });
+  await office.releaseWeek({ week: first.week, announce: true, actor: staff });
+  await settle();
+  assert.equal(posts.length, 1);
+  const open = await office.upcoming({ limit: 100 });
+  assert.equal(open.length, rows.length - 1);
+  assert.equal((await row(g.id)).status, 'planned');
+});
+
+test('a postponed game leaves its old time free for the schedule maker', async () => {
+  const g = await game();
+  const first = async () => Math.min(...(await maker.build({ start: '2027-02-05', nights: 'Fri 8pm', gamesPerTeam: 1 })).games.filter((x) => [x.home, x.away].includes('PHI')).map((x) => x.at));
+  assert.ok((await first()) > g.startsAt);
+  await office.postponeGame({ id: g.id, actor: staff });
+  assert.equal(await first(), g.startsAt);
+});
+
+test('accept and another time at the same moment: only one goes through', async () => {
+  const g = await game();
+  await act('TOR', 'offer_move', { gameId: g.id, at: T0 + 6 * DAY });
+  const id = (await view('PHI')).offers[0].id;
+  const done = await Promise.allSettled([act('PHI', 'answer', { offerId: id, accept: true }), act('PHI', 'counter', { offerId: id, at: T0 + 7 * DAY })]);
+  assert.equal(done.filter((d) => d.status === 'fulfilled').length, 1);
+  const moved = Number((await row(g.id)).starts_at) === T0 + 6 * DAY;
+  assert.equal(moved, done[0].status === 'fulfilled');
+  assert.equal((await db('offers').where({ status: 'pending' })).length, moved ? 0 : 1);
+  await settle();
+});
+
+test('an accept that fails leaves the request open', async () => {
+  const g = await game();
+  await act('TOR', 'offer_move', { gameId: g.id, at: T0 + 6 * DAY });
+  const id = (await view('PHI')).offers[0].id;
+  await office.scheduleGame({ home: 'PHI', away: 'NOR', startsAt: T0 + 6 * DAY, actor: staff });
+  await fails(act('PHI', 'answer', { offerId: id, accept: true }), /can't play at that time/);
+  assert.equal((await view('PHI')).offers[0].canAnswer, true);
+  await act('PHI', 'counter', { offerId: id, at: T0 + 7 * DAY });
+  await settle();
+});
+
+test('staff can find a game by typing, however long the season is', async () => {
+  const games = Array.from({ length: 150 }, (_, i) => ({ id: `h${i}`, season: 31, week: 1, home: i === 149 ? 'KYO' : 'PHI', away: 'TOR', status: 'planned', starts_at: T0 + (i + 1) * HOUR, updated_at: T0 }));
+  await db.batchInsert('games', games, 50);
+  const i = discord({});
+  i.options.getFocused = () => ({ name: 'game', value: 'kyoto' });
+  await gmAutocomplete(i, { office, league, linking });
+  assert.deepEqual(i.last.map((c) => c.value), ['h149']);
+});
+
 test('Discord: the DM has a button for another time, which opens a form', async () => {
   const g = await game();
   await act('TOR', 'offer_move', { gameId: g.id, at: T0 + 6 * DAY });
