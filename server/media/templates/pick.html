@@ -122,7 +122,7 @@ document.getElementById("card").innerHTML = `
         ${person(d.owner || { name: "" }, "owner", "", d.owner?.role || "Owner", false)}
         ${person(P, "player", "", `${ord(d.overall)} overall`, goalie)}
       </div>
-      <div class="held">${FBL.badge(T, 250)}</div>
+      <div class="held">${FBL.badge({ ...T, logoUrl: null }, 250)}</div>
       <div class="stamp">${E(T.abbr)} · Draft night</div>
     </div>
   </div>`;

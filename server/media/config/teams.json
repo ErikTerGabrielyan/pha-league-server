@@ -14,7 +14,8 @@
   "gameColors": {
    "primary": "#1E1E1E",
    "secondary": "#FF8C00"
-  }
+  },
+  "logoUrl": "../assets/logos/PHI.png"
  },
  "TOR": {
   "name": "Toronto Wizards",
@@ -36,7 +37,8 @@
    "primary": "#00B0F0",
    "secondary": "#FFFFFF",
    "accent": "#FFFFFF"
-  }
+  },
+  "logoUrl": "../assets/logos/TOR.png"
  },
  "NYK": {
   "name": "New York Knights",
@@ -131,7 +133,8 @@
   "gameColors": {
    "primary": "#7700FF",
    "secondary": "#00C4FF"
-  }
+  },
+  "logoUrl": "../assets/logos/PHX.png"
  },
  "DCO": {
   "name": "D.C. Owls",
@@ -523,7 +526,8 @@
    "primary": "#1A1A1A",
    "secondary": "#0CFF00",
    "accent": "#0CFF00"
-  }
+  },
+  "logoUrl": "../assets/logos/NOR.png"
  },
  "PLN": {
   "name": "Plain Pain",
@@ -718,7 +722,8 @@
    "primary": "#1B1B1F",
    "secondary": "#F26A2E",
    "accent": "#F26A2E"
-  }
+  },
+  "logoUrl": "../assets/logos/KYO.png"
  },
  "EDM": {
   "name": "Edmonton Elders",
@@ -740,6 +745,7 @@
    "primary": "#14382B",
    "secondary": "#D4AF37",
    "accent": "#D4AF37"
-  }
+  },
+  "logoUrl": "../assets/logos/EDM.png"
  }
 }
