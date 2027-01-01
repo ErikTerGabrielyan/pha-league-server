@@ -150,14 +150,17 @@ return function(sections: number)
 		-- Like the casing of a scoreboard: thick and black, with a painted band along the bottom.
 		part(screens, name .. "Frame", V(w + 5, h + 5, 1.6), cf * CFrame.new(0, 0, -0.5), arena.colors.black, M.Metal)
 		trim(screens, V(w + 5, 1, 0.5), cf * CFrame.new(0, -(h / 2 + 2), 0.4))
+		-- The glow comes off the lower part and points down at the stage. Straight ahead, it lit up the ceiling too.
+		local glow = part(screens, name .. "Glow", V(w - 4, h * 0.4, 0.2), cf * CFrame.new(0, -h * 0.28, 0.2) * CFrame.Angles(math.rad(35), 0, 0), arena.colors.black)
+		glow.Transparency, glow.CanCollide, glow.CanQuery, glow.CanTouch, glow.CastShadow = 1, false, false, false, false
 		local l = Instance.new("SurfaceLight")
 		l.Face = Enum.NormalId.Back
 		l.Range = 50
-		l.Angle = 120
+		l.Angle = 90
 		l.Brightness = 0.6
 		l.Color = rgb(255, 246, 224)
 		l:AddTag("DraftLight")
-		l.Parent = p
+		l.Parent = glow
 		return p
 	end
 	screen("Main", 182, 78, CFrame.new(0, 66, -106))
@@ -372,10 +375,8 @@ return function(sections: number)
 	end
 	-- Soft fill so nobody is in the dark.
 	for _, p in {
-		V(-88, 30, -82), V(88, 30, -82), -- the ends of the stage
 		V(-115, 32, -10), V(-40, 32, -10), V(40, 32, -10), V(115, 32, -10), V(-115, 34, 36), V(-40, 34, 36), V(40, 34, 36), V(115, 34, 36),
 		V(-115, 44, 100), V(0, 44, 100), V(115, 44, 100), V(-115, 62, 145), V(0, 62, 145), V(115, 62, 145),
-		V(-115, 88, 196), V(0, 88, 196), V(115, 88, 196),
 	} do
 		local bulb = part(lights, "Fill", V(1, 1, 1), p, rgb(255, 255, 255))
 		bulb.Transparency = 1
@@ -386,6 +387,20 @@ return function(sections: number)
 		l.Brightness = 1.3
 		l.Color = rgb(255, 244, 226)
 		l.Parent = bulb
+	end
+
+	-- The ends of the stage and the balcony are close to a wall or the roof, where a bare bulb leaves a bright circle.
+	-- These only shine down.
+	for _, p in { V(-88, 50, -78), V(88, 50, -78), V(-128, 90, 192), V(-64, 90, 192), V(0, 90, 192), V(64, 90, 192), V(128, 90, 192) } do
+		local lamp = part(lights, "Fill", V(1, 1, 1), p, rgb(255, 255, 255))
+		lamp.Transparency, lamp.CanCollide, lamp.CanQuery, lamp.CastShadow = 1, false, false, false
+		local l = Instance.new("SpotLight")
+		l.Face = Enum.NormalId.Bottom
+		l.Range = 60
+		l.Angle = if p.Z < 0 then 80 else 105
+		l.Brightness = 1.5
+		l.Color = rgb(255, 244, 226)
+		l.Parent = lamp
 	end
 
 	-- Where players arrive: the terrace, looking over the team sections to the stage.

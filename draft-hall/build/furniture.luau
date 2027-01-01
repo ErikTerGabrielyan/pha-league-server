@@ -75,8 +75,8 @@ return function(part, teamTrim, countSeat)
 
 	local function water(parent, cf)
 		deco(parent, "Coaster", V(0.03, 0.42, 0.42), cf * CFrame.new(0, 0.02, 0) * UP, LEATHER, M.Leather, "Cylinder")
-		local glass = deco(parent, "Glass", V(0.5, 0.28, 0.28), cf * CFrame.new(0, 0.28, 0) * UP, rgb(205, 226, 240), M.Glass, "Cylinder")
-		glass.Transparency = 0.45
+		local glass = deco(parent, "Glass", V(0.5, 0.28, 0.28), cf * CFrame.new(0, 0.28, 0) * UP, rgb(214, 232, 244), M.SmoothPlastic, "Cylinder") -- the Glass material goes dark in here
+		glass.Transparency = 0.55
 	end
 
 	-- A high-backed leather chair on a five-star chrome base. y is the floor.
@@ -199,7 +199,7 @@ return function(part, teamTrim, countSeat)
 		end
 	end
 
-	-- A gold candelabra with five candles and crystals. Two studs tall, so it stays under everyone's view of the stage.
+	-- A gold candelabra with five candles. Two studs tall, so it stays under everyone's view of the stage.
 	local function candelabra(parent, cf)
 		round(parent, "CandelabraFoot", 1.1, 0.14, cf * CFrame.new(0, 0.07, 0), GOLD, M.Metal)
 		round(parent, "CandelabraFoot", 0.7, 0.14, cf * CFrame.new(0, 0.2, 0), GOLD, M.Metal)
@@ -216,8 +216,6 @@ return function(part, teamTrim, countSeat)
 		for k = 0, 3 do
 			local at = cf * A(0, math.pi / 4 + k * math.pi / 2, 0) * CFrame.new(0.85, 1.08, 0)
 			candle(at)
-			local drop = deco(parent, "Crystal", V(0.13, 0.36, 0.13), at * CFrame.new(0, -0.28, 0) * A(0, math.pi / 4, 0), CRYSTAL, M.SmoothPlastic)
-			drop.Transparency, drop.Reflectance = 0.25, 0.25
 		end
 		local light = Instance.new("PointLight")
 		light.Range, light.Brightness, light.Color = 14, 0.9, rgb(255, 220, 160)
@@ -257,7 +255,7 @@ return function(part, teamTrim, countSeat)
 		for _, place in places do
 			local way, edge = place[1], place[2]
 			playerChair(parent, slot, way * CFrame.new(0, 0, edge + 1.6))
-			deco(parent, "Blotter", V(2.2, 0.04, 1.3), way * CFrame.new(0, top + 0.09, edge - 0.95), LEATHER, M.Leather)
+			deco(parent, "Blotter", V(2.2, 0.04, 1.3), way * CFrame.new(0, top + 0.09, edge - 0.95), LEATHER, M.SmoothPlastic)
 			water(parent, way * CFrame.new(1.5, top + 0.07, edge - 1.1))
 		end
 	end
