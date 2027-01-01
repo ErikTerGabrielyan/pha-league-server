@@ -23,3 +23,12 @@ test('nicknames and misspellings count for the real player', () => {
 test('profiles build from the corrected history', () => {
   assert.ok(buildProfiles(data));
 });
+
+test('a Hall of Famer whose class and team were never written down still counts', () => {
+  assert.deepEqual(data.hof.at(-1), { class: '', player: '306mystic', team: '' });
+  const all = buildProfiles(data);
+  assert.equal(all.find({ name: '306mystic' }).hof, true);
+  assert.equal(all.find({ name: 'Arciinin' }).hof, 14);
+  assert.equal(all.find({ name: 'LunarRyan' }).hof, 13);
+  assert.equal(data.hof.length, 26);
+});

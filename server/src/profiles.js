@@ -91,7 +91,7 @@ export function buildProfiles(data) {
   }
   for (const h of data.hof ?? []) {
     const p = get(h.player);
-    if (p) p.hof = h.class;
+    if (p) p.hof = h.class || true; // a member whose class isn't known is still in
   }
   for (const [s, picks] of Object.entries(data.draft ?? {})) for (const d of picks) get(d.player)?.drafted.push({ s: Number(s), pick: d.pick, round: d.round, team: d.team });
   for (const [k, a] of Object.entries(data.avatars ?? {})) {

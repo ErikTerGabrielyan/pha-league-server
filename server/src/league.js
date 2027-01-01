@@ -75,7 +75,7 @@ export function createLeague(db, opts = {}) {
       for (const o of olds ?? []) akaOf.set(String(o).toLowerCase(), display);
     }
     const byId = new Map();
-    for (const [display, a] of Object.entries(archive.avatars ?? {})) if (a?.id) byId.set(String(a.id), display);
+    for (const [display, a] of Object.entries(archive.avatars ?? {})) if (a?.id) byId.set(String(a.id), a.name ?? display); // the keys are lowercase
     let ids = new Map();
     if (resolveNames) {
       try {
@@ -557,7 +557,10 @@ export function createLeague(db, opts = {}) {
   async function ingestResult(r, { season: seasonOverride, seasonName, teamColors = {}, source = 'post' } = {}) {
     if (!r?.gameId) throw new LeagueError('bad_result', 'Result has no Game ID.');
     const cur = await currentSeason();
-    const season = Number(r.season ?? seasonOverride ?? cur.number);
+    const id = String(r.gameId).slice(0, 32);
+    const existing = await db('games').where({ id }).first();
+    // A game read again stays in its season: /import-results run in a new season must not pull old games into it.
+    const season = Number(r.season ?? existing?.season ?? seasonOverride ?? cur.number);
     if ((opts.leagueTeamsOnly ?? config.leagueTeamsOnly) && season === cur.number) {
       for (const name of r.teams) {
         if (!(await currentTeam(name))) throw new LeagueError('not_league_game', `${name} isn't in the league now, so this game doesn't count.`);
@@ -571,8 +574,6 @@ export function createLeague(db, opts = {}) {
     const namesIn = (team) => (r.box?.[team]?.players ?? []).map((p) => p.name);
     const away = await teamByName(nameA, teamColors[nameA], namesIn(nameA));
     const home = await teamByName(nameB, teamColors[nameB], namesIn(nameB));
-    const id = String(r.gameId).slice(0, 32);
-    const existing = await db('games').where({ id }).first();
     if (existing?.source === 'game' && source !== 'game') {
       return { id, season: Number(existing.season), home: existing.home, away: existing.away, created: false, kept: true };
     }
@@ -607,8 +608,9 @@ export function createLeague(db, opts = {}) {
     }
     const fullName = (n) => {
       if (n.length < 14) return n;
-      const hits = [...new Set([...known].filter((k) => k.length > n.length && k.toLowerCase().startsWith(n.toLowerCase())))];
-      return hits.length === 1 ? hits[0] : n;
+      // One player can be on file in two capitalizations. That is still one player.
+      const hits = new Map([...known].filter((k) => k.length > n.length && k.toLowerCase().startsWith(n.toLowerCase())).map((k) => [k.toLowerCase(), k]));
+      return hits.size === 1 ? [...hits.values()][0] : n;
     };
     const seasonRow = await db('seasons').where({ number: season }).first();
     const everyone = Object.values(r.box ?? {}).flatMap((b) => b.players ?? []);

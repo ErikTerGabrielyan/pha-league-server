@@ -8,8 +8,9 @@ import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
 import { createVenues } from './venues.js';
+import { createStats } from './stats.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }) }) {
   async function teamRecords(season) {
     const rows = await db('games').where({ season, status: 'final' });
     const rec = {};
@@ -135,6 +136,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       signup: await signups.view(rid),
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
+      stats: true, // this server answers /v1/stats, so the hub can show its Stats tab
     };
   }
 
@@ -208,5 +210,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, venues };
+  return { view, act, venues, stats };
 }
