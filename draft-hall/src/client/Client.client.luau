@@ -60,6 +60,7 @@ local function onState(channel: string, data: any)
 			if team and last then
 				Effects.reveal(team)
 				if data.data.id == tostring(player.UserId) then
+					DraftRoom.close()
 					Me.drafted(last, team)
 				else
 					Effects.toast(hud, `{string.lower(Util.ordinal(last.overall))} pick: {last.name} to {team.Nick}`, Util.block(team))

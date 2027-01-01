@@ -187,7 +187,7 @@ function Ui.crest(parent: Instance, x: number, y: number, size: number, team: an
 		return
 	end
 	local a, b = Util.color(team.Primary), Util.color(team.Secondary)
-	local ink = if math.abs(Util.luma(a) - Util.luma(b)) > 0.3 then b else Util.ink(a)
+	local ink = if math.abs(Util.luma(a) - Util.luma(b)) > 0.45 then b else Util.ink(a)
 	if on and math.abs(a.R - on.R) + math.abs(a.G - on.G) + math.abs(a.B - on.B) < 0.45 then
 		a, ink = Ui.color.white, Util.deep(team)
 	end

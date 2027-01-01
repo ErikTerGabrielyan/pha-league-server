@@ -30,7 +30,7 @@ return {
 		end)
 		local steal, gain = nil, 1
 		for rank, p in rated do
-			if p.overall - rank > gain then
+			if rank > 1 and p.overall - rank > gain then -- the highest rated already has a callout
 				steal, gain = p, p.overall - rank
 			end
 		end

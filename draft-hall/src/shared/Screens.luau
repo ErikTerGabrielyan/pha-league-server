@@ -1,5 +1,6 @@
 --!strict
 -- Draws the three big screens on this player's client from the state the server sends.
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 
 local Shared = script.Parent
@@ -88,7 +89,9 @@ local function bars(holder: Frame, screen: Screen, accent: Color3, w: number, h:
 		local right = if d.phase == "done" then "DRAFT COMPLETE" elseif slot then `ROUND {slot.round} OF {d.rounds}, PICK {slot.overall}` else ""
 		Ui.text(bar, { Text = right, X = w - 540, Y = 0, W = 380, H = TOP - 4, Size = 34, Align = "Right", Color = C.white, Fit = true })
 		local box = Ui.box(bar, w - 140, 0, 140, TOP - 4, C.dark)
-		Ui.box(bar, w - 141, 10, 2, TOP - 24, C.muted)
+		if d.phase == "live" or d.phase == "paused" then
+			Ui.box(bar, w - 141, 10, 2, TOP - 24, C.muted)
+		end
 		screen.clockBox = box
 		screen.clock = Ui.text(box, { Text = "", X = 10, Y = 0, W = 120, H = TOP - 4, Size = 48, Align = "Center", Color = C.white })
 	end
@@ -159,7 +162,10 @@ local function draw(which: string)
 	local old = screen.holder
 	screen.holder = holder
 	if old then
-		old:Destroy()
+		-- The old picture covers the new one for a moment: text and images take a few frames to appear.
+		old.Name = "Old"
+		old.ZIndex = 9
+		Debris:AddItem(old, 0.1)
 	end
 end
 

@@ -10,6 +10,30 @@ return {
 	For = "side",
 	Build = function(root: Frame, ctx: any): any
 		local d = ctx.draft
+		local l = d.lottery
+		if l and l.step ~= "done" then
+			-- The order is being drawn, so the one from before would be wrong: show the places as they come out.
+			Ui.sideHeading(root, ctx.w, "DRAFT ORDER", ctx.accent)
+			local placed = {}
+			for _, s in l.shown do
+				placed[s.place] = s.team
+			end
+			local step = math.min(73, (ctx.h - 74) / l.total)
+			local size = step - 7
+			for place = 1, l.total do
+				local code = placed[place]
+				local row = Ui.box(root, 18, 74 + (place - 1) * step, ctx.w - 36, size, C.panel)
+				Ui.text(row, { Text = tostring(place), X = 4, Y = 0, W = 50, H = size, Size = math.min(42, size), Align = "Center", Fit = true })
+				if code then
+					local team = ctx.rosters[code].team
+					Ui.crest(row, 58, 0, size, team)
+					Ui.text(row, { Text = string.upper(team.Nick), X = 68 + size, Y = 0, W = ctx.w - 36 - 78 - size, H = size, Size = math.min(44, size), Fit = true })
+				else
+					Ui.text(row, { Text = "Still to come", X = 68, Y = 0, W = ctx.w - 36 - 78, H = size, Size = math.min(34, size), Color = C.muted, Weight = "medium", Fit = true })
+				end
+			end
+			return nil
+		end
 		Ui.sideHeading(root, ctx.w, "COMING UP", ctx.accent)
 		local y = 74
 		for i = math.max(1, d.current), #d.slots do
@@ -24,8 +48,8 @@ return {
 				local ink = if live then Util.ink(ctx.accent) else C.text
 				Ui.text(row, { Text = tostring(s.overall), X = 4, Y = 0, W = 50, H = 66, Size = 42, Align = "Center", Fit = true, Color = ink })
 				Ui.crest(row, 58, 0, 66, team)
-				Ui.text(row, { Text = string.upper(team.Nick), X = 134, Y = 3, W = ctx.w - 36 - 144, Size = 38, Color = ink, Fit = true })
-				Ui.text(row, { Text = if live and d.phase ~= "setup" then "ON THE CLOCK" else `Round {s.round}`, X = 134, Y = 37, W = 170, Size = if live then 24 else 28, Color = if live then ink else C.muted, Weight = if live then "bold" else "medium" })
+				Ui.text(row, { Text = string.upper(team.Nick), X = 134, Y = 0, W = ctx.w - 36 - 144, Size = 36, Color = ink, Fit = true })
+				Ui.text(row, { Text = if live and d.phase ~= "setup" then "ON THE CLOCK" else `Round {s.round}`, X = 134, Y = 32, W = 176, Size = if live then 28 else 36, Color = if live then ink else C.muted, Weight = if live then "bold" else "medium" })
 				y += 73
 			end
 		end

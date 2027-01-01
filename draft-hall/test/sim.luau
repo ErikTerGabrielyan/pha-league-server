@@ -401,6 +401,13 @@ do
 	local voice = ec.game:GetService("SoundService"):FindFirstChild("LotteryVoice")
 	check(voice and voice.Speech.Text:find("With the first pick") and voice:FindFirstChild("Wire") and voice.Wire.TargetInstance and Mock.spoke, "it's read out loud")
 	check(texts(main):find("THE FIRST PICK GOES TO") and texts(ec.gui:FindFirstChild("LotteryBanner")):find("PICK 1"), "the screen and the banner say so")
+	do -- the side screen and the tablets show what's drawn, never the order from before
+		local side = texts(ec.gui:FindFirstChild("DraftScreenLeft"))
+		local _, waiting = side:gsub("Still to come", "")
+		check(side:find("DRAFT ORDER") and waiting == 5 and side:find(string.upper(w.rosters[first.team].team.Nick), 1, true) and not side:find("Round 1"), "the left screen follows the lottery")
+		local _, bowlful = texts(ec.gui):gsub("Still in the bowl", "")
+		check(bowlful > 0 and texts(ec.gui):find("From the lottery"), "and so do the tablets")
+	end
 	Mock.solve(seen.Character)
 	check((seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position.Y > seen.Character.Head.Position.Y, "both hands are up")
 	stage("lottery", seen.Character)
@@ -871,7 +878,19 @@ if w.draft.phase == "live" then
 end
 oc.me:SetAttribute("DraftPhoto", nil)
 check(w.act(erik, "pick", { id = first.id }), "the player can be picked again")
+local busy = panel:Clone()
+busy.Visible = true
+busy.Parent = oc.gui.DraftHud
 check(w.act(erik, "takeBack") and not w.draft.pickIn, "a hidden pick can be taken back")
+w.frames(3)
+check(not room.Visible and texts(oc.gui.DraftHud):find("Make your pick"), "the pick window stays shut over open draft controls, and the button says it's time")
+busy:Destroy()
+local welcome = panel:Clone()
+welcome.Name = "Drafted"
+welcome.Parent = oc.gui.DraftHud
+press(oc.gui.DraftHud, "Make your pick")
+check(room.Visible and not oc.gui.DraftHud:FindFirstChild("Drafted"), "opening it clears the welcome card out of the way")
+press(oc.gui.DraftHud, "Make your pick")
 Mock.advance(8)
 check(#w.draft.picks == 0, "a taken back pick never comes out")
 

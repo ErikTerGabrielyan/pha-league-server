@@ -150,10 +150,19 @@ function Effects.toast(gui: ScreenGui, text: string, color: Color3)
 	-- Just above the buttons, clear of the big screen.
 	t.AnchorPoint = Vector2.new(0.5, 1)
 	t.Position = UDim2.new(0.5, 0, 1, 60)
+	-- Clear of the buttons on whatever is open: above the "you've been drafted" card, or above the pick window.
+	local card, room = gui:FindFirstChild("Drafted") :: Frame?, gui:FindFirstChild("DraftRoom") :: Frame?
+	local goal = UDim2.new(0.5, 0, 1, -58)
+	if card then
+		goal = UDim2.new(0.5, 0, 1, -74 - card.Size.Y.Offset)
+	elseif room and room.Visible then
+		t.Position = UDim2.new(0.5, 0, 0, -10)
+		goal = UDim2.new(0.5, 0, 0, 58)
+	end
 	t.ZIndex = 5
 	Ui.box(t, 0, 0, 10, 50, color)
 	Ui.text(t, { Text = text, X = 20, Y = 0, W = 390, H = 50, Size = 30, Color = Ui.color.white, Weight = "medium", Align = "Center", Fit = true })
-	TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 1, -58) }):Play()
+	TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = goal }):Play()
 	Debris:AddItem(t, 5)
 end
 

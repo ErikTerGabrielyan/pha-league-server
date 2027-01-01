@@ -31,6 +31,17 @@ local function nextPick(code: string): any?
 	return nil
 end
 
+-- Where the lottery put them, if their ball is out.
+local function drawn(code: string): number?
+	local l = state.draft.lottery
+	for _, s in if l then l.shown else {} do
+		if s.team == code then
+			return s.place
+		end
+	end
+	return nil
+end
+
 -- Part of the desk in front of the owner.
 local function desk(f: Frame, entry: any, live: boolean)
 	local team = entry.team
@@ -87,6 +98,15 @@ local function tablet(f: Frame, entry: any, live: boolean)
 	local color = Util.block(team)
 	Ui.box(f, 0, 0, 360, 178, color)
 	Ui.crest(f, 18, 24, 84, team, color)
+	local l = state.draft.lottery
+	if l and l.step ~= "done" then
+		-- Their place once it's drawn. Until then there's no order to show.
+		local place = drawn(team.Code)
+		Ui.text(f, { Text = if place then "YOUR PICK" else "LOTTERY", X = 118, Y = 28, W = 226, Size = 44, Color = Util.ink(color), Fit = true })
+		Ui.text(f, { Text = if place then `#{place}` else "?", X = 118, Y = 68, W = 226, Size = 100, Color = Util.ink(color), Fit = true })
+		Ui.text(f, { Text = if place then "From the lottery" else "Still in the bowl", X = 18, Y = 188, W = 324, Size = 44, Color = C.white, Weight = "medium", Fit = true })
+		return
+	end
 	Ui.text(f, { Text = if live then "YOU'RE UP" else "NEXT PICK", X = 118, Y = 28, W = 226, Size = 44, Color = Util.ink(color), Fit = true })
 	local pick = nextPick(team.Code)
 	Ui.text(f, { Text = if pick then `#{pick.overall}` else "DONE", X = 118, Y = 68, W = 226, Size = 100, Color = Util.ink(color), Fit = true })
@@ -129,7 +149,7 @@ local function refresh()
 		end
 		local entry, live = at(s.slot)
 		local owner = if entry then Who.owner(entry) else nil
-		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{live}{owner and owner.name}{if s.draw == tablet then (nextPick(entry.team.Code) or { overall = 0 }).overall else ""}` else "none"
+		local key = if entry then `{entry.team.Code}{entry.team.Name}{entry.team.Primary}{entry.team.Secondary}{entry.team.Logo}{live}{owner and owner.name}{if s.draw == tablet then (nextPick(entry.team.Code) or { overall = 0 }).overall else ""}{if s.draw == tablet and state.draft.lottery then `{state.draft.lottery.step == "done"}{drawn(entry.team.Code)}` else ""}` else "none"
 		if s.key ~= key then
 			s.key = key
 			s.frame:ClearAllChildren()

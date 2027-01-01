@@ -510,6 +510,10 @@ function DraftRoom.open()
 		return
 	end
 	if not window.Visible then
+		local card = window.Parent and window.Parent:FindFirstChild("Drafted")
+		if card then
+			card:Destroy() -- "you've been drafted" would cover it
+		end
 		window.Visible = true
 		window.Position = UDim2.new(0.5, 0, 0.5, 60)
 		TweenService:Create(window, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0.5, 0) }):Play()
@@ -543,6 +547,8 @@ function DraftRoom.set(newState: any)
 	local entry, up = myTeam()
 	if openButton then
 		openButton.Text = if up and canPickNow() then "Make your pick" else "Scouting"
+		local color = if up and canPickNow() then C.accent else C.dark
+		openButton.BackgroundColor3, openButton.TextColor3 = color, Util.ink(color)
 	end
 	local onClock = up and canPickNow() and Who.runs(entry, Players.LocalPlayer.UserId, Config.Access.CoachesCanPick)
 	if onClock and not wasUp and Players.LocalPlayer:GetAttribute("DraftPhoto") then
@@ -561,7 +567,11 @@ function DraftRoom.set(newState: any)
 		if best then
 			choose(best.id)
 		end
-		DraftRoom.open()
+		-- Someone busy in the draft controls keeps them: the yellow "Make your pick" button opens this.
+		local panel = window.Parent and window.Parent:FindFirstChild("Panel") :: Frame?
+		if not (panel and panel.Visible) then
+			DraftRoom.open()
+		end
 	elseif wasUp and not onClock and window.Visible then
 		-- Their pick is in. Get out of the way of the big moment.
 		window.Visible = false

@@ -45,22 +45,22 @@ return {
 		Ui.text(root, { Text = "ROSTER", X = x, Y = 20, W = 200, Size = 42 })
 		Ui.rule(root, x, 64, rw, C.text)
 		Ui.text(root, { Text = `{#entry.players} players`, X = x, Y = 22, W = rw, Size = 30, H = 38, Align = "Right", Color = C.muted, Weight = "medium" })
-		local rows = math.max(1, (top - 76 - 60) // 32)
+		local rows = math.max(1, (top - 70 - 52) // 46)
 		for i, p in entry.players do
 			if i > rows then
 				break
 			end
-			local y = 70 + (i - 1) * 32
+			local y = 70 + (i - 1) * 46
 			if i == rows and #entry.players > rows then
-				Ui.text(root, { Text = `+{#entry.players - rows + 1} more`, X = x + 36, Y = y, W = 200, Size = 28, Color = C.muted, Weight = "medium" })
+				Ui.text(root, { Text = `+{#entry.players - rows + 1} more`, X = x + 50, Y = y, W = 200, Size = 38, Color = C.muted, Weight = "medium" })
 				break
 			end
 			if i > 1 then
 				Ui.rule(root, x, y - 1, rw)
 			end
-			Ui.head(root, x, y + 2, 28, p.id or "")
-			Ui.text(root, { Text = p.name, X = x + 38, Y = y, W = 216, Size = 30, Weight = "medium", Color = if p.drafted then deep else C.text })
-			Ui.text(root, { Text = if p.stars then `{Util.stars(p.stars)}★` else "–", X = x + 250, Y = y, W = rw - 250, Size = 28, H = 30, Align = "Right", Color = C.muted, Weight = "medium" })
+			Ui.head(root, x, y + 3, 38, p.id or "")
+			Ui.text(root, { Text = p.name, X = x + 50, Y = y, W = 200, H = 44, Size = 40, Fit = true, Weight = "medium", Color = if p.drafted then deep else C.text })
+			Ui.text(root, { Text = if p.stars then `{Util.stars(p.stars)}★` else "–", X = x + 250, Y = y, W = rw - 250, Size = 38, H = 44, Align = "Right", Color = C.muted, Weight = "medium" })
 		end
 		Ui.cap(root, x, top - 46, rw, entry.used, d.cap, color)
 

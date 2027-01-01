@@ -26,7 +26,7 @@ return {
 			Ui.text(row, { Text = p.name, X = 150, Y = 2, W = 300, Size = 44, Fit = true })
 			Ui.stars(row, 150, 42, 26, p.stars)
 			local line = if p.rookie then "First FBL season" elseif p.keeper then `{Util.commas(p.sv)} saves` else `{Util.commas(p.pts)} points`
-			Ui.text(row, { Text = line, X = cw - 230, Y = 4, W = 214, Size = 38, Align = "Right", Fit = true })
+			Ui.text(row, { Text = line, X = cw - 230, Y = 0, W = 214, Size = 38, Align = "Right", Fit = true })
 			local honors = {}
 			if not p.rookie then
 				table.insert(honors, `{p.seasons} season{if p.seasons == 1 then "" else "s"}`)
@@ -37,7 +37,7 @@ return {
 					table.insert(honors, `{p.awards} award{if p.awards == 1 then "" else "s"}`)
 				end
 			end
-			Ui.text(row, { Text = table.concat(honors, ", "), X = cw - 280, Y = 42, W = 264, Size = 26, Align = "Right", Color = C.muted, Weight = "medium", Fit = true })
+			Ui.text(row, { Text = table.concat(honors, ", "), X = cw - 306, Y = 38, W = 290, Size = 34, Align = "Right", Color = C.muted, Weight = "medium", Fit = true })
 		end
 		return nil
 	end,
