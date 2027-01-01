@@ -49,7 +49,7 @@ Everything one Front Office screen needs, for one player.
     "open": true, "season": "Season 1", "count": 2,
     "blocked": null,             // or a sentence saying why this person can't sign up (an alt)
     "mine": { "position": "Defense", "experience": "New", "note": null, "oldNames": ["OldName"], "at": 1767225600000 },   // or null
-    "teams": ["DCP", "NYH"],     // the teams an owner application can name
+    "teams": ["DCP", "NYH"],     // the teams an owner application can name: every team but folded ones, whether or not it plays now
     "owner": { "mine": { "picks": ["DCP", "NYH", "BOS"], "owned": "FBL", "where": null, "why": "...", "roster": null, "at": 1767225600000 } },   // mine is null without an application. Only ever this person's own
     "rated": false,              // true once the board's star ratings for this season are final
     "players": [{ "id": "789", "name": "FreeAgentFred", "position": "Defense", "experience": "New", "stars": null }]   // newest first, up to 200. stars is the final rating

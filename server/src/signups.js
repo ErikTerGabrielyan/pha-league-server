@@ -50,14 +50,19 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
       count: all.length,
       blocked: id ? await blocked(id) : null,
       mine: mine ? { position: mine.position, experience: mine.experience, note: mine.note, oldNames: oldNamesOf(mine), at: Number(mine.created_at) } : null,
-      teams: (await activeTeams()).map((t) => t.code), // the teams an owner application can name
+      teams: await ownableTeams(), // the teams an owner application can name
       owner: { mine: applied && { picks: applied.picks, owned: applied.owned, where: applied.where, why: applied.why, roster: applied.roster, at: applied.at } },
       players: all.slice(0, LIST_MAX).map((r) => ({ id: r.roblox_user_id, name: r.player_name, position: r.position, experience: r.experience, stars: stars.get(r.roblox_user_id) ?? null })),
       rated, // the board's star ratings for this season are final
     };
   }
 
-  const activeTeams = () => db('teams').where({ active: true }).whereNotNull('code').orderBy('name');
+  /** Codes of every team that can be asked for: all of the league's teams, past ones too, except folded ones. */
+  async function ownableTeams() {
+    const row = await db('league_archive').where({ key: 'league' }).first();
+    const past = row ? JSON.parse(row.json).teams ?? {} : {};
+    return (await db('teams').whereNotNull('code').orderBy('name')).filter((t) => t.active || !past[t.code]?.folded).map((t) => t.code);
+  }
 
   /** Sign up, or change a signup. Sending the same one twice is safe. Without oldNames, the saved ones stay. */
   async function add({ user, name, position, experience, note, oldNames } = {}) {
@@ -117,11 +122,11 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     const no = await blocked(id);
     if (no) throw new LeagueError('forbidden', no);
     if (!(await find(id))) throw new LeagueError('not_signed_up', 'Sign up as a player first, then apply to own a team.');
-    const codes = new Set((await activeTeams()).map((t) => t.code));
+    const codes = new Set(await ownableTeams());
     const list = Array.isArray(picks) ? picks.map((p) => String(p).trim().toUpperCase()) : [];
     if (list.length !== PICKS || new Set(list).size !== PICKS) throw new LeagueError('bad_request', `Choose ${PICKS} different teams, your favourite first.`);
     const unknown = list.find((c) => !codes.has(c));
-    if (unknown) throw new LeagueError('no_team', `${unknown.slice(0, 10)} isn't a team in the league now.`);
+    if (unknown) throw new LeagueError('no_team', `${unknown.slice(0, 10)} isn't a team you can ask for.`);
     if (!Object.hasOwn(OWNED, owned ?? '')) throw new LeagueError('bad_request', 'Say whether you have owned a team before.');
     const text = { where_owned: [clean(where), 100, 'where you owned a team'], why: [clean(why), 300, 'why you should own a team'], roster: [clean(roster), 300, 'who you would want on your team'] };
     for (const [value, max, label] of Object.values(text)) if (value.length > max) throw new LeagueError('bad_request', `Keep ${label} under ${max} characters.`);

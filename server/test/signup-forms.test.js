@@ -92,7 +92,14 @@ test('owner applications: after a signup, three different teams, one each, and p
   assert.match(await apply({ picks: ['kyo', 'TOR', 'PHI'] }), /updated/);
   const s = await mine();
   assert.equal(s.form, 2);
-  assert.ok(s.teams.includes('KYO'));
+  // Every team but folded Winnipeg, not just the six playing now. Asking for one doesn't bring it back.
+  assert.equal(s.teams.length, 40);
+  assert.ok(s.teams.includes('KYO') && s.teams.includes('MTL') && !s.teams.includes('WPG'));
+  const playing = (await league.listTeams()).length;
+  await apply({ picks: ['MTL', 'DAL', 'KYO'] });
+  await assert.rejects(apply({ picks: ['WPG', 'DAL', 'KYO'] }), code('no_team'));
+  assert.equal((await league.listTeams()).length, playing);
+  await apply({ picks: ['KYO', 'TOR', 'PHI'] });
   assert.deepEqual([s.owner.mine.picks, s.owner.mine.owned, s.owner.mine.where], [['KYO', 'TOR', 'PHI'], 'Both', 'Some other league']);
   assert.equal((await mine(OTHER)).owner.mine, null);
   assert.doesNotMatch(JSON.stringify(await hub.view(OTHER)), /every\* week|Some other league/);
