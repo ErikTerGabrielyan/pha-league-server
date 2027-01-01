@@ -73,9 +73,11 @@ btn(panel, PW - 106, 8, 96, 24, "BACK TO HUB", function() ask("hub") end)
 
 label(panel, 10, 40, 300, 16, "WHO CAN JOIN", 12, YEL, ITALIC)
 local choices = {}
-local CW = (PW - 20 - 12) / 3
-for i, s in ipairs({{"private", "PRIVATE", "Your team and guests"}, {"scrim", "LOOKING FOR A SCRIM", "Any league team"}, {"open", "OPEN", "Everyone"}}) do
-	local b = btn(panel, 10 + (i - 1) * (CW + 6), 58, CW, 42, "", function() ask(s[1]) end)
+local cx = 10
+for _, s in ipairs({{"private", "PRIVATE", "Team and guests", 112}, {"scrim", "LOOKING FOR A SCRIM", "Any league team", 164}, {"open", "OPEN", "Everyone", 112}}) do
+	local CW = s[4]
+	local b = btn(panel, cx, 58, CW, 42, "", function() ask(s[1]) end)
+	cx += CW + 6
 	b.Name = s[2]
 	local a = label(b, 4, 5, CW - 8, 16, s[2], 11, WHT, HEAVY, Enum.TextXAlignment.Center)
 	local c = label(b, 4, 22, CW - 8, 14, s[3], 11, GREY, MEDIUM, Enum.TextXAlignment.Center)

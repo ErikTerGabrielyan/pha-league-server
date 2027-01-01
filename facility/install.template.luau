@@ -58,6 +58,7 @@ make("ModuleScript", "VenueLink", SRC.VenueLink, facility)
 make("ModuleScript", "Server-FacilityAdmin", SRC.Admin, adonis.Plugins)
 local ui = Instance.new("ScreenGui")
 ui.Name, ui.ResetOnSpawn, ui.DisplayOrder = "FacilityUI", false, 6
+ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- a new ScreenGui is Global, which hides the panel's contents behind it
 ui.Parent = SG
 make("LocalScript", "Client", SRC.UI, ui)
 workspace:SetAttribute("TeamFacility", true)
