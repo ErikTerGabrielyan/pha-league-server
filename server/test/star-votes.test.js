@@ -112,8 +112,8 @@ test('closing turns averages into ratings, which Season 1 starts with, and /rate
   v = await hub.view('4');
   assert.equal(v.me.rating.stars, 4.5);
   assert.equal(v.signup.players.find((p) => p.id === '4').stars, 4.5);
-  await league.startSeason({ name: 'Season 1', number: s.number });
-  assert.equal(await league.lastStars(s.number, 'player_4'), 4.5, 'starting it again undoes nothing');
+  await assert.rejects(league.startSeason({ name: 'Season 1', number: s.number }), { code: 'season_exists' });
+  assert.equal(await league.lastStars(s.number, 'player_4'), 4.5, 'trying to start it again undoes nothing');
 
   // Voting again during the season goes straight in, contracts included.
   await stars.reopen();

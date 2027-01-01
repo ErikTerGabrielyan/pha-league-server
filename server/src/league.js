@@ -140,16 +140,39 @@ export function createLeague(db, opts = {}) {
     return Math.max(Number(top?.n ?? 0), await seedSeason()) + 1;
   }
 
-  /** Staff: start a season (e.g. the test season) and make it the one the website shows. */
-  async function startSeason({ name, number, cap, copyRostersFrom, short, test } = {}) {
+  /** Is this number already a season: one started here, one in the seeded history, or one with games? */
+  async function seasonUsed(n, trx) {
+    if (await trx('seasons').where({ number: n }).first()) return true;
+    if (await trx('games').where({ season: n }).first()) return true;
+    const row = await trx('league_archive').where({ key: 'league' }).first();
+    return (row ? JSON.parse(row.json).seasons ?? [] : []).some((s) => Number(s.n) === n);
+  }
+
+  /**
+   * Staff: start a season (e.g. the test season) and make it the one the website shows. A number that is already a
+   * season is refused, or new games would mix into its stats. Only a test season can be started again, as a test.
+   * clearOwners takes every team's owner away and withdraws the contract and trade offers still open, because owners
+   * belong to the team and would carry over.
+   */
+  async function startSeason({ name, number, cap, copyRostersFrom, short, test, clearOwners = false } = {}) {
     const cur = await currentSeason();
     const n = Number(number ?? (await nextSeasonNumber()));
     if (!Number.isInteger(n) || n < 0) throw new LeagueError('bad_season', 'Season number must be a whole number.');
     const label = String(name ?? '').trim() || `Season ${n}`;
     const starCap = Number(cap ?? cur.cap);
     let copied = 0;
+    let owners = [];
+    let offers = 0;
     await db.transaction(async (trx) => {
       const existing = await trx('seasons').where({ number: n }).first();
+      if (!(existing?.is_test && test) && (await seasonUsed(n, trx))) {
+        throw new LeagueError('season_exists', `Season number ${n} is already in the league's history, and new games would mix into its stats. Leave the number empty to use the next free one. The name can still be anything you like.`);
+      }
+      owners = (await trx('teams').whereNotNull('owner_roblox_id').orderBy('name')).map((t) => ({ team: t.code, name: t.name, id: String(t.owner_roblox_id) }));
+      if (clearOwners) {
+        await trx('teams').whereNotNull('owner_roblox_id').update({ owner_roblox_id: null });
+        offers = await trx('offers').where({ status: 'pending' }).whereIn('kind', ['sign', 'trade']).update({ status: 'withdrawn', responded_at: now() });
+      }
       await trx('seasons').update({ is_current: false });
       const row = { number: n, name: label, is_current: true, team_star_cap: starCap };
       if (short !== undefined) row.short = short || null;
@@ -162,6 +185,7 @@ export function createLeague(db, opts = {}) {
           const from = await trx('roster').where({ season: Number(copyRostersFrom) }).whereNull('left_at');
           for (const r of from) {
             const { id, ...rest } = r;
+            if (clearOwners && rest.role === 'OWN') rest.role = 'P';
             await trx('roster').insert({ ...rest, season: n, joined_at: now() });
             copied++;
           }
@@ -170,7 +194,7 @@ export function createLeague(db, opts = {}) {
     });
     // Ratings the board voted on before this season started.
     const rated = test ? 0 : await applyStars(db, { number: n, name: label }, { onlyNew: true });
-    return { number: n, name: label, cap: starCap, copied, rated, previous: cur.number, test: !!test };
+    return { number: n, name: label, cap: starCap, copied, rated, previous: cur.number, test: !!test, owners, ownersCleared: !!clearOwners, offersWithdrawn: offers };
   }
 
   async function listTeams(trx = db, { all = false } = {}) {

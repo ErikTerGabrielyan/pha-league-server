@@ -109,7 +109,7 @@ To switch to Postgres, put its connection string in `DATABASE_URL`. Tables are c
 | `/roster team` | Anyone | Shows a team's roster and how much of the cap it uses |
 | `/import-results channel [limit]` | Staff with Manage Server | Reads past "FBL League Results" posts from a channel into the stats |
 | `/check-setup` | Staff with Manage Roles | Lists the permissions, roles and channels the bot still needs |
-| `/new-season name [number] [test] [short] [cap] [copy_rosters]` | Administrators | Starts a season and makes it the one the website shows. `test:true` keeps its stats out of career totals. The seed already starts "FBL Test Season 0" (season 0) |
+| `/new-season name [number] [test] [short] [cap] [copy_rosters] [clear_owners]` | Administrators | Starts a season and makes it the one the website shows. Leave `number` empty for the next free one; a number already in the history is refused. Teams keep their owners unless `clear_owners:true`, which also withdraws open contract and trade offers. `test:true` keeps its stats out of career totals. The seed already starts "FBL Test Season 0" (season 0) |
 | `/export-history channel [limit]` | Staff with Manage Server | Saves a channel's messages to a JSON file in `server/exports` and attaches it. Needs `READ_MESSAGES=true` and Message Content Intent |
 
 Team and player names autocomplete as you type. When a moved player has linked their Discord, the bot also swaps their team role (a role named exactly like the team, e.g. "Philadelphia Phantoms") and their Free Agent role.

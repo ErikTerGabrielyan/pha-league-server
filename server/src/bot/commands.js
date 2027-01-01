@@ -88,11 +88,12 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addStringOption((o) => o.setName('name').setDescription('Season name, e.g. Test Season').setRequired(true).setMaxLength(40))
-    .addIntegerOption((o) => o.setName('number').setDescription('Season number, 0 for a test season (default: next unused number)').setMinValue(0).setMaxValue(999))
+    .addIntegerOption((o) => o.setName('number').setDescription('Leave empty for the next free number. A number already in the history is refused').setMinValue(0).setMaxValue(999))
     .addBooleanOption((o) => o.setName('test').setDescription('Test season: kept out of career and all-time totals on the website'))
     .addStringOption((o) => o.setName('short').setDescription('Short label, e.g. TS0').setMaxLength(16))
     .addNumberOption((o) => o.setName('cap').setDescription('Team star cap (default: same as now)').setMinValue(1).setMaxValue(100))
-    .addBooleanOption((o) => o.setName('copy_rosters').setDescription('Start with the current rosters (default: no, empty rosters)')),
+    .addBooleanOption((o) => o.setName('copy_rosters').setDescription('Start with the current rosters (default: no, empty rosters)'))
+    .addBooleanOption((o) => o.setName('clear_owners').setDescription('Start with no team owners (default: no, teams keep their owners)')),
   new SlashCommandBuilder()
     .setName('export-history')
     .setDescription('Staff: save a channel\'s message history to a file (for building readers)')

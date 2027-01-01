@@ -70,7 +70,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Ping teams before games, with check-in | `/reminders on channel:#...` (then `/reminders status`) |
 | See who's coming, or who didn't show | `/reminders checkins` |
 | Load past results | `/import-results channel:#league-games` |
-| Start a real season | `/new-season` |
+| Start a real season | `/new-season`. Leave `number` empty: the history already has a season 1, and used numbers are refused. `clear_owners:true` starts with no team owners |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
 | Save a copy of the league | `/backup now` |
 | Go back to a saved copy | `/backup restore` |

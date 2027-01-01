@@ -12,8 +12,10 @@ export async function handleNewSeason(interaction, { league }) {
   const copy = interaction.options.getBoolean('copy_rosters') ?? false;
   const test = interaction.options.getBoolean('test') ?? undefined;
   const short = interaction.options.getString('short') ?? undefined;
+  const clearOwners = interaction.options.getBoolean('clear_owners') ?? false;
   const cur = await league.currentSeason();
-  const r = await league.startSeason({ name, number, cap, short, test, copyRostersFrom: copy ? cur.number : undefined });
+  const r = await league.startSeason({ name, number, cap, short, test, copyRostersFrom: copy ? cur.number : undefined, clearOwners });
+  const count = r.owners.length === 1 ? '1 team' : `${r.owners.length} teams`;
   const embed = new EmbedBuilder()
     .setColor(theme.accent)
     .setTitle(`${r.name} is now the current season`)
@@ -22,6 +24,9 @@ export async function handleNewSeason(interaction, { league }) {
         `Season number **${r.number}** · star cap **${r.cap}★**${r.test ? ' · test season (kept out of career totals)' : ''}`,
         copy ? `Copied **${r.copied}** roster spots from Season ${r.previous}.` : 'Rosters start empty. Use /sign and /trade, or the transactions reader, to fill them.',
         ...(r.rated ? [`The board's star ratings are in for **${r.rated}** players.`] : []),
+        ...(r.owners.length && !r.ownersCleared ? [`**${count}** kept their owner from before. Change one with \`/team-owner\`.`] : []),
+        ...(r.owners.length && r.ownersCleared ? [`**${count}** had an owner, and now none do. Set the new ones with \`/team-owner\`. They were: ${r.owners.map((o) => `${o.team} (Roblox ID ${o.id})`).join(', ')}.`] : []),
+        ...(r.offersWithdrawn ? [`Open contract and trade offers withdrawn: **${r.offersWithdrawn}**.`] : []),
         `Season ${r.previous} and older stay in the history on the website.`,
       ].join('\n'),
     );
