@@ -158,6 +158,59 @@ test("the result that lands first wins: a restore at the last moment is refused"
 	eq(#a.results + (b.D.state == "GameRestored" and 1 or 0), 1, "exactly one of them has the game")
 end)
 
+test("a restore right as the game ends here can't send a result twice", function()
+	local a = A.game({jobId = "aaaa-1"})
+	for _ = 1, 3 do A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12) end
+	local c = code(a)
+	M.as(a, function() a.D.period = 2 a.D.remaining = 1 end)
+	A.to(a, "PostGame", 30)
+	restore(a, c) restore(a, c)
+	yes(a.heard(a.ref, "just ended"), "refused: " .. a.last(a.ref))
+	A.to(a, "WaitingForPlayers", 90)
+	eq(#a.results, 1, "one result") eq(#a.stats, 1, "one stats save") eq(rec(c).status, "finished", "finished")
+end)
+
+test("a restore already running when the game ends: still one result, for every moment it can land", function()
+	for i = 0, 12 do
+		local a = A.game({jobId = "aaaa-" .. i})
+		for _ = 1, 3 do A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12) end
+		local c = code(a)
+		a.say(a.ref, "/restore FBL-" .. c) M.run(2) -- (asks first)
+		M.as(a, function() a.D.period = 2 a.D.remaining = 0.05 + i * 0.1 end)
+		a.say(a.ref, "/restore FBL-" .. c .. " ") a.say(a.ref, "/restore FBL-" .. c)
+		M.run(25)
+		if a.D.state == "GameRestored" then
+			eq(#a.results, 0, "not sent before it's played, " .. i) eq(#a.stats, 0, "nor the stats, " .. i)
+			resumePlay(a) finishGame(a)
+		end
+		eq(#a.results, 1, "one result, " .. i) eq(#a.stats, 1, "one stats save, " .. i)
+		a.dead = true
+	end
+end)
+
+test("both sends at the end of a game get the same answer, whatever happens in between", function()
+	local a = A.game({jobId = "aaaa-1"})
+	for _ = 1, 3 do A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12) end
+	local other = code(a) a.crash() M.run(60)
+	local b = A.game({jobId = "bbbb-2"})
+	for _ = 1, 3 do A.goal(b, "HomeTip", 3) A.to(b, "Live") M.run(12) end
+	local c = code(b)
+	local d = fresh("dddd-3")
+	b.opts.expectWarn = true
+	M.down = function(_, _, sv) return sv == b and "error" or nil end -- it can't notice that its game moved
+	M.run(50) restore(d, c) if d.D.state ~= "GameRestored" then restore(d, c) end
+	M.as(b, function() b.D.period = 2 b.D.remaining = 1 end) A.to(b, "PostGame", 30) M.run(2)
+	M.down = nil
+	A.to(b, "WaitingForPlayers", 120)
+	eq(#b.results + #b.stats, 0, "nothing sent from here")
+	restore(b, other) -- a different game takes over here
+	eq(b.D.state, "GameRestored", "restored: " .. b.last(b.ref))
+	local late
+	M.as(b, function() late = b.D.saves.finish() end) M.run(2)
+	eq(late, false, "a late second call gets the first one's answer")
+	eq(rec(other).status, "live", "and the other game wasn't marked finished")
+end)
+
 test("an exploiter spoils the score: an older save brings the real game back", function()
 	local a = A.game({jobId = "aaaa-1"})
 	play2(a)

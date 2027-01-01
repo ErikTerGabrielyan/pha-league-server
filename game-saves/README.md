@@ -18,7 +18,8 @@ For players on the Refs team. In Studio, anyone.
 | `/cancelrestore` | Put it away. It can be restored again |
 
 Officials see the game's code in their chat when it starts. If a game is being played here, or was still running elsewhere in the last
-45 seconds, `/restore` says what it goes back to and has to be typed twice.
+45 seconds, `/restore` says what it goes back to and has to be typed twice. Right after a game ends, `/restore` waits until the results are
+off the screen.
 
 ## What comes back
 
@@ -26,7 +27,8 @@ Score, half, clock, Last Attack and overtime, timeouts, violations, both rosters
 join later go back to their team and box. Play restarts with a tip-off. In a Last Attack, or overtime with a team behind, the right
 team's keeper gets the ball instead.
 
-Not kept: where the ball and players were, hot and cold rings, and captain scrimmages. Live coverage starts at a tip-off, so a game
+Not kept: where the ball and players were, hot and cold rings, and captain scrimmages. Live coverage keeps
+goals that were undone in the same server, so recaps leave out comebacks and runs for those games. It starts at a tip-off, so a game
 restored in a new server during a Last Attack isn't on the website's Live page.
 
 ## How it stays safe
@@ -37,6 +39,8 @@ restored in a new server during a Last Attack isn't on the website's Live page.
 - Only the server script reads or writes saves. Players' games have no remote for it.
 - One server owns a game. Restoring moves it: the old server stops and can't send a result. A finished game can't be restored. So nothing counts twice.
 - If data stores are down when a game ends, the result waits about 5 minutes for the ownership check, then is sent anyway. That is the one case where two servers could both send one.
+- If the server crashes in the moment between a game being marked finished and its result being sent, that result is lost and the game can't
+  be restored. Enter it by hand.
 - If GameSaves is missing or fails to start, the arena plays as before.
 
 Saves are in the data store `FBL_GameSaves_v1` (`FBL_GameSaves_v1_StudioTest` in Studio). They don't go through the league server.

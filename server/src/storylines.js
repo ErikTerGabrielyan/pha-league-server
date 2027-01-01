@@ -83,6 +83,9 @@ export function createStorylines({ db, league, logger = console }) {
     const last = goals.at(-1);
     // A gap in the coverage would make up a story, so the plays have to end on the official score.
     if (!last || last.sc[won] !== Number(won === g.home ? g.home_score : g.away_score) || last.sc[lost] !== Number(won === g.home ? g.away_score : g.home_score)) return [];
+    // So would a game an official restored (docs/GAME-SAVES.md): goals that were taken back, or coverage that starts partway through.
+    const total = (p) => p.sc[won] + p.sc[lost];
+    if (total(goals[0]) !== goals[0].pts || goals.some((p, i) => i && (p.sc[won] < goals[i - 1].sc[won] || p.sc[lost] < goals[i - 1].sc[lost]))) return [];
     const out = [];
     const W = teams[won].name, L = teams[lost].name;
     const hole = Math.max(...goals.map((p) => p.sc[lost] - p.sc[won]));

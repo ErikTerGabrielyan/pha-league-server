@@ -166,6 +166,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 	if not setup then warn("[GameSaves] off: this isn't the League Server") return end
 
 	local match = nil -- the game being saved: {code, epoch, n, last, sig, over, finishing, done}
+	local ended = nil -- the game PostGame is about, kept so that nothing that happens to match can change its answer
 	local writing, restoring = false, false
 	local wanted = nil -- {why, at}: a save to make soon
 	local returning = nil -- the restored save whose players are still being put back
@@ -411,7 +412,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 
 	-- PostGame asks this before the result is sent anywhere: true only for the one server that owns the game.
 	local function finish(): boolean
-		local m = match
+		local m = ended
 		if not m then return true end -- never saved, so it can't have been restored anywhere else
 		if m.finishing then
 			while m.done == nil do task.wait(0.2) end
@@ -609,6 +610,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 			TM.clearTeams()
 			return "WaitingForPlayers"
 		end
+		if state == "PostGame" then ended = match end
 		return state
 	end
 
@@ -675,6 +677,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 	local confirm = {} -- [player] = {what, at}
 	local function restore(p, code, spec)
 		if restoring then tell(p, "A restore is already running.") return end
+		if D.state == "PostGame" then tell(p, "The game here just ended. Try again once the results are off the screen.") return end
 		if D.scrimmage then tell(p, "Finish or cancel the captain scrimmage first.") return end
 		restoring = true
 		local function stop(why) restoring = false tell(p, why) end
