@@ -59,7 +59,7 @@ const SHAPE = {
 /** One request to Claude. Throws when there's nothing usable. */
 async function askClaude(writer, facts, { again = null } = {}) {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const res = await new Anthropic().beta.messages.create({
+  const res = await new Anthropic({ timeout: 2 * MIN, maxRetries: 1 }).beta.messages.create({
     model: MODEL,
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
