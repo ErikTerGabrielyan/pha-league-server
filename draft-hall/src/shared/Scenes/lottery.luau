@@ -1,7 +1,8 @@
 --!strict
 -- The draft lottery: who is at the bowl, the order so far, and the chances of the teams still in it. The server only sends
--- a team once its banner is up, so nobody can read ahead.
+-- a team once its paper unrolls on stage, and this waits until it's held up, so nobody can read ahead.
 local Shared = script.Parent.Parent
+local LotteryBanner = require(Shared.LotteryBanner)
 local Ui = require(Shared.Ui)
 local Util = require(Shared.Util)
 local C = Ui.color
@@ -17,17 +18,29 @@ return {
 			Ui.tag(root, ctx.w / 2 - 150, 382, 300, 64, "COMING UP", ctx.accent)
 			return nil
 		end
-		-- A banner is up: the whole screen is theirs.
+		-- A banner is up: the screen is theirs.
 		if l.step == "show" and l.team then
+			-- The banner from the stage, rolling out across the screen.
 			local team = ctx.rosters[l.team].team
-			local color = Util.block(team)
-			local ink = Util.ink(color)
-			Ui.box(root, 0, 0, ctx.w, ctx.h, color)
-			Ui.crest(root, 90, ctx.h / 2 - 150, 300, team, color)
-			Ui.text(root, { Text = if l.place == 1 then "THE FIRST PICK GOES TO" else `PICK {l.place} GOES TO`, X = 450, Y = ctx.h / 2 - 150, W = 880, Size = 60, Color = ink, Fit = true })
-			Ui.text(root, { Text = string.upper(team.City), X = 450, Y = ctx.h / 2 - 82, W = 880, Size = 76, Color = ink, Fit = true })
-			Ui.text(root, { Text = string.upper(team.Nick), X = 450, Y = ctx.h / 2 - 20, W = 880, Size = 200, Color = ink, Fit = true })
-			return nil
+			local w = ctx.w - 80
+			local h = w * LotteryBanner.H / LotteryBanner.W
+			local y = math.max(84, (ctx.h - h + 84) / 2)
+			Ui.text(root, { Text = if l.place == 1 then "THE FIRST PICK GOES TO" else `PICK {l.place} GOES TO`, X = 40, Y = y - 80, W = w, Size = 76, Align = "Center", Fit = true })
+			local sheet = Ui.box(root, 40, y, w, h)
+			sheet.ClipsDescendants = true
+			LotteryBanner.draw(sheet, 0, 0, h, team, l.place)
+			local roll = Ui.box(root, 40, y - 6, 34, h + 12, LotteryBanner.PAPER)
+			roll.Name = "Roll"
+			Ui.new("UIGradient", { Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 145, 132)) }, roll)
+			local function draw()
+				local k = math.clamp((workspace:GetServerTimeNow() - l.at - 0.25) / 1.1, 0, 1)
+				k = 1 - (1 - k) ^ 3
+				sheet.Size = UDim2.fromOffset(w * k, h)
+				roll.Position = UDim2.fromOffset(40 + w * k - 17, y - 6)
+				roll.Visible = k < 1
+			end
+			draw()
+			return draw
 		end
 		local placed, latest = {}, nil
 		for _, s in l.shown do
@@ -38,6 +51,7 @@ return {
 		Ui.heading(root, 40, 14, ctx.w - 80, "DRAFT LOTTERY", nil, ctx.accent)
 		local news = if l.step == "done" then "THE ORDER IS SET"
 			elseif l.step == "wait" then "WHO DRAWS NEXT?"
+			elseif l.step == "unroll" then `PICK {l.place} GOES TO...`
 			elseif l.step == "open" then "OPENING THE BALL"
 			elseif l.step == "lift" then "THEY'VE GOT ONE"
 			elseif l.picker then string.upper(`{l.picker.name} {if l.step == "reach" then "is reaching in" else "is at the bowl"}`)

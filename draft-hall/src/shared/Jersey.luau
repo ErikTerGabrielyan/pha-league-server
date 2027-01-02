@@ -118,6 +118,38 @@ function Jersey.prints(m: Model, team: any, which: string, face: Enum.NormalId, 
 	return guis
 end
 
+-- The home jersey as a flat picture, for screens and banners. cx: its middle. h: how tall.
+function Jersey.flat(parent: Instance, cx: number, y: number, h: number, team: any)
+	local k = h / H
+	local kit = team.Home
+	local color = Util.color(if kit and kit.Cloth then kit.Cloth else team.Primary)
+	local function piece(name: string, x: number, top: number, w: number, tall: number, turn: number): Frame
+		local b = Ui.box(parent, x, top, w, tall, color)
+		b.Name, b.Rotation = "Jersey" .. name, turn
+		if kit then
+			local from = PIECES[name]
+			local img = Ui.image(b, 0, 0, w, tall, Util.image(kit.Shirt), "Stretch")
+			img.ImageRectOffset, img.ImageRectSize = Vector2.new(from.front, from.y), Vector2.new(from.w, from.h)
+		end
+		return b
+	end
+	if not (kit and kit.Sleeveless) then
+		-- Out from the shoulders and down a little, tucked under the front. Seen from the front, the right sleeve is on the left.
+		local w, tall = SLEEVE * k, 1.05 * k
+		for _, s in { -1, 1 } do
+			piece(if s == 1 then "Right Arm" else "Left Arm", cx - s * 1.354 * k - w / 2, y + 0.646 * k - tall / 2, w, tall, s * 58)
+		end
+	end
+	local front = piece("Torso", cx - W * k / 2, y, W * k, h, 0)
+	if not kit then
+		local on = if Util.block(team) == color then Util.onTeam(team) else Util.bright(team)
+		Ui.box(front, W * k * 0.32, 0, W * k * 0.36, h * 0.045, on)
+		Ui.crest(front, W * k / 2 - h * 0.19, h * 0.2, h * 0.38, team, color)
+		Ui.box(front, 0, h * 0.78, W * k, h * 0.045, on)
+		Ui.box(front, 0, h * 0.96, W * k, h * 0.04, on)
+	end
+end
+
 -- The logo and name on the chest of someone whose team has no jersey picture. Takes the last team's off first.
 function Jersey.crest(character: Model, team: any, which: string)
 	local chest = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?

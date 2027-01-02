@@ -1,9 +1,10 @@
 --!strict
 -- The live draft lottery. Someone from the crowd stands at the glass bowl, closes their eyes, reaches in and takes a ball.
--- The ball opens, they hold up the team's banner, and that team has the next place in the order, until every team has one.
+-- The ball opens, they pull out a rolled-up sheet of paper, stretch it out and hold it over their head: the team's banner.
+-- That team has the next place in the order, until every team has one.
 --
 -- Every ball gets its team before anyone reaches in, and the ball they take is the one that counts. Which team is in which
--- ball never leaves this script until the banner goes up, so nobody can look it up, not even the person drawing.
+-- ball never leaves this script until the paper unrolls, so nobody can look it up, not even the person drawing.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,7 +14,7 @@ local Hand = Shared:WaitForChild("Remotes"):WaitForChild("Hand") :: UnreliableRe
 
 local Lottery = {}
 
--- What clients see. step: wait (nobody chosen) | ready | reach | lift | open | show | down | done
+-- What clients see. step: wait (nobody chosen) | ready | reach | lift | open | unroll | show | down | done
 Lottery.state = nil :: any
 
 local MAX_BALLS = 60
@@ -174,15 +175,19 @@ function step(name: string)
 			step("open")
 		end)
 	elseif name == "open" then
-		later(2.4, function()
+		later(3.3, function()
+			step("unroll")
+		end)
+	elseif name == "unroll" then
+		-- The stage knows the team from here on. The screens wait until the banner is over their head.
+		local n = #s.shown + 1
+		s.team, s.place = inside[s.ball], if s.firstIsLast then s.total - n + 1 else n
+		later(3.3, function()
 			step("show")
 		end)
 	elseif name == "show" then
-		local team = inside[s.ball]
-		local n = #s.shown + 1
-		local spot = if s.firstIsLast then s.total - n + 1 else n
+		local team, spot = s.team, s.place
 		result[spot] = team
-		s.team, s.place = team, spot
 		table.insert(s.shown, { place = spot, team = team })
 		-- A team that's been drawn is done, so any other balls it had come out of the bowl.
 		for i = #s.balls, 1, -1 do

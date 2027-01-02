@@ -151,6 +151,7 @@ local function dump(client, root)
 			if p:IsA("TextBox") then o.placeholder = p.PlaceholderText end
 		elseif p:IsA("ImageLabel") then
 			o.image, o.scaleType, o.imageT = p.Image, p.ScaleType.Name, p.ImageTransparency
+			if p.ImageRectSize.X > 0 then o.rect = { p.ImageRectOffset.X, p.ImageRectOffset.Y, p.ImageRectSize.X, p.ImageRectSize.Y } end
 		elseif p:IsA("UIGradient") then
 			o.rotation = p.Rotation
 			local k, t = p.Color.Keypoints, p.Transparency.Keypoints
@@ -285,7 +286,7 @@ do
 		end
 	end
 	local function untilStep(name)
-		for _ = 1, 2000 do
+		for _ = 1, 4000 do
 			if lot().step == name then return end
 			w.frames(1)
 		end
@@ -403,26 +404,54 @@ do
 	check(lot().ball and #lot().balls == 7 and lot().team == nil, "a ball comes out, still closed")
 	w.frames(6)
 	untilStep("open")
-	w.frames(50)
-	check(ec.workspace.LotteryShow:FindFirstChild("Core") and lot().team == nil, "it opens")
+	w.frames(76)
+	local roll = ec.workspace.LotteryShow:FindFirstChild("Roll")
+	check(roll and roll.Size.X > 1.5 and lot().team == nil, "it opens, and a long roll of paper comes out")
 	Mock.solve(seen.Character)
 	w.frames(1)
 	Mock.solve(seen.Character)
 	snap(ec, "crowd-open")
 	stage("crowd-open", seen.Character)
+	untilStep("unroll")
+	w.frames(39)
+	do
+		local sheet = ec.workspace.LotteryShow:FindFirstChild("Banner")
+		local gui = ec.gui:FindFirstChild("LotteryBanner")
+		check(sheet and sheet.Size.X > 2 and sheet.Size.X < 9 and math.abs(gui.CanvasSize.X / 120 - sheet.Size.X) < 0.02, "it's stretched out bit by bit, and the picture isn't squeezed")
+		check(#lot().shown == 0 and not texts(main):find(string.upper(w.rosters[lot().team].team.Nick) .. ".*GOES TO") and texts(main):find("PICK 1 GOES TO..."), "the screens keep the secret until it's up")
+		Mock.solve(seen.Character) w.frames(1) Mock.solve(seen.Character)
+		snap(ec, "crowd-unroll")
+		stage("crowd-unroll", seen.Character)
+	end
 	untilStep("show")
-	w.frames(20)
+	w.frames(50)
 	local first = lot().shown[1]
 	check(first and first.place == 1 and lot().team == first.team and ec.workspace.LotteryShow:FindFirstChild("Banner"), "the banner goes up with the first pick")
 	local voice = ec.game:GetService("SoundService"):FindFirstChild("LotteryVoice")
 	check(voice and voice.Speech.Text:find("With the first pick") and voice:FindFirstChild("Wire") and voice.Wire.TargetInstance and Mock.spoke, "it's read out loud")
-	check(texts(main):find("THE FIRST PICK GOES TO") and texts(ec.gui:FindFirstChild("LotteryBanner")):find("PICK 1"), "the screen and the banner say so")
+	check(texts(main):find("THE FIRST PICK GOES TO") and texts(ec.gui:FindFirstChild("LotteryBanner")):find("PICK"), "the screen and the banner say so")
+	local nick = string.upper(w.rosters[first.team].team.Nick)
+	check(texts(main):find(nick, 1, true) and main:FindFirstChild("LotteryBannerArt", true) and texts(ec.gui:FindFirstChild("LotteryBanner")):find(nick, 1, true), "with the same banner on both")
+	check(math.abs(ec.workspace.LotteryShow.Banner.Size.X - 10.8) < 0.01 and not ec.workspace.LotteryShow:FindFirstChild("Half"), "all the way out, and the ball is gone")
 	do -- the side screen and the tablets show what's drawn, never the order from before
 		local side = texts(ec.gui:FindFirstChild("DraftScreenLeft"))
 		local _, waiting = side:gsub("Still to come", "")
 		check(side:find("DRAFT ORDER") and waiting == 5 and side:find(string.upper(w.rosters[first.team].team.Nick), 1, true) and not side:find("Round 1"), "the left screen follows the lottery")
 		local _, bowlful = texts(ec.gui):gsub("Still in the bowl", "")
 		check(bowlful > 0 and texts(ec.gui):find("From the lottery"), "and so do the tablets")
+	end
+	do -- the person holding it, on a phone held upright
+		fc.resize(390, 844)
+		w.frames(60)
+		local camera, sheet = fc.workspace.CurrentCamera, fc.workspace.LotteryShow.Banner
+		for _, s in { -1, 1 } do
+			for _, v in { -1, 1 } do
+				local at = camera.CFrame:PointToObjectSpace((sheet.CFrame * roblox.CFrame.new(s * sheet.Size.X / 2, v * sheet.Size.Y / 2, 0)).Position)
+				local tall = math.tan(math.rad(camera.FieldOfView) / 2) * -at.Z
+				check(at.Z < 0 and math.abs(at.X) < tall * 390 / 844 and math.abs(at.Y) < tall, "every corner of the banner is on a phone's screen")
+			end
+		end
+		fc.resize(1920, 1080)
 	end
 	Mock.solve(seen.Character)
 	check((seen.Character["Left Arm"].CFrame * roblox.CFrame.new(0, -1, 0)).Position.Y > seen.Character.Head.Position.Y, "both hands are up")
@@ -473,6 +502,15 @@ do
 	-- Again, from the last pick up, then put away halfway.
 	check(w.act(erik, "lotteryEven") and w.act(erik, "lotteryFirst", true) and w.act(erik, "lotteryStart"), "a second go")
 	w.act(erik, "lotteryAuto")
+	untilStep("unroll")
+	w.frames(45)
+	do -- someone who comes in halfway sees what everyone else sees
+		local late = w.clients[w.join(556, "Late")]
+		bowls()
+		w.frames(2)
+		local theirs, ours = late.workspace.LotteryShow:FindFirstChild("Banner"), ec.workspace.LotteryShow.Banner
+		check(theirs and math.abs(theirs.Size.X - ours.Size.X) < 0.01 and (theirs.Position - ours.Position).Magnitude < 0.01, "joining halfway shows the same moment")
+	end
 	untilStep("show")
 	check(lot().shown[1].place == 6, "the first ball can be the last pick")
 	check(w.act(erik, "lotteryStop") and lot() == nil and w.screen.main == "order", "put away")
@@ -488,6 +526,17 @@ do
 	check(hall:FindFirstChild("PodiumBase", true), "and the podium is back")
 	press(panel, "Draft")
 	clean("lottery put away")
+	do -- every team's banner, longest names included
+		local draw = ec.require(ec.game:GetService("ReplicatedStorage").DraftHall.LotteryBanner).draw
+		local gui = ec.new("ScreenGui")
+		gui.Name, gui.Parent = "AllBanners", ec.gui
+		for i, t in ec.require(ec.game:GetService("ReplicatedStorage").DraftHall.Teams) do
+			draw(gui, 10 + (i - 1) % 4 * 475, 6 + (i - 1) // 4 * 94, 86, t, i)
+		end
+		snap(ec, "all-banners")
+		gui:Destroy()
+		clean("every banner")
+	end
 end
 while w.draft.order[1] ~= "NOR" do w.act(erik, "moveTeam", { team = "NOR", by = -1 }) end
 while w.draft.order[2] ~= "EDM" do w.act(erik, "moveTeam", { team = "EDM", by = -1 }) end

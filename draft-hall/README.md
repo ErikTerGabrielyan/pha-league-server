@@ -58,10 +58,10 @@ An admin runs it from the panel's Lottery tab, before the draft starts.
 1. Set the odds: **−** and **+** change how many balls a team has in the bowl (1 to 10, one each to start with), and the chance is next to it. A team's other balls come out once it's drawn.
 2. Press **Bring out the bowl**. The glass bowl appears on the stage and the big screen follows along.
 3. Press **Choose** next to anyone in the server. They're taken to the bowl and get a private screen: they close their eyes, feel around in the dark for a ball and click to take it. Everyone else sees them blindfolded with their arm in the bowl, moving as they move.
-4. The rest is automatic: the ball opens, they hold up the team's banner, the team and pick are read out loud, and the banner is set down in its place at the back of the stage. The same person goes again until you choose someone else.
+4. The rest is automatic: the lights go down, the ball comes apart, and they pull out a long roll of paper. They stretch it out, the pick first, then the team's name, then its jersey, and hold it over their head. Only then does the same banner roll out across the big screen, and the team and pick are read out loud. The banner is set down in its place at the back of the stage. The same person goes again until you choose someone else.
 5. After the last ball, the draft order is set. The snake setting turns it around every other round, as usual.
 
-Anyone in the crowd can press **Watch the bowl** for a close-up. Someone who waits too long gets a ball taken for them, someone who leaves or passes hands the turn back to you, and **Draw the rest by itself** finishes it with nobody at the bowl. Which team is in which ball stays on the server until its banner goes up.
+Anyone in the crowd can press **Watch the bowl** for a close-up. Someone who waits too long gets a ball taken for them, someone who leaves or passes hands the turn back to you, and **Draw the rest by itself** finishes it with nobody at the bowl. Which team is in which ball stays on the server until its paper unrolls. The banner's design is in the `LotteryBanner` module.
 
 `Draft.Lottery` in Config has the timings, the voice, and whether the first ball is pick 1 or the last pick (also a button on the tab).
 
