@@ -11,6 +11,8 @@ const pairs = new Set(Object.entries(ALIKE).flatMap(([a, list]) => list.split(' 
 /** Every team has home and away. Teams that aren't in the list yet have only those. */
 export const hasKit = (team, jersey) => ['home', 'away'].includes(jersey) || !!KITS[team]?.includes(jersey);
 export const specialKits = (team) => SPECIAL.filter((j) => hasKit(team, j));
+/** The special jerseys any team has in the arena, so a menu doesn't offer one that nobody can wear. */
+export const SPECIAL_MADE = SPECIAL.filter((j) => Object.values(KITS).some((list) => list.includes(j)));
 /** Are two teams hard to tell apart in these jerseys? */
 export const looksAlike = (teamA, jerseyA, teamB, jerseyB) => pairs.has(`${teamA}:${jerseyA} ${teamB}:${jerseyB}`);
 

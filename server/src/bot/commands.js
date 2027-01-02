@@ -3,6 +3,7 @@ import { ANALYTICS_COMMANDS } from './analytics-commands.js';
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
 import { LOOKS, MOVES } from './move-bars.js';
+import { JERSEYS, SPECIAL_MADE } from '../kits.js';
 import { NOTE_MAX, SHOWS } from '../portal.js';
 import { BACKUPS, POSITIONS } from '../signups.js';
 
@@ -17,7 +18,8 @@ const moveOption = (o) => o.setName('move').setDescription('Only for one kind of
 const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
 const spotOption = (name, text, list, required = false) => (o) => o.setName(name).setDescription(text).setRequired(required).addChoices(...list.map((p) => ({ name: p, value: p })));
 const noteOption = (o) => o.setName('message').setDescription('A short message, no links').setMaxLength(NOTE_MAX);
-const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').setRequired(true).addChoices({ name: 'Alternate', value: 'alternate' }, { name: 'Color rush', value: 'color_rush' }, { name: 'Normal home or away', value: 'normal' });
+const specials = SPECIAL_MADE.map((j) => JERSEYS[j].toLowerCase()).join(' or ');
+const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').setRequired(true).addChoices(...SPECIAL_MADE.map((j) => ({ name: JERSEYS[j], value: j })), { name: 'Normal home or away', value: 'normal' });
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
@@ -174,7 +176,7 @@ export const commandDefinitions = [
         .setDescription('Staff: switch home and away, or make a game primetime')
         .addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))
         .addBooleanOption((o) => o.setName('swap_sides').setDescription('The home team becomes the away team'))
-        .addBooleanOption((o) => o.setName('primetime').setDescription('In primetime, teams can wear an alternate or color rush'))
+        .addBooleanOption((o) => o.setName('primetime').setDescription(`In primetime, teams can wear an ${specials}`))
     )
     .addSubcommand((s) => s.setName('balance').setDescription("Staff: each team's home, away and primetime games, and what isn't even"))
     .addSubcommand((s) =>
@@ -291,7 +293,7 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('jersey')
-        .setDescription('Wear your alternate or color rush in a primetime game')
+        .setDescription(`Wear your ${specials} in a primetime game`)
         .addStringOption((o) => o.setName('game').setDescription('Your primetime game').setRequired(true).setAutocomplete(true))
         .addStringOption(jerseyOption)
         .addStringOption(myTeamOption)

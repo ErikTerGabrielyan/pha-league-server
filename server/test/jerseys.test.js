@@ -149,6 +149,18 @@ test('owners pick an alternate for their primetime game until it starts', async 
   assert.ok(!posts.some((p) => /alternate/i.test(JSON.stringify(p))), 'choosing a jersey posts nothing');
 });
 
+test('only jerseys the arena has can be picked: no color rush in the menus, no alternate for Edmonton', async () => {
+  const { commandDefinitions } = await import('../src/bot/commands.js');
+  for (const name of ['gm', 'schedule']) {
+    const option = commandDefinitions.find((c) => c.name === name).options.find((o) => o.name === 'jersey').options.find((o) => o.name === 'jersey');
+    assert.deepEqual(option.choices.map((c) => c.value), ['alternate', 'normal']);
+  }
+  const primetime = { home: 'EDM', away: 'PHI', primetime: true };
+  assert.match(whyNot(primetime, 'home', 'alternate'), /don't have an alternate jersey in the arena yet/);
+  // Even if one was saved somehow, the arena is told to use the normal jersey.
+  assert.deepEqual(jerseysFor({ ...primetime, home_jersey: 'alternate', away_jersey: 'color_rush' }), { home: 'home', away: 'away' });
+});
+
 test('a moved game stays primetime; changes that tip the balance warn staff', async () => {
   const g = await add('TOR', 'PHI', 1, { primetime: true });
   await add('PHI', 'TOR', 8);
