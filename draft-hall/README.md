@@ -18,6 +18,8 @@ It follows FBL's first draft and awards hall, only much larger. Players arrive o
 - **Five screens**: the main one and four side screens. Each has its own view, set in `Config.Screen` or live on the admin panel's Screen tab.
 - **Take a seat** puts anyone without a team section in a good free seat, so nobody has to do the whole walk. Owners, coaches and players have "Go to your section".
 
+- **The player list** puts everyone on their FBL team in its color, with their role: Owner, Head coach, Coach, Player, or Pick 7 for someone just drafted. Players still in the draft are under Free agents and everyone else is the Crowd. It follows the league server, changes as soon as a pick is revealed, and goes back if the pick is undone (`ServerScriptService.DraftHall.Roles`). Discord team roles come from the league server, for picks made in live mode.
+
 The stage, sections and lights are in `build/hall.luau` and the building is in `build/building.luau`.
 
 ## Change it

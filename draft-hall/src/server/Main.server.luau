@@ -18,6 +18,7 @@ local ActionFunction = Remotes:WaitForChild("Action") :: RemoteFunction
 local Access = require(script.Parent.Access)
 local Archive = require(script.Parent.Archive)
 local Fame = require(script.Parent.Fame)
+local Roles = require(script.Parent.Roles)
 local Backend = require(script.Parent.Backend)
 local Calls = require(script.Parent.Calls)
 local Engine = require(script.Parent.Engine)
@@ -343,6 +344,17 @@ local function sendChoices(only: Player?)
 	end
 end
 
+-- Puts everyone in this server on their team in the player list.
+local function sortPlayers()
+	local all = {}
+	for code in teams do
+		all[code] = entryOf(code)
+	end
+	Roles.update(all, function(id: string)
+		return draft:findProspect(id) ~= nil
+	end)
+end
+
 local function send(...: string)
 	dirty = true
 	Mirror.touch()
@@ -351,6 +363,9 @@ local function send(...: string)
 	end
 	for _, channel in { ... } do
 		StateEvent:FireAllClients(channel, payloads[channel]())
+	end
+	if table.find({ ... }, "rosters") or table.find({ ... }, "prospects") then
+		sortPlayers()
 	end
 	if Mirror.hosting() and (table.find({ ... }, "rosters") or table.find({ ... }, "prospects")) then
 		task.spawn(sendChoices)
@@ -1221,6 +1236,7 @@ end
 
 local function joined(player: Player)
 	Sections.watch(player)
+	sortPlayers()
 	task.spawn(bringIfNeeded, player)
 	Backend.refresh() -- so someone made an owner minutes ago is known as soon as they walk in
 end

@@ -649,7 +649,7 @@ function Mock.side(place: any, options: any)
 				if parent then p.Parent = parent end
 				return p
 			end },
-			Color3 = roblox.Color3, Vector2 = roblox.Vector2, Vector3 = V3, CFrame = CF, UDim = roblox.UDim, UDim2 = roblox.UDim2,
+			Color3 = roblox.Color3, BrickColor = roblox.BrickColor, Vector2 = roblox.Vector2, Vector3 = V3, CFrame = CF, UDim = roblox.UDim, UDim2 = roblox.UDim2,
 			Font = roblox.Font, ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
 			NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, Rect = roblox.Rect,
 			TweenInfo = { new = function(t, style, dir) assert(type(t) == "number"); return { Time = t, Style = style, Dir = dir } end },

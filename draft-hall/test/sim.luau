@@ -218,6 +218,10 @@ end
 
 -- ================================================================ the show, start to finish
 local ERIK, OWNER, FAN = 26400141, 314982376, 5
+local function listed(p) -- "team / role" in the player list
+	return `{p.Team and p.Team.Name} / {p.leaderstats.Role.Value}`
+end
+
 if not only or only == "show" then
 local store = { data = {} }
 local function order(c)
@@ -983,18 +987,31 @@ w.frames(3)
 check(not owner.Backpack:FindFirstChildOfClass("Tool") and rookie.Character:FindFirstChildOfClass("Shirt"), "and the player is wearing it")
 clean("sections")
 local np, nc = w.join(tonumber(w.prospects[1].id), w.prospects[1].name)
+check(listed(np) == "Free agents / Free agent", `a player who can be drafted is listed as a free agent ({listed(np)})`)
+check(listed(fan) == "Crowd / Fan", `somebody else is in the crowd ({listed(fan)})`)
+check(listed(owner):find(" / Owner$") and listed(erik):find(" / Owner$") and owner.Team ~= erik.Team, `owners are on their own team ({listed(owner)}, {listed(erik)})`)
 check(w.act(np, "position", "Defense") and not w.act(np, "position", "King"), "a prospect sets their position")
 check(w.prospects[1].position == "Defense", "and teams see it")
 check(not w.act(np, "stage"), "nobody walks on stage before they're picked")
 check(w.act(erik, "pick", { id = w.prospects[1].id, override = true }), "pick them")
+check(listed(np) == "Free agents / Free agent", "the player list doesn't give the pick away")
 Mock.advance(5.6)
 w.frames(20)
+check(np.Team.Name ~= "Free agents" and listed(np):find(" / Pick %d+$"), `once the name is out they're on their new team ({listed(np)})`)
 check(nc.gui.DraftHud:FindFirstChild("Drafted"), "they get their own welcome")
 snap(nc, "drafted")
 check(w.act(np, "stage"), "and can walk on stage")
 Mock.advance(20)
 clean("drafted player")
 w.act(erik, "undo")
+check(listed(np) == "Free agents / Free agent", "an undone pick takes them off the team again")
+do
+	local seen = {}
+	for _, t in w.server.game:GetService("Teams"):GetChildren() do
+		check(not seen[t.TeamColor.Name], "no two teams share a color")
+		seen[t.TeamColor.Name] = true
+	end
+end
 
 -- Everything on the panel's buttons.
 for _, s in { "order", "round", "lottery", "recap", "board", "available", "team", "message", "image", "off", "title", "clock" } do
@@ -1328,6 +1345,8 @@ for _, mode in { "live", "practice" } do
 	Mock.advance(3)
 	local own, coach, regular, guest = lw.join(OWNER, "JT2416"), lw.join(77, "Coach"), lw.join(78, "Regular"), lw.join(5, "Fan")
 	Mock.advance(1)
+	check(own.leaderstats.Role.Value == "Owner" and coach.leaderstats.Role.Value == "Head coach" and regular.leaderstats.Role.Value == "Player" and guest.leaderstats.Role.Value == "Free agent", `{mode}: everyone's role comes from the league server ({listed(own)}, {listed(coach)}, {listed(regular)}, {listed(guest)})`)
+	check(own.Team == coach.Team and coach.Team == regular.Team and own.Team.Name == "Northern Nightmares" and guest.Team ~= own.Team, `{mode}: and so does their team`)
 	for _, who in { own, coach } do
 		local got = lw.sent[who].choices
 		check(not got.sample and table.concat(got.list["1"], ",") == "NOR,EDM,KYO" and table.concat(got.list["5"], ",") == "EDM" and not got.list["2"] and not got.list["3"] and not got.list["4"], `{mode}: owners and coaches get the league's answers, cleaned up`)
@@ -1539,6 +1558,7 @@ check(#two.draft.picks == 1 and two.draft.picks[1].id == target.id and two.scree
 two.frames(3)
 check(texts(two.clients[viewer].gui.DraftScreenMain):find(string.upper(target.name), 1, true) or texts(two.clients[viewer].gui.DraftScreenMain):find(target.name, 1, true), "on its big screen")
 check(math.abs(two.draft.deadline - one.draft.deadline) < 0.01, "with the same clock")
+check(listed(viewer) == "Crowd / Fan" and listed(lost) == "Northern Nightmares / Owner", "the player list is sorted there as well")
 check(not two.act(lost, "pick", { id = two.prospects[1].id }), "nobody picks from there")
 check(sends == 1, "the pick was sent once")
 clean("two servers")
