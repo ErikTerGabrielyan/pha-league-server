@@ -12,7 +12,7 @@ local files = {}
 local function src(path) return assert(files[path], path) end
 for _, n in {"GameDirector/Config.luau", "GameDirector/TeamManager.luau", "GameDirector/Franchises.luau", "GameDirector/Jerseys.luau", "GameDirector/Main.server.luau",
 	"LeagueSetup.server.luau", "LeagueClipboard.server.luau"} do files[S .. n] = M.read(S .. n) end
-for _, n in {OUT .. "/LeagueClipboard.luau", OUT .. "/Main.luau", "GameSaves.luau"} do files[n] = M.read(n) end
+for _, n in {OUT .. "/LeagueClipboard.luau", OUT .. "/Main.luau", "GameSaves.luau"} do local ok, text = pcall(M.read, n) files[n] = ok and text or nil end
 
 function A.server(opts)
 	local sv = M.server(opts)
@@ -88,6 +88,7 @@ function A.server(opts)
 		local clip = new("Script", "LeagueClipboard", SSS, {Source = src(opts.plain and S .. "LeagueClipboard.server.luau" or OUT .. "/LeagueClipboard.luau")})
 		local main = new("Script", "Main", GD, {Source = src(opts.plain and S .. "GameDirector/Main.server.luau" or OUT .. "/Main.luau")})
 		if not opts.plain and not opts.noSaves then module("GameSaves", GD, src("GameSaves.luau")) end
+		if opts.build then opts.build(sv, setup, module) end -- another feature's scripts on top
 		sv.sb, sv.setup, sv.gd = sb, nil, nil
 		for _, s in {main, setup, clip} do sv.exec(s) end
 	end)
