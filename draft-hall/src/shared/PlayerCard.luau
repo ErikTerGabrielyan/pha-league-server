@@ -1,51 +1,13 @@
 --!strict
 -- The full-screen player card used by the pick reveal and the prospect spotlight: avatar, stars, all-time stats with
--- league ranks, honors and season history.
+-- league ranks, trophies and season history.
 local Hero = require(script.Parent.Hero)
+local Trophies = require(script.Parent.Trophies)
 local Ui = require(script.Parent.Ui)
 local Util = require(script.Parent.Util)
 local C = Ui.color
 
 local PlayerCard = {}
-
--- Trophies first, then awards by how many times they were won.
-function PlayerCard.honors(profile: any): { string }
-	local out = {}
-	local function add(n: number, text: string)
-		if n > 0 then
-			table.insert(out, if n > 1 then `{n}× {text}` else text)
-		end
-	end
-	if profile.hof then
-		table.insert(out, "HALL OF FAME")
-	end
-	add(#(profile.titles or {}), "CHAMPION")
-	local counts, names = {}, {}
-	for _, a in profile.awards or {} do
-		local name = string.upper(a.award)
-		if not counts[name] then
-			table.insert(names, name)
-		end
-		counts[name] = (counts[name] or 0) + 1
-	end
-	local first = "MOST VALUABLE PLAYER"
-	table.sort(names, function(a, b)
-		if (a == first) ~= (b == first) then
-			return a == first
-		end
-		return if counts[a] ~= counts[b] then counts[a] > counts[b] else a < b
-	end)
-	if counts[first] then
-		add(counts[first], first)
-		table.remove(names, 1)
-	end
-	add(#(profile.finalsMvp or {}), "FINALS MVP")
-	add(profile.allStar or 0, "ALL-STAR")
-	for _, name in names do
-		add(counts[name], name)
-	end
-	return out
-end
 
 function PlayerCard.isKeeper(career: any): boolean
 	return (career.sv or 0) > (career.pts or 0)
@@ -113,23 +75,23 @@ function PlayerCard.build(root: Frame, w: number, h: number, player: any, team: 
 		numbers[i] = { label = value, value = s.value }
 	end
 
-	-- Below: honors on the left, last seasons on the right.
+	-- Below: trophies on the left, last seasons on the right.
 	local y = 376
-	local honors = PlayerCard.honors(profile)
+	local won = Trophies.won(profile)
 	local half = (rw - 24) / 2
 	local rowsFit = math.max(1, (h - y - 10) // 28)
-	if #honors == 0 then
+	if #won == 0 then
 		Ui.text(root, { Text = if seasons == 0 then "New to the league" else "Still chasing a first award", X = x, Y = y, W = half, Size = 28, Color = C.muted, Weight = "medium", Fit = true })
 	end
-	for i, text in honors do
-		if i > rowsFit then
+	-- Two by two, big enough to read from the seats. With more than that, the last spot says how many are left.
+	local across, tall = (half - 12) / 2, math.min(70, (h - y - 6) / 2)
+	for i, trophy in won do
+		local tx, ty = x + (i - 1) % 2 * (across + 12), y + (i - 1) // 2 * tall
+		if i == 4 and #won > 4 then
+			Ui.text(root, { Text = `+{#won - 3} more awards`, X = tx, Y = ty, W = across, H = tall - 6, Size = 28, Color = C.muted, Fit = true })
 			break
 		end
-		if i == rowsFit and #honors > rowsFit then
-			text = `+{#honors - rowsFit + 1} MORE AWARDS`
-		end
-		Ui.box(root, x, y + (i - 1) * 28 + 9, 10, 10, if i == 1 then C.bad else C.muted)
-		Ui.text(root, { Text = text, X = x + 20, Y = y + (i - 1) * 28, W = half - 20, Size = 28, Fit = true, Weight = if i == 1 then "bold" else "medium" })
+		Trophies.tile(root, tx, ty, across, tall - 6, trophy)
 	end
 	local keeper = PlayerCard.isKeeper(career)
 	local columns = if keeper then { "gp", "sv", "ga" } else { "gp", "pts", "ast", "tka", "int" }

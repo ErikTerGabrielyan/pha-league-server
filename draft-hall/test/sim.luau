@@ -229,6 +229,15 @@ local function order(c)
 end
 local w = world({ store = store, names = { NewGuy = 777 }, config = order })
 clean("server starts")
+do -- each award once, oldest season first, with the league server's own names for seasons
+	local won = w.server.require(w.server.game:GetService("ReplicatedStorage").DraftHall.Trophies).won({
+		awards = { { s = 31, award = "Most Valuable Player" }, { s = 4, award = "Most Valuable Player" }, { s = 9, award = "Golden Boot" } },
+		titles = { { s = 23 } }, finalsMvp = { 23 }, allStar = 3, hof = "6", rows = { { s = 31, label = "S1" } },
+	})
+	local says = {}
+	for _, t in won do table.insert(says, `{t.n} {t.short} {t.note or table.concat(t.seasons, " ")}`) end
+	check(table.concat(says, "/") == "1 Champion S23/2 MVP S4 S1/1 Finals MVP S23/1 Hall of Fame Class 6/3 All-Star /1 Golden Boot S9", "trophies: " .. table.concat(says, "/"))
+end
 check(#w.prospects > 20, "the board has players")
 do -- every team's text can be read
 	local shared = w.server.game:GetService("ReplicatedStorage").DraftHall
@@ -756,7 +765,7 @@ check(not fc.gui.DraftHud.DraftRoom.Visible, "and for nobody else")
 check(not w.act(fan, "pick", { id = w.prospects[1].id }), "a fan can't pick")
 local first = w.prospects[1]
 w.frames(20)
-check(texts(room):find("ACCOLADES") and texts(room):find("HALL OF FAME"), "the owner sees the best player's history")
+check(texts(room):find("ACCOLADES") and texts(room):find("Hall of Fame"), "the owner sees the best player's history")
 snap(oc, "room")
 press(oc.gui.DraftHud.Bar, "Screens")
 w.frames(20)

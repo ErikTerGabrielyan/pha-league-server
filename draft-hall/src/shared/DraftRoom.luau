@@ -9,6 +9,7 @@ local Shared = script.Parent
 local Config = require(Shared.Config) :: any
 local PlayerCard = require(Shared.PlayerCard)
 local Screens = require(Shared.Screens)
+local Trophies = require(Shared.Trophies)
 local Ui = require(Shared.Ui)
 local Util = require(Shared.Util)
 local Who = require(Shared.Who)
@@ -450,14 +451,14 @@ local function drawDetail(entry: any?, p: any?)
 			ScrollBarThickness = 5, ScrollBarImageColor3 = C.muted, CanvasSize = UDim2.fromOffset(0, rows * size), ScrollingDirection = Enum.ScrollingDirection.Y,
 		}, detail)
 	end
-	local honors = PlayerCard.honors(profile)
+	local won, tall = Trophies.won(profile), 50
 	Ui.text(detail, { Text = "ACCOLADES", X = 0, Y = y, W = half, Size = 30 })
-	local left = scroller(0, half, math.max(#honors, 1), 27)
-	if #honors == 0 then
+	local left = scroller(0, half, math.max(#won, 1), tall)
+	if #won == 0 then
 		Ui.text(left, { Text = "None yet", X = 0, Y = 0, W = half, Size = 25, Color = C.muted, Weight = "medium" })
 	end
-	for i, text in honors do
-		Ui.text(left, { Text = text, X = 0, Y = (i - 1) * 27, W = half - 14, Size = 25, Weight = "medium", Fit = true })
+	for i, trophy in won do
+		Trophies.tile(left, 0, (i - 1) * tall + 3, half - 14, tall - 4, trophy)
 	end
 
 	Ui.rule(detail, 0, y + 30, half, C.text)

@@ -22,7 +22,7 @@ const write = (name, value) => {
 // Player profiles, split so each script stays under Studio's 200,000 character limit.
 const slim = (p) => {
   const o = { ...p, rows: p.rows.map((r) => [r.label, r.t, r.gp, r.pts, r.ast, r.tka, r.int, r.sv, r.ga]) };
-  for (const k of ['aka', 'teams', 'awards', 'titles', 'finalsMvp', 'drafted']) if (o[k].length === 0) delete o[k];
+  for (const k of ['aka', 'teams', 'awards', 'titles', 'finalsMvp', 'allStars', 'drafted']) if (o[k]?.length === 0) delete o[k];
   for (const k of ['id', 'best', 'hof', 'allStar']) if (!o[k]) delete o[k];
   if (Object.keys(o.ranks).length === 0) delete o.ranks;
   return o;
