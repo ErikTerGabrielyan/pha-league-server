@@ -161,7 +161,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const user = String(req.query.user ?? '');
         if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
-        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}), ...(analytics ? { analytics: true } : {}) });
+        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}), ...(analytics ? { analytics: true } : {}), ...(play && (await play.setup()).on ? { play: true } : {}) });
       } catch (err) {
         next(err);
       }

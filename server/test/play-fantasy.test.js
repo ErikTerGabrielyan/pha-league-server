@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CODES, DAY, HOUR, MON, world } from './play-helpers.js';
-import { ROUNDS, onTheClock, rounds, weekOf } from '../src/play/rules.js';
+import { ROUNDS, onTheClock, rounds, weekName, weekOf } from '../src/play/rules.js';
 
 const code = (c) => (e) => e.code === c;
 const WEEK = 7 * DAY;
@@ -141,6 +141,8 @@ test('scoring, lineup locks, the bench, free agents and trades', async () => {
   await act('2', 'add', { ref: '5001', dropRef: '4001' });
   await act('2', 'add', { ref: '4003', dropRef: '4002' });
   await assert.rejects(act('2', 'add', { ref: '5002', dropRef: '5001' }), code('too_many'));
+  assert.equal((await mine(w, '2')).movesLeft, 0);
+  assert.equal((await mine(w, '1')).movesLeft, 2);
   // 1 offers 3001 for 5001.
   await act('1', 'trade_offer', { managerId: '2', giveRef: '3001', getRef: '5001' });
   v = await mine(w, '2');
@@ -179,6 +181,35 @@ async function season(w, from, to) {
     }
   }
 }
+
+test('a league starts in the week of the next first game, also for people who come late', async () => {
+  const w = await ready(4, { start: MON - 10 * DAY });
+  const start = async () => (await w.play.view('1')).nextStart;
+  const draft = async (a, b) => {
+    await w.act(a, 'league_create', { stage: 'season', size: 2 });
+    const l = await mine(w, a);
+    await w.act(b, 'league_join', { code: l.code });
+    await w.act(a, 'draft_start', { leagueId: l.id });
+    w.clock.now += 2 * ROUNDS * 60_000;
+    await w.play.fantasy.tick();
+    return (await mine(w, a)).startWeek;
+  };
+  assert.equal((await start()).week, weekOf(MON - 10 * DAY) + 1); // nothing scheduled yet
+  const first = MON + 3 * DAY + 20 * HOUR; // Thursday night of week 1
+  await w.db('games').insert({ id: 'PLAN1', season: 31, home: 'AAA', away: 'BBB', status: 'planned', starts_at: first, updated_at: w.clock.now });
+  assert.deepEqual(await start(), { week: weekOf(MON), from: weekName(weekOf(MON)), firstGameAt: null, tooLate: false }); // not released: no time shown
+  await w.db('games').where({ id: 'PLAN1' }).del();
+  await w.schedule('AAA', 'BBB', first);
+  await w.schedule('CCC', 'DDD', first + 8 * DAY);
+  assert.deepEqual(await start(), { week: weekOf(MON), from: weekName(weekOf(MON)), firstGameAt: first, tooLate: false });
+
+  // Drafted an hour before opening night: week 1 counts.
+  w.clock.now = first - HOUR;
+  assert.equal(await draft('1', '2'), weekOf(MON));
+  // Once it has begun, a new league starts the week after.
+  w.clock.now = first + HOUR;
+  assert.equal(await draft('3', '4'), weekOf(MON) + 1);
+});
 
 test('a whole season: table, top four, final and Flickball Points', async () => {
   const w = await ready(4);

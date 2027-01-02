@@ -1,6 +1,6 @@
 # Pick'ems, fantasy and Flickball Points
 
-Status: the server and the Discord commands exist and are **off**. The Hub screen and the website page don't exist yet.
+Status: the server, the Discord commands and the Hub's Play tab exist and are **off**. The Hub tab isn't published and the website page doesn't exist yet.
 
 Two switches:
 1. `PLAY_GAMES=true` in the server's `.env` (default off). Off = no tables are made, no endpoints, no Discord commands.
@@ -11,6 +11,8 @@ The rules are in `server/src/play/rules.js`; every number that may need tuning i
 Flickball Points can't be bought, bet, lost or traded. Keep it that way.
 
 ## Hub
+
+`GET /v1/hub` has `play: true` while the games are open. The hub shows its Play tab only then, and never before the season starts.
 
 Both calls need `X-FBL-Game-Key`, like the rest of the hub (see HUB-API.md). `user` is the Roblox user ID the game server read from `Player.UserId`, never one the client sent. An alt plays as its main account.
 
@@ -26,8 +28,9 @@ Both calls need `X-FBL-Game-Key`, like the rest of the hub (see HUB-API.md). `us
 - `me { id, name, teamIds }`, or `null` when the player isn't linked
 - `games[]`: the last 12 that are locked, and the open ones of the next 14 days. `{ id, at, week, stage, homeId, awayId, primetime, open, final, winnerId, void, score, picks, mine }`. `picks` (how many took each team) is `null` until the game locks. `mine` is `{ teamId, star, result, points, upset }` with `result` one of `waiting`, `right`, `wrong`, `void`
 - `boards.season`, `boards.week` and, once the playoffs start, `boards.playoffs`: `{ top[50], me, players }`. A row is `{ id, name, rank, points, picks, fantasy, right, wrong }`
-- `fantasy.season` and `fantasy.playoffs`: the player's league of that kind, or `null`. `status` is `open`, `drafting` or `active`. It has `managers`, `players` (with `average`, `projected`, `owner`, `locked`), `teams`, and depending on the status `draft`, `table`, `weeks`, `scores`, `lineup`, `nextLineup`, `trades`, `places`
+- `fantasy.season` and `fantasy.playoffs`: the player's league of that kind, or `null`. `status` is `open`, `drafting` or `active`. It has `managers`, `players` (with `average`, `projected`, `owner`, `locked`), `teams`, and depending on the status `draft`, `queue` (until the draft is over; it can be filled before it starts), `movesLeft`, `table`, `weeks`, `scores`, `lineup`, `nextLineup`, `trades`, `places`
 - `openLeagues[]`: leagues anybody can join
+- `nextStart { week, from, firstGameAt, tooLate }`: where a season league drafted now would start. `firstGameAt` is the game its draft has to beat, or `null` while that week isn't released
 - `rules`: the numbers, and the two word lists a league name is made of
 
 A `ref` is a fielder's player ref or `t:CODE` for a team's goalkeeping.
@@ -59,6 +62,14 @@ The full page behind a name is the Stats tab's own `GET /v1/stats/player?id=&nam
 | `trade_answer` | `tradeId`, `accept` |
 
 Errors come as `{ error, message }` like everywhere else; `message` is written for the player. During a live draft ask for `GET /v1/play` every few seconds; the clock also moves on the server without anybody asking, once a minute.
+
+## When leagues start, and joining late
+
+- Pick'ems can be joined any day. Somebody who starts in week 5 has the points from then on.
+- A season league starts in the next week with games that hasn't begun. A draft that ends before the first week 1 game counts from week 1, and one that ends after it from week 2. Weeks without games before the season aren't played.
+- A draft can't start before there are enough players on teams, so for Season 1 that means after the league's own draft. With a short gap, use a live draft (60 seconds a pick, at most 40 minutes for 8 managers). The slow one (8 hours a pick) can take two weeks.
+- Once a league has drafted nobody can join it. Somebody late makes a new league or joins an open one, at any point in the season. The last two weeks of every league with at least four managers and four weeks are its top four.
+- Players the teams sign later become free agents in every league as soon as they are on a roster.
 
 ## Website
 

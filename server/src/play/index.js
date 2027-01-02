@@ -6,7 +6,7 @@ import { leagueDay, parseDay, dayText } from '../season-plan.js';
 import { parseLeagueTime } from '../office.js';
 import { readBook } from './book.js';
 import { createFantasy, NAME_A, NAME_B } from './fantasy.js';
-import { BENCH, FIELD, PICK_SECONDS, POINTS, REWARD_MIN_MANAGERS, SCORING, SIZES, gradePicks, perfectWeeks, weekOf, weekStart } from './rules.js';
+import { BENCH, FIELD, PICK_SECONDS, POINTS, REWARD_MIN_MANAGERS, SCORING, SIZES, gradePicks, perfectWeeks, weekName, weekOf, weekStart } from './rules.js';
 
 const KEY = 'play';
 const TTL = 15_000;
@@ -55,9 +55,9 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
   }
 
   let cached = null;
-  const book = async () => {
-    const s = await setup();
-    return readBook(db, { season: s.season, now: now(), stageOf: (ms) => (s.playoffsStart !== null && ms >= s.playoffsStart ? 'playoffs' : 'season') });
+  const book = async (q = db) => {
+    const s = await setup(q);
+    return readBook(q, { season: s.season, now: now(), stageOf: (ms) => (s.playoffsStart !== null && ms >= s.playoffsStart ? 'playoffs' : 'season') });
   };
   /** For boards and screens, which many people open at once. Anything that decides a lock reads afresh. */
   async function glance() {
@@ -208,6 +208,8 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
       boards,
       fantasy: p ? { season: await fantasy.view(p.id, 'season', { b, names }), playoffs: await fantasy.view(p.id, 'playoffs', { b, names }) } : { season: null, playoffs: null },
       openLeagues: await fantasy.openLeagues(),
+      // Where a season league drafted now would start, and the game its draft has to beat.
+      nextStart: await fantasy.starts('season', s).then((x) => ({ week: x.week, from: weekName(x.week), firstGameAt: x.firstGameAt, tooLate: x.week > s.regularLastWeek })),
       rules: RULES,
     };
   }

@@ -177,15 +177,28 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     const fielders = players.filter((p) => p.kind === 'F').length;
     const keepers = players.length - fielders;
     if (fielders < all.length * (FIELD + BENCH) || keepers < all.length) fail('too_few', `There aren't enough players on teams yet: ${all.length} managers need ${all.length * (FIELD + BENCH)} players and ${all.length} teams, and there are ${fielders} and ${keepers}.`);
-    if (firstWeek(l.stage, s) > lastWeek(s, l.stage)) fail('too_late', 'There is no full week left to play.');
+    if ((await starts(l.stage, s, trx)).week > lastWeek(s, l.stage)) fail('too_late', 'There is no week left to play.');
     for (let i = all.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [all[i], all[j]] = [all[j], all[i]];
     }
     await trx('play_leagues').where({ id: l.id }).update({ status: 'drafting', draft_order: JSON.stringify(all), turn_at: now(), draft_at: null });
   }
-  /** A season league starts on the Monday after its draft, so everybody has a full first week. */
-  const firstWeek = (stage, s) => (stage === 'season' ? weekOf(now()) + 1 : Math.max(weekOf(now()), weekOf(s.playoffsStart)));
+  /**
+   * The week a league drafted now starts in, and when that week's first game locks (null while it isn't released).
+   * A season league starts in the next week that has games and hasn't begun: this week until its first game starts,
+   * so a draft can finish minutes before opening night, and weeks without games before the season aren't played.
+   */
+  async function starts(stage, s, q = db) {
+    const t = weekOf(now());
+    if (stage !== 'season') return { week: Math.max(t, weekOf(s.playoffsStart)), firstGameAt: null };
+    const games = (await book(q)).games.filter((g) => g.stage === 'season' && !g.postponed && g.week >= t);
+    const begun = games.some((g) => g.week === t && g.started);
+    const secret = (await q('games').where({ season: s.season, status: 'planned' }).where('starts_at', '>', now()).select('starts_at')).map((g) => weekOf(Number(g.starts_at)));
+    const weeks = [...games.map((g) => g.week), ...secret].filter((w) => w > t || !begun);
+    const week = weeks.length ? Math.min(...weeks) : t + 1;
+    return { week, firstGameAt: games.find((g) => g.week === week)?.lockAt ?? null };
+  }
 
   async function startDraft({ user, leagueId, draftAt }) {
     const s = await setup();
@@ -211,7 +224,7 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     if (overall < l.order.length * ROUNDS) return trx('play_leagues').where({ id: l.id }).update({ turn_at: at });
     // The last pick: everybody gets a lineup, best projections first, and the league begins.
     const s = await setup(trx);
-    const start = firstWeek(l.stage, s);
+    const start = Math.min((await starts(l.stage, s, trx)).week, lastWeek(s, l.stage));
     await trx('play_leagues').where({ id: l.id }).update({ status: 'active', turn_at: null, start_week: start, end_week: lastWeek(s, l.stage) });
     const all = await owned(l.id, trx);
     for (const m of l.order) {
@@ -345,6 +358,7 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     for (const a of list) if (isLocked(b, weekNow(l), locked, players, a)) fail('locked', `${a.name} can't move until Monday, because their team has already played this week.`);
   }
 
+  const movesLeft = (all, user) => Math.max(0, MOVES_A_WEEK - all.filter((a) => a.user === user && a.via === 'free' && a.from >= weekStart(weekOf(now()))).length);
   async function add({ user, leagueId, ref, drop }) {
     const l0 = await find(leagueId);
     const b = await book();
@@ -359,9 +373,7 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
       const out = all.find((a) => a.user === user && a.ref === String(drop) && a.to === null);
       if (!out) fail('bad_request', 'Pick which of your players to drop.');
       if (out.kind !== inn.kind) fail('bad_request', out.kind === 'GK' ? 'Drop a player for a player. A goalkeeping can only be swapped for another.' : 'A goalkeeping can only be swapped for another.');
-      const since = weekStart(weekOf(now()));
-      const moves = all.filter((a) => a.user === user && a.via === 'free' && a.from >= since).length;
-      if (moves >= MOVES_A_WEEK) fail('too_many', `You can add ${MOVES_A_WEEK} free agents a week.`);
+      if (movesLeft(all, user) < 1) fail('too_many', `You can add ${MOVES_A_WEEK} free agents a week.`);
       checkFree(b, l, players, [inn, out]);
       const at = now();
       await swap(trx, l, user, out, inn, at);
@@ -573,7 +585,8 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
       l = await find(l.id);
     }
     const st = await standing(l, b);
-    const roster = (await owned(l.id)).filter((a) => a.to === null);
+    const everyone = await owned(l.id);
+    const roster = everyone.filter((a) => a.to === null);
     const taken = new Map(roster.map((a) => [a.ref, a.user]));
     const ms = await managers(l.id);
     const who = await names(ms.map((m) => m.roblox_user_id));
@@ -587,10 +600,10 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
       players: players.map((p) => ({ ref: p.ref, kind: p.kind, name: p.name, team: p.team, stars: p.stars, games: p.games, average: p.average, projected: p.projected, owner: taken.get(p.ref) ?? null, locked: week !== null && isLocked(b, week, locked, players, p) })),
       teams: Object.fromEntries(st.ids.map((id) => [id, roster.filter((a) => a.user === id).map((a) => ({ ref: a.ref, kind: a.kind, name: a.name, team: teamNow(players, a.ref), overall: a.overall }))])),
     };
+    if (l.status !== 'active') out.queue = json(ms.find((m) => m.roblox_user_id === user)?.queue, []); // can be filled before the draft starts
     if (l.status === 'drafting') {
       const overall = roster.length + 1;
       out.draft = { order: l.order, overall, rounds: ROUNDS, onClock: onTheClock(l.order, overall), endsAt: l.turnAt + l.pickSeconds * 1000 };
-      out.queue = json(ms.find((m) => m.roblox_user_id === user)?.queue, []);
     }
     if (l.status === 'active') {
       const trades = await db('play_trades').where({ league_id: l.id, status: 'pending' }).where((q) => q.where({ from_id: user }).orWhere({ to_id: user })).orderBy('id');
@@ -600,6 +613,7 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
         table: st.table, weeks: st.weeks,
         scores: Object.fromEntries(st.ids.map((id) => [id, st.score(id, week)])),
         lineup: (await lineupOn(db, l.id, user, week)).f,
+        movesLeft: movesLeft(everyone, user),
         nextLineup: (await lineupOn(db, l.id, user, week + 1)).f,
         trades: trades.map((t) => ({ id: Number(t.id), fromId: t.from_id, toId: t.to_id, give: called.get(t.give_ref) ?? t.give_ref, get: called.get(t.get_ref) ?? t.get_ref, canAnswer: t.to_id === user })),
       });
@@ -618,5 +632,5 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     return out.slice(0, 20);
   }
 
-  return { create, join, leave, startDraft, pick, queue, lineup, add, offerTrade, answerTrade, tick, view, openLeagues, rewards, followDates, standing, find, pool, players };
+  return { starts, create, join, leave, startDraft, pick, queue, lineup, add, offerTrade, answerTrade, tick, view, openLeagues, rewards, followDates, standing, find, pool, players };
 }

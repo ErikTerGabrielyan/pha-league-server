@@ -152,7 +152,7 @@ test('a hidden week never shows, and the API answers with its own errors', async
   const g = await w.schedule('AAA', 'BBB', TIP);
   await w.db('games').where({ id: g }).update({ status: 'planned' });
   const key = 'test-key-0123456789abcdefghijkl';
-  const server = createApi({ linking: w.linking, league: w.league, play: w.play, gameApiKey: key }).listen(0);
+  const server = createApi({ linking: w.linking, league: w.league, play: w.play, hub: { view: async () => ({ me: {} }), act: async () => '' }, gameApiKey: key }).listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const send = async (body) => {
@@ -166,6 +166,10 @@ test('a hidden week never shows, and the API answers with its own errors', async
   await w.db('games').where({ id: g }).update({ status: 'scheduled' });
   assert.deepEqual(await send({ user: '1', action: 'pick', gameId: g, teamId: 'AAA' }), [200, { ok: true, message: 'You picked the Alpha Aces.' }]);
   assert.equal((await (await fetch(`${base}/public/play`)).json()).on, true);
+  const hub = async () => (await fetch(`${base}/v1/hub?user=1`, { headers: { 'X-FBL-Game-Key': key } })).json();
+  assert.equal((await hub()).play, true); // the Play tab shows
+  await w.play.configure({ on: false });
+  assert.equal('play' in (await hub()), false);
   server.closeAllConnections();
   server.close();
 });
