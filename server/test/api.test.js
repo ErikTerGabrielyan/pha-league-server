@@ -4,6 +4,7 @@ import { freshDb } from './helpers.js';
 import { createLinking } from '../src/linking.js';
 import { createApi } from '../src/api.js';
 import { createLeague } from '../src/league.js';
+import { createSignups } from '../src/signups.js';
 
 const KEY = 'test-key-0123456789abcdefghijkl';
 let server, base, linking, db;
@@ -74,4 +75,29 @@ test('public feeds are readable without a key and allow the website (CORS)', asy
 test('game routes need the key', async () => {
   assert.equal((await call('/v1/games', { method: 'POST', key: null, body: '{}' })).status, 401);
   assert.equal((await call('/v1/games/nope/final', { method: 'POST', body: JSON.stringify({ players: [] }) })).status, 404);
+});
+
+test('health says whether signups are open and since when, and survives a database problem', async () => {
+  const signups = createSignups({ db });
+  let status = signups.status;
+  const app = createApi({ linking, league: createLeague(db), gameApiKey: KEY, signupStatus: () => status(), logger: { error() {} } });
+  const s2 = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  const health = async () => (await fetch(`http://127.0.0.1:${s2.address().port}/health`)).json();
+  try {
+    assert.deepEqual((await health()).signups, { open: false, since: null });
+    const before = Date.now();
+    await signups.setOpen(true);
+    const h = (await health()).signups;
+    assert.equal(h.open, true);
+    assert.ok(h.since >= before && h.since <= Date.now());
+    await signups.setOpen(false);
+    assert.equal((await health()).signups.open, false);
+    status = async () => { throw new Error('database is locked'); };
+    const h2 = await health();
+    assert.equal(h2.ok, true);
+    assert.equal(h2.signups, undefined);
+  } finally {
+    s2.closeAllConnections();
+    s2.close();
+  }
 });

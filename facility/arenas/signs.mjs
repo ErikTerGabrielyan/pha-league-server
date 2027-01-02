@@ -1,0 +1,4 @@
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';let pw=createRequire('/usr/lib/node_modules/');try{pw=pw('playwright')}catch{pw=createRequire(import.meta.url)('playwright')}
+const sv=http.createServer((q,r)=>{const f='/tmp/ar'+q.url;if(!fs.existsSync(f))return r.writeHead(404).end();r.end(fs.readFileSync(f))}).listen(0);await new Promise(r=>sv.on('listening',r));const b=await pw.chromium.launch(),p=await b.newPage();p.on('pageerror',e=>console.log(e.message));await p.goto('http://localhost:'+sv.address().port+'/signs.html');fs.mkdirSync('tex',{recursive:true})
+for(const c of ['TOR','PHI','EDM','KYO','NOR','PHX']){const{name,title}=JSON.parse(fs.readFileSync(`out/${c}.json`));const o=await p.evaluate(([c,A])=>go(c,A),[c,{name,title}]);for(const k in o)fs.writeFileSync(`tex/${c}-${k}.png`,Buffer.from(o[k].split(',')[1],'base64'))}
+await b.close();sv.close()

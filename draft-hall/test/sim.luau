@@ -1,0 +1,685 @@
+-- Runs the real server and client scripts from the built place against the stand-in in mock.luau.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local Mock = require("./mock")
+
+local path = process.args[1] or "dist/FBL Draft Hall.rbxl"
+local previews = process.args[2] -- folder for screen dumps, optional
+local only = process.args[3] -- "show", "full" or "server" to run one part
+local bytes = fs.readFile(path)
+
+local passed = 0
+local function check(ok: any, what: string)
+	if not ok then
+		error(`FAILED: {what}`, 2)
+	end
+	passed += 1
+end
+
+-- One server with any number of clients, joined by the two remotes.
+local function world(options)
+	local w: any = { clients = {} }
+	local server = Mock.side(roblox.deserializePlace(bytes), options)
+	w.server = server
+	local shared = server.game:GetService("ReplicatedStorage"):FindFirstChild("DraftHall")
+	local state, action = shared.Remotes.State, shared.Remotes.Action
+	if options.config then
+		options.config(server.require(shared.Config))
+	end
+	local function deliver(client, channel, data)
+		client.game:GetService("ReplicatedStorage").DraftHall.Remotes.State.OnClientEvent:fire(channel, data)
+	end
+	Mock.data(state).extra.FireAllClients = function(_, channel, data)
+		for _, c in w.clients do
+			deliver(c, channel, Mock.remoteCopy(data, channel))
+		end
+		w[channel] = data
+	end
+	Mock.data(state).extra.FireClient = function(_, player, channel, data)
+		deliver(w.clients[player], channel, Mock.remoteCopy(data, channel))
+	end
+	local serverScripts = server.game:GetService("ServerScriptService")
+	server.run(serverScripts.DraftHall.Main)
+	Mock.advance(1)
+	-- Calls an action the way a client would.
+	function w.act(player, name, arg)
+		Mock.advance(0.2)
+		local out
+		Mock.task.spawn(function()
+			out = table.pack(action.OnServerInvoke(player, name, arg))
+		end)
+		for _ = 1, 100 do
+			if out then break end
+			Mock.advance(0.05)
+		end
+		return out[1], out[2]
+	end
+	function w.join(id, name)
+		local player = server.wrapPlayer(id, name)
+		local client = Mock.side(roblox.deserializePlace(bytes), { client = id })
+		w.clients[player] = client
+		local cs = client.game:GetService("ReplicatedStorage").DraftHall
+		-- Things the server made that Roblox would copy to the client.
+		local figure = shared:FindFirstChild("Figure")
+		if figure then
+			figure:Clone().Parent = cs
+		end
+		Mock.data(cs.Remotes.Action).extra.InvokeServer = function(_, n, arg)
+			Mock.task.wait(0.05)
+			return action.OnServerInvoke(player, n, Mock.remoteCopy(arg, n))
+		end
+		client.run(cs.Client)
+		Mock.advance(0.5)
+		return player, client
+	end
+	function w.frames(n)
+		for _ = 1, n or 1 do
+			Mock.advance(1 / 30)
+			for _, c in w.clients do
+				local rs = c.game:GetService("RunService")
+				rs.RenderStepped:fire(1 / 30)
+				rs.PreRender:fire(1 / 30)
+				rs.Heartbeat:fire(1 / 30)
+			end
+		end
+	end
+	return w
+end
+
+local function clean(what)
+	if #Mock.errors > 0 or #Mock.warnings > 0 then
+		error(`FAILED: {what}\n` .. table.concat(Mock.errors, "\n") .. "\nwarnings:\n" .. table.concat(Mock.warnings, "\n"), 2)
+	end
+end
+
+-- ---------------------------------------------------------------- dumping screens for the previews
+local function dump(client, root)
+	local function node(p)
+		local d = Mock.data(p)
+		local r = d.real
+		local o: any = { class = r.ClassName, name = r.Name, children = {} }
+		local function c3(c) return { math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) } end
+		if p:IsA("GuiObject") then
+			local a, b, an = p.Position, p.Size, p.AnchorPoint
+			o.pos = { a.X.Scale, a.X.Offset, a.Y.Scale, a.Y.Offset }
+			o.size = { b.X.Scale, b.X.Offset, b.Y.Scale, b.Y.Offset }
+			o.anchor = { an.X, an.Y }
+			o.bg, o.bgT, o.z, o.clip, o.visible = c3(p.BackgroundColor3), p.BackgroundTransparency, p.ZIndex, p.ClipsDescendants, p.Visible
+		end
+		if p:IsA("TextLabel") or p:IsA("TextButton") or p:IsA("TextBox") then
+			o.text, o.textSize, o.color, o.textT = p.Text, p.TextSize, c3(p.TextColor3), p.TextTransparency
+			o.ax, o.ay = p.TextXAlignment.Name, p.TextYAlignment.Name
+			o.wrap, o.fit, o.weight = p.TextWrapped, p.TextScaled, p.FontFace.Weight.Name
+			o.trunc = p.TextTruncate.Name
+			if p:IsA("TextBox") then o.placeholder = p.PlaceholderText end
+		elseif p:IsA("ImageLabel") then
+			o.image, o.scaleType, o.imageT = p.Image, p.ScaleType.Name, p.ImageTransparency
+		elseif p:IsA("UIGradient") then
+			o.rotation = p.Rotation
+			local k, t = p.Color.Keypoints, p.Transparency.Keypoints
+			o.from, o.to, o.fromT, o.toT = c3(k[1].Value), c3(k[#k].Value), t[1].Value, t[#t].Value
+		elseif p:IsA("UICorner") then
+			o.radius = p.CornerRadius.Offset
+		elseif p:IsA("UIScale") then
+			o.scale = p.Scale
+		elseif p:IsA("ScrollingFrame") then
+			o.scroll = true
+		elseif p:IsA("ViewportFrame") then
+			local fig = p:FindFirstChildOfClass("WorldModel")
+			o.kit = r.Name
+			o.team = p:GetAttribute("Team")
+			o.has = fig ~= nil
+		elseif p:IsA("SurfaceGui") then
+			o.canvas = { p.CanvasSize.X, p.CanvasSize.Y }
+			o.adornee = if p.Adornee then p.Adornee.Name else nil
+			o.slot = if p.Adornee then p.Adornee:GetAttribute("Slot") else nil
+		end
+		for _, c in d.children do
+			table.insert(o.children, node(c))
+		end
+		return o
+	end
+	return node(root)
+end
+local function snap(client, name)
+	if previews then
+		fs.writeFile(`{previews}/{name}.json`, serde.encode("json", dump(client, client.gui)))
+	end
+end
+local function texts(root)
+	local out = {}
+	for _, d in root:GetDescendants() do
+		if d:IsA("TextLabel") or d:IsA("TextButton") then table.insert(out, d.Text) end
+	end
+	return table.concat(out, "\n")
+end
+local function press(root, text)
+	for _, d in root:GetDescendants() do
+		if d:IsA("TextButton") and d.Text == text then
+			d.Activated:fire()
+			return true
+		end
+	end
+	error(`no button "{text}"`, 2)
+end
+
+-- ================================================================ the show, start to finish
+local ERIK, OWNER, FAN = 26400141, 314982376, 5
+if not only or only == "show" then
+local store = { data = {} }
+local function order(c)
+	c.Draft.Order = { "NOR", "EDM", "PHX", "PHI", "KYO", "TOR" }
+end
+local w = world({ store = store, names = { NewGuy = 777 }, config = order })
+clean("server starts")
+check(#w.prospects > 20, "the board has players")
+local erik, ec = w.join(ERIK, "GoatedErik")
+local owner, oc = w.join(OWNER, "JT2416")
+local fan, fc = w.join(FAN, "Fan")
+w.frames(3)
+clean("clients start")
+local main = ec.gui.DraftScreenMain
+check(texts(main):find("FBL DRAFT"), "title screen")
+check(ec.gui.DraftHud:FindFirstChild("Panel"), "the admin has a panel")
+check(not fc.gui.DraftHud:FindFirstChild("Panel"), "a fan has no panel")
+check(not fc.gui.DraftHud.DraftRoom.Visible and not oc.gui.DraftHud.DraftRoom.Visible, "nobody's draft room is open yet")
+local room = oc.gui.DraftHud.DraftRoom
+
+snap(ec, "title")
+
+check(not w.act(fan, "start"), "a fan can't start the draft")
+check(not w.act(owner, "start"), "an owner can't start the draft")
+check(not w.act(fan, "set", { key = "title", value = "HACKED" }), "a fan can't change the screen")
+check(w.act(erik, "addProspect", "NewGuy"), "add a player by name")
+check(not w.act(erik, "addProspect", "NoSuchPerson"), "unknown names are refused")
+check(w.act(erik, "setStars", { id = "777", stars = 3 }), "rate a player")
+check(w.act(erik, "set", { key = "title", value = "badword DRAFT" }) and w.screen.title == "####### DRAFT", "typed text is filtered")
+check(w.act(erik, "set", { key = "title", value = "FBL DRAFT" }), "set the title")
+check(not w.act(erik, "set", { key = "main", value = "nonsense" }), "unknown scenes are refused")
+check(not w.act(erik, "set", { key = "brightness2", value = 1 }), "unknown settings are refused")
+
+check(not w.act(owner, "lottery") and w.act(erik, "lottery"), "the lottery starts")
+check(not w.act(erik, "start") and not w.act(erik, "shuffle"), "nothing moves while it runs")
+Mock.advance(13)
+w.frames(3)
+check(#w.draft.lottery.shown == 3 and w.draft.lottery.shown[1].place == 6 and texts(main):find("3 STILL TO COME"), "places turn over from the last one")
+snap(ec, "lottery")
+Mock.advance(16)
+w.frames(3)
+check(#w.draft.lottery.shown == 6 and texts(main):find("THE ORDER IS SET"), "down to the first pick")
+for _, s in w.draft.lottery.shown do
+	check(w.draft.order[s.place] == s.team, "the draft uses what the screen showed")
+end
+clean("lottery")
+while w.draft.order[1] ~= "NOR" do w.act(erik, "moveTeam", { team = "NOR", by = -1 }) end
+while w.draft.order[2] ~= "EDM" do w.act(erik, "moveTeam", { team = "EDM", by = -1 }) end
+
+check(w.act(erik, "start"), "start")
+w.frames(40)
+clean("clock scene")
+check(w.screen.main == "clock" and texts(main):find("NORTHERN"), "Northern is on the clock")
+snap(ec, "clock")
+check(room.Visible and texts(room):find("YOU'RE ON THE CLOCK"), "the draft room opens for the owner on the clock")
+check(not fc.gui.DraftHud.DraftRoom.Visible, "and for nobody else")
+check(not w.act(fan, "pick", { id = w.prospects[1].id }), "a fan can't pick")
+local first = w.prospects[1]
+w.frames(20)
+check(texts(room):find("ACCOLADES") and texts(room):find("HALL OF FAME"), "the owner sees the best player's history")
+snap(oc, "room")
+press(room, "DRAFT PLAYER")
+w.frames(2)
+snap(oc, "room-confirm")
+check(#w.draft.picks == 0 and not w.draft.pickIn, "one press doesn't make a pick")
+press(room, "YES, DRAFT THEM")
+w.frames(4)
+w.frames(10)
+check(w.draft.pickIn and #w.draft.picks == 0, "the pick is in but not out")
+for k, v in w.draft do
+	check(v ~= first.name and v ~= first.id, `nothing leaks the name ({k})`)
+end
+check(texts(main):find("THE PICK IS IN"), "suspense screen")
+snap(ec, "pickin")
+for _ = 1, 6 do w.frames(30) end
+clean("reveal")
+check(#w.draft.picks == 1 and w.draft.picks[1].team == "NOR", "Northern has the player")
+check(w.screen.main == "pick" and texts(main):find(string.upper(first.name), 1, true) or texts(main):find(first.name, 1, true), "the pick card shows the name")
+check((Mock.emitted or 0) > 0, "confetti went off")
+check(w.server.workspace.DraftHall:FindFirstChild("DraftedPlayer", true), "the avatar is on stage")
+w.frames(60) -- the numbers finish counting up
+snap(ec, "pick")
+for _ = 1, 14 do w.frames(30) end
+check(w.screen.main == "clock" and w.draft.current == 2, "back to the clock for pick 2")
+check(not room.Visible, "the draft room closes after the pick")
+check(w.draft.picks[1].byName == "JT2416" and w.draft.picks[1].stat:find("SAVES"), "the pick knows who made it and the player's career")
+check(not w.act(owner, "pick", { id = w.prospects[1].id }), "the same owner can't pick for the next team")
+
+-- Scouting: search, save a list, watch it change as players go.
+press(fc.gui.DraftHud, "Scouting")
+w.frames(3)
+local fanRoom = fc.gui.DraftHud.DraftRoom
+check(fanRoom.Visible and texts(fanRoom):find("SCOUTING"), "anyone can scout")
+check(not texts(fanRoom):find("DRAFT PLAYER"), "but a fan has no pick button")
+local a, b = w.prospects[1], w.prospects[2]
+press(fc.gui.DraftHud, "Scouting")
+press(oc.gui.DraftHud, "Scouting")
+w.frames(3)
+press(room, "All")
+press(room, "☆")
+press(room, "☆")
+w.frames(3)
+press(room, "My list")
+w.frames(3)
+check(texts(room):find(a.name, 1, true) and texts(room):find(b.name, 1, true), "saved players are on the list")
+check(select(2, texts(room):gsub("★\n", "")) >= 2, "and starred")
+press(room, "▲")
+w.frames(60)
+local box
+for _, d in room:GetDescendants() do
+	if d:IsA("TextBox") then box = d end
+end
+press(room, "All")
+box.Text = string.sub(b.name, 1, 5)
+w.frames(2)
+check(texts(room):find(b.name, 1, true), "search finds a player")
+box.Text = ""
+press(room, "My list")
+snap(oc, "room-list")
+check(w.act(erik, "pick", { id = a.id, override = true }), "someone on the list is picked by another team")
+Mock.advance(6)
+w.frames(3)
+check(texts(room):find("Drafted 2nd by the Elders"), "the list says who took them")
+snap(oc, "room-taken")
+press(oc.gui.DraftHud, "Scouting")
+-- The list survives leaving, and nobody else gets it.
+Mock.advance(10)
+local kept, list = w.act(owner, "list")
+check(kept and #list == 2 and list[1].id == b.id, "the list is kept in their order")
+check(#select(2, w.act(fan, "list")) == 0, "lists are private")
+check(store.data["fbl-draft-1/list/" .. OWNER], "the list is saved")
+check(w.act(fan, "saveList", { { id = "1", name = "<made up>" }, "junk" }) and #select(2, w.act(fan, "list")) == 0, "made-up names are thrown away")
+Mock.advance(20)
+check(w.act(erik, "undo") and w.draft.current == 2, "back to pick 2")
+w.frames(3)
+
+-- Sections: seats, jerseys and the newly drafted player.
+local hallModel = w.server.workspace.DraftHall
+check(w.draft.sections[1] == "NOR", "Northern has a section")
+local section = hallModel.Sections.Section1
+check(#section.JerseySpot:GetChildren() >= 3, "both jerseys and the prompt are on the plinth")
+check(not w.act(fan, "section"), "a fan has no section")
+check(w.act(owner, "section"), "the owner is seated")
+local desk = Mock.data(owner.Character:FindFirstChildOfClass("Humanoid")).seat
+check(desk and desk:GetAttribute("Desk") and desk.Parent == section, "at their own desk")
+local deskSeats = 0
+for _, c in section:GetChildren() do
+	if c.Name == "TeamSeat" and c:GetAttribute("Desk") then deskSeats += 1 end
+end
+check(deskSeats == 3, "three chairs at the owner's table")
+do -- what the furniture shows
+	local shown = {}
+	for _, g in oc.gui:GetChildren() do
+		if g.Name == "DraftSign" and g.Adornee then
+			local slot = g.Adornee:GetAttribute("Slot")
+			if slot == 1 or slot == 0 then
+				local words = {}
+				for _, d in g:GetDescendants() do
+					if d:IsA("TextLabel") then table.insert(words, d.Text) end
+				end
+				shown[g.Adornee.Name] = table.concat(words, " ")
+			end
+		end
+	end
+	check(shown.LeagueSeal == "FBL", "the league's mark is on the podium")
+	check(shown.TableLogo ~= nil and #shown.TableLogo > 0, "the team's logo is in the table")
+	check(shown.Tablet ~= nil and (shown.Tablet:find("#%d") or shown.Tablet:find("DONE")) ~= nil, "the tablet shows the next pick")
+end
+local function sit(who, seat)
+	Mock.task.spawn(function() seat:Sit(who.Character:FindFirstChildOfClass("Humanoid")) end)
+	Mock.advance(0.5)
+end
+local other
+for _, c in section:GetChildren() do
+	if c.Name == "TeamSeat" and not c:GetAttribute("Desk") then other = c end
+end
+sit(fan, other)
+check(other.Occupant == nil, "a fan can't take a team seat")
+local rookie, rc = w.join(tonumber(first.id), first.name)
+w.frames(5)
+check(w.act(rookie, "section"), "the drafted player sits with the team")
+check(Mock.data(rookie.Character:FindFirstChildOfClass("Humanoid")).seat.Parent == section, "in the right section")
+local prompt = section.JerseySpot:FindFirstChildOfClass("ProximityPrompt")
+prompt.Triggered:fire(fan)
+check(not fan.Backpack:FindFirstChildOfClass("Tool"), "a fan can't take a jersey")
+prompt.Triggered:fire(owner)
+local tool = owner.Backpack:FindFirstChildOfClass("Tool")
+check(tool, "the owner takes a jersey")
+rookie.Character:PivotTo(owner.Character:GetPivot())
+tool.Activated:fire()
+w.frames(3)
+check(not owner.Backpack:FindFirstChildOfClass("Tool") and rookie.Character:FindFirstChildOfClass("Shirt"), "and the player is wearing it")
+clean("sections")
+local np, nc = w.join(tonumber(w.prospects[1].id), w.prospects[1].name)
+check(w.act(np, "position", "Defense") and not w.act(np, "position", "King"), "a prospect sets their position")
+check(w.prospects[1].position == "Defense", "and teams see it")
+check(not w.act(np, "stage"), "nobody walks on stage before they're picked")
+check(w.act(erik, "pick", { id = w.prospects[1].id, override = true }), "pick them")
+Mock.advance(5.6)
+w.frames(20)
+check(nc.gui.DraftHud:FindFirstChild("Drafted"), "they get their own welcome")
+snap(nc, "drafted")
+check(w.act(np, "stage"), "and can walk on stage")
+Mock.advance(20)
+clean("drafted player")
+w.act(erik, "undo")
+
+-- Everything on the panel's buttons.
+for _, s in { "order", "lottery", "recap", "board", "available", "team", "message", "image", "off", "title", "clock" } do
+	check(w.act(erik, "set", { key = "main", value = s }), `scene {s}`)
+	w.frames(30)
+	clean(`scene {s}`)
+	snap(ec, "scene-" .. s)
+end
+for _, s in { "queue", "recent", "best", "roster", "off" } do
+	check(w.act(erik, "set", { key = "left", value = s }) and w.act(erik, "set", { key = "right", value = s }), `side {s}`)
+	w.frames(30)
+	clean(`side {s}`)
+	snap(ec, "side-" .. s)
+end
+w.act(erik, "set", { key = "left", value = "queue" })
+w.act(erik, "set", { key = "right", value = "best" })
+-- A named veteran on the spotlight scene.
+local vet
+for _, p in w.prospects do
+	if (p.awards or 0) > 0 and (not vet or p.pts > vet.pts) then vet = p end
+end
+check(vet, "someone on the board has awards")
+check(w.act(erik, "spotlight", vet.id), "spotlight")
+w.frames(60)
+clean("spotlight")
+snap(ec, "player")
+local panel = ec.gui.DraftHud.Panel
+for _, tab in { "Players", "Screen", "Order", "Draft" } do
+	press(panel, tab)
+	w.frames(2)
+	panel.Visible = true
+	snap(ec, "panel-" .. string.lower(tab))
+end
+clean("panel tabs")
+
+check(w.act(erik, "pause") and w.draft.phase == "paused", "pause")
+check(w.act(erik, "start") and w.draft.phase == "live", "resume")
+check(w.act(erik, "undo") and #w.draft.picks == 0 and w.draft.current == 1, "undo puts Northern back up")
+check(w.act(erik, "pick", { id = first.id }), "the player can be picked again")
+check(w.act(erik, "takeBack") and not w.draft.pickIn, "a hidden pick can be taken back")
+Mock.advance(8)
+check(#w.draft.picks == 0, "a taken back pick never comes out")
+
+end
+
+if not only or only == "full" then
+local store = { data = {} }
+local w = world({ store = store })
+local erik, ec = w.join(ERIK, "GoatedErik")
+check(w.act(erik, "start"), "start")
+w.frames(2)
+-- The clock running out, then the whole draft, over the cap and all.
+Mock.advance(100)
+check(w.draft.current == 1 and #w.draft.picks == 0, "with \"wait\" the team stays up at 0:00")
+check(w.act(erik, "tradeSlot", { overall = 2, team = "TOR" }) and w.draft.slots[2].team == "TOR", "trade a pick")
+check(w.act(erik, "skip") and w.draft.current == 2, "skip")
+check(w.act(erik, "goTo", 1) and w.draft.current == 1, "come back to a skipped pick")
+
+local total = #w.draft.slots
+for n = 1, total do
+	local p = w.prospects[1]
+	local ok, why = w.act(erik, "pick", { id = p.id, override = true })
+	check(ok, `pick {n}: {why}`)
+	Mock.advance(6.5)
+	if n == 12 then
+		w.frames(20)
+		w.act(erik, "set", { key = "main", value = "board" })
+		w.frames(30)
+		snap(ec, "board")
+		w.act(erik, "set", { key = "main", value = "clock" })
+	end
+end
+check(w.draft.phase == "done" and #w.draft.picks == total, "the draft finishes")
+w.frames(5)
+for _ = 1, 15 do w.frames(30) end
+clean("full draft")
+check(w.screen.main == "recap" and texts(ec.gui.DraftScreenMain):find("HIGHEST RATED"), "it ends on the recap")
+snap(ec, "done")
+local seen = {}
+for _, p in w.draft.picks do
+	check(not seen[p.id], "nobody is drafted twice")
+	seen[p.id] = true
+end
+
+-- A server restart mid-draft.
+check(w.act(erik, "undo"), "undo the last pick")
+Mock.advance(10)
+local before = #w.draft.picks
+local w2 = world({ store = store })
+local erik2 = w2.join(ERIK, "GoatedErik")
+check(#w2.draft.picks == before and w2.draft.phase == "paused", "a new server picks up where the last one stopped, paused")
+check(not w2.act(erik2, "reset", "nope") and w2.act(erik2, "reset", "RESET") and #w2.draft.picks == 0, "reset")
+clean("restart")
+
+end
+
+if not only or only == "server" then
+-- Connected to a league server that drops out for a while.
+local calls, down, taken = {}, false, false
+local w3 = world({
+	store = { data = {} },
+	config = function(c)
+		c.Backend.Mode = "live"
+		c.Draft.Order = { "WPG", "EDM", "NOR" }
+		c.Backend.RefreshSeconds = 1000
+	end,
+	http = function(r)
+		check(tostring(r.Headers["X-FBL-Game-Key"]) == "secret", "the key goes in the header")
+		if down then
+			error("ConnectFail")
+		end
+		table.insert(calls, r)
+		if r.Url:find("/v1/draft/profile") then
+			return { Success = false, StatusCode = 404, Body = "{}" }
+		elseif r.Method == "GET" then
+			return { Success = true, StatusCode = 200, Body = serde.encode("json", {
+				season = { number = 31, name = "Season 31", cap = 25 }, prospects = { { id = "9001", name = "Rookie", stars = 4 } },
+				teams = { { id = "WPG", name = "Winnipeg Snowpiercers", color = "#0C3D7D", color2 = "#00A6FF", ownerId = "42", players = { { id = "42", name = "NewOwner", role = "OWN" } } },
+					{ id = "EDM", name = "Edmonton Elders", players = {} }, { id = "HON", name = "Honolulu Hydra", ownerId = "43", ownerName = "HydraOwner", players = {} } },
+			}) }
+		elseif taken then
+			return { Success = false, StatusCode = 409, Body = serde.encode("json", { message = "Already on a team." }) }
+		end
+		return { Success = true, StatusCode = 200, Body = "{\"ok\":true}" }
+	end,
+})
+Mock.advance(2)
+local erik3 = w3.join(ERIK, "GoatedErik")
+local newOwner = w3.join(42, "NewOwner")
+clean("league server")
+check(w3.draft.league.online and #w3.rosters.WPG.players == 1, "rosters come from the league server")
+check(table.concat(w3.draft.order, " ") == "WPG EDM HON", "folded teams leave the order and new ones join: " .. table.concat(w3.draft.order, " "))
+check(not w3.act(erik3, "toggleTeam", "NOR"), "a folded team can't be added")
+check(w3.draft.league.season == "Season 31" and not w3.draft.league.practice, "live, and for which season")
+check(w3.act(erik3, "start"), "start")
+w3.frames(3)
+check(w3.clients[newOwner].gui.DraftHud.DraftRoom.Visible, "an owner from the league database gets the draft room")
+check(w3.act(newOwner, "pick", { id = "9001" }), "the league's owner can pick")
+Mock.advance(8)
+local sent = calls[#calls]
+check(sent.Url:find("/v1/draft/pick$") and w3.draft.picks[1].sync == "saved", "the pick is saved to the league server")
+local body = serde.decode("json", sent.Body)
+check(body.playerId == "9001" and body.teamId == "WPG" and body.overall == 1 and body.user == "42" and body.season == 31, "with the right details")
+down = true
+check(w3.act(erik3, "pick", { id = w3.prospects[1].id }), "a pick while the server is down")
+Mock.advance(8)
+check(#w3.draft.picks == 2 and w3.draft.picks[2].sync == "waiting", "the show goes on, the pick waits")
+down = false
+Mock.advance(70)
+check(w3.draft.picks[2].sync == "saved", "it's sent once the server is back")
+taken = true
+w3.act(erik3, "pick", { id = w3.prospects[1].id })
+Mock.advance(8)
+check(w3.draft.picks[3].sync == "failed" and w3.draft.picks[3].syncMessage == "Already on a team.", "a refusal is shown to admins")
+check(not w3.act(erik3, "reset", "RESET"), "saved picks can't be wiped by a reset")
+clean("league server picks")
+
+end
+
+if not only or only == "server" then
+-- Roblox opens a second server. It shows the same draft, and takes over when the first one closes.
+local store5, memory, sends = { data = {} }, {}, 0
+local function room(job)
+	return world({ store = store5, memory = memory, job = job, http = function(r)
+		if r.Method == "POST" then sends += 1 return { Success = true, StatusCode = 200, Body = "{\"ok\":true}" } end
+		if r.Url:find("profile") then return { Success = false, StatusCode = 404, Body = "{}" } end
+		return { Success = true, StatusCode = 200, Body = serde.encode("json", { season = { number = 31, name = "Season 31", cap = 25 }, prospects = {}, teams = {
+			{ id = "NOR", name = "Northern Nightmares", ownerId = "42", players = { { id = "42", name = "NewOwner", role = "OWN" } } }, { id = "EDM", name = "Edmonton Elders", players = {} } } }) }
+	end, config = function(c) c.Backend.Mode, c.Draft.Order = "live", { "NOR", "EDM" } end })
+end
+local one = room("one")
+Mock.advance(3)
+local two = room("two")
+Mock.advance(3)
+local boss = one.join(ERIK, "GoatedErik")
+local viewer = two.join(5, "Fan")
+local lost = two.join(42, "NewOwner")
+Mock.advance(2)
+check(#(two.server.teleports or {}) == 1 and two.server.teleports[1].player == lost and two.server.teleports[1].job == "one", "an owner in the wrong server is brought to the main room, a fan isn't")
+check(one.act(boss, "start"), "start")
+local target = one.prospects[1]
+check(one.act(boss, "pick", { id = target.id, override = true }), "pick")
+Mock.advance(3)
+check(two.draft.phase == "live" and two.draft.pickIn, "the other server shows the pick is in")
+Mock.advance(8)
+check(#two.draft.picks == 1 and two.draft.picks[1].id == target.id and two.screen.main == "pick", "and then who it was")
+two.frames(3)
+check(texts(two.clients[viewer].gui.DraftScreenMain):find(string.upper(target.name), 1, true) or texts(two.clients[viewer].gui.DraftScreenMain):find(target.name, 1, true), "on its big screen")
+check(math.abs(two.draft.deadline - one.draft.deadline) < 0.01, "with the same clock")
+check(not two.act(lost, "pick", { id = two.prospects[1].id }), "nobody picks from there")
+check(sends == 1, "the pick was sent once")
+clean("two servers")
+-- The memory store going away stops nothing.
+memory.down = true
+check(one.act(boss, "pick", { id = one.prospects[1].id, override = true }), "pick without the memory store")
+Mock.advance(8)
+check(#one.draft.picks == 2, "it counts")
+memory.down = nil
+Mock.advance(12)
+check(#two.draft.picks == 2, "and the other server catches up")
+check(one.act(boss, "pick", { id = one.prospects[1].id, override = true }), "a pick is in when the main room closes")
+Mock.advance(2.5)
+local due = one.draft.picks
+Mock.task.spawn(one.server.close)
+one.clients = {}
+Mock.advance(20)
+check(#two.draft.picks == #due + 1 and two.draft.phase == "live", "the other server takes over and finishes it")
+end
+
+-- The real league server, running on this machine with a copy of the league's data:
+--   FBL_SERVER=http://localhost:8791 FBL_KEY=... lune run test/sim.luau "dist/FBL Draft Hall.rbxl" /tmp league
+if only == "league" then
+local net = require("@lune/net")
+local realTask = require("@lune/task")
+local BASE, KEY = process.env.FBL_SERVER, process.env.FBL_KEY
+assert(BASE and BASE:find("localhost") and KEY, "this part drafts for real, so it only runs against a local server")
+local writes, inFlight = 0, 0
+-- Game time only moves on once the real server has answered.
+local function settle(seconds)
+	for _ = 1, seconds * 2 do
+		Mock.advance(0.5)
+		repeat realTask.wait(0.005) until inFlight == 0
+	end
+end
+local function http(r)
+	if r.Method ~= "GET" then writes += 1 end
+	inFlight += 1
+	local res = net.request({ url = r.Url, method = r.Method, headers = { ["Content-Type"] = "application/json", ["X-FBL-Game-Key"] = KEY }, body = r.Body })
+	inFlight -= 1
+	return { Success = res.ok, StatusCode = res.statusCode, Body = res.body }
+end
+local function league(path)
+	return serde.decode("json", http({ Method = "GET", Url = BASE .. path }).Body)
+end
+local function hall(mode, store, studio)
+	return world({ store = store, studio = studio, http = http, config = function(c)
+		c.Backend.Mode, c.Backend.BaseUrl = mode, BASE
+		c.Draft.Rounds, c.Draft.Snake = 2, true
+	end })
+end
+local before = league("/v1/draft")
+check(#before.picks == 0, "a fresh database")
+local codes = {}
+for _, t in before.teams do table.insert(codes, t.id) end
+
+-- Practice: a whole draft, and the league doesn't move.
+for _, how in { { "practice" }, { "Live" }, { "live", true } } do
+	local w4 = hall(how[1], { data = {} }, how[2])
+	settle(2)
+	local erik4 = w4.join(ERIK, "GoatedErik")
+	check(w4.draft.league.practice and w4.draft.league.online, "practice, with the real data")
+	check(#w4.draft.order == #codes and not table.find(w4.draft.order, "WPG"), "the league's active teams")
+	check(#w4.prospects == #before.prospects, `the league's free agents: {#w4.prospects} of {#before.prospects}`)
+	check(w4.act(erik4, "start"), "start")
+	check(w4.act(erik4, "pick", { id = w4.prospects[1].id, override = true }), "practice pick")
+	settle(30)
+	check(#w4.draft.picks == 1 and w4.draft.picks[1].sync == nil, "it stays in the hall, through a refresh")
+	check(not w4.act(erik4, "retrySync"), "and can't be sent")
+	check(w4.act(erik4, "position", "Defense"), "a position")
+	check(w4.act(erik4, "undo") and w4.act(erik4, "reset", "RESET"), "undo and reset")
+	clean("practice")
+end
+check(writes == 0 and #league("/v1/draft").picks == 0, "practice never wrote to the league")
+
+-- Draft night.
+local store4 = { data = {} }
+local w5 = hall("live", store4)
+settle(2)
+local erik5 = w5.join(ERIK, "GoatedErik")
+check(w5.act(erik5, "worstFirst"), "last place picks first")
+check(w5.draft.order[1] == before.standings[#before.standings], "from the league's standings")
+check(w5.act(erik5, "start"), "start")
+local owners = {}
+for _, t in before.teams do
+	owners[t.id] = if tonumber(t.ownerId) == ERIK then erik5 else w5.join(tonumber(t.ownerId), t.ownerName)
+end
+local total = #codes * 2
+for n = 1, total do
+	local slot = w5.draft.slots[w5.draft.current]
+	local chosen
+	for _, p in w5.prospects do
+		if (p.stars or 0) <= 25 - w5.rosters[slot.team].used then chosen = p break end
+	end
+	local ok, why = w5.act(owners[slot.team], "pick", { id = chosen.id })
+	check(ok, `pick {n} by {slot.team}: {why}`)
+	settle(8)
+	local saved = w5.draft.picks[n]
+	check(saved and saved.sync == "saved", `pick {n} is in the database: {saved and saved.syncMessage}`)
+end
+check(w5.draft.phase == "done", "the draft is complete")
+local after = league("/v1/draft")
+check(#after.picks == total, "every pick is saved")
+for i, p in after.picks do
+	local ours = w5.draft.picks[i]
+	check(p.playerId == ours.id and p.teamId == ours.team and p.overall == ours.overall, `pick {i} matches`)
+end
+clean("draft night")
+
+-- This game's save is lost: the picks come back from the league.
+local w6 = hall("live", { data = {} })
+settle(12)
+local erik6 = w6.join(ERIK, "GoatedErik")
+check(#w6.draft.picks == total, `the league's picks fill the board again: {#w6.draft.picks}`)
+check(w6.act(erik6, "undo"), "undo")
+settle(5)
+check(#league("/v1/draft").picks == total - 1, "undo reaches the league")
+clean("recovery")
+end
+
+print(`{passed} checks passed`)

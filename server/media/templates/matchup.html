@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; height: 900px; display: flex; flex-direction: column; }
+  .hero { position: relative; height: 500px; display: grid; grid-template-columns: 1fr 380px 1fr; }
+  .side { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 0 56px; }
+  .side .wash { position: absolute; inset: 0; z-index: -1; background: var(--c); }
+  .side.away .wash { clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); }
+  .side.home .wash { clip-path: polygon(14% 0, 100% 0, 100% 100%, 0 100%); }
+  .side.home { align-items: flex-end; text-align: right; }
+  .side .badge { filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)); }
+  .side .city { margin-top: 22px; font: 600 28px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; opacity: .85; }
+  .side .nick { margin-top: 6px; font: 900 82px/.95 "Shoulders"; text-transform: uppercase; letter-spacing: 1px; }
+  .side .rec { margin-top: 16px; font: 800 30px/1 "Barlow"; letter-spacing: 1.2px; }
+  .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .mid .at { font: 900 150px/.8 "Shoulders"; }
+  .mid .day { margin-top: 30px; font: 800 30px/1.1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--volt); }
+  .mid .time { margin-top: 8px; font: 900 62px/1 "Shoulders"; }
+  .lower { flex: 1; padding: 12px 56px; display: flex; flex-direction: column; }
+  .row { flex: 1; display: grid; grid-template-columns: 1fr 260px 1fr; align-items: center; border-bottom: 1px solid var(--line); }
+  .row.tall { flex: 1.6; }
+  .row:last-child { border: 0; }
+  .row .v { font: 800 38px/1 "Shoulders"; letter-spacing: .5px; }
+  .row .v small { font: 600 24px/1 "Barlow"; color: var(--muted); letter-spacing: .5px; margin: 0 10px; }
+  .row .v.r { text-align: right; }
+  .row .line { margin-top: 8px; font: 600 24px/1 "Barlow"; color: var(--muted); text-transform: uppercase; }
+  .row .line b { font-weight: 800; color: #fff; }
+  .row .lab { text-align: center; font: 800 20px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc;
+const at = (o) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", ...o }).format(new Date(d.startsAt));
+const side = (code, cls) => {
+  const t = FBL.team(d, code), s = d.sides[code];
+  return `<div class="side ${cls}" style="--c:${FBL.wash(t)};color:${FBL.ink(FBL.wash(t))}"><div class="wash"></div>
+    ${FBL.badge(t, 190)}<div class="city">${E(t.city || "")}</div><div class="nick">${E(t.nick || t.name)}</div>
+    <div class="rec">${s.gp ? E(s.record) : "Season opener"}</div></div>`;
+};
+const none = "—";
+const run = (s) => s.streak > 0 ? `Won ${s.streak}` : s.streak < 0 ? `Lost ${-s.streak}` : none;
+const rows = [
+  ["Streak", run],
+  ["Points a game", (s) => s.scored ?? none],
+  ["Player to watch", (s) => s.star ? `${E(s.star.name)}${s.star.stats.length ? `<div class="line">${FBL.statline(s.star)}${s.star.season ? ` · ${E(s.star.season)}` : ""}</div>` : ""}` : none],
+  ["Goalkeeper", (s, r) => s.keeper ? (r ? `<small>${s.keeper.pct}% saved</small>${E(s.keeper.name)}` : `${E(s.keeper.name)}<small>${s.keeper.pct}% saved</small>`) : none],
+]
+  // Before anyone has played, most rows have nothing to say for either team.
+  .filter(([, f]) => f(d.sides[d.away]) !== none || f(d.sides[d.home]) !== none)
+  .map(([lab, f]) => `<div class="row${lab === "Player to watch" ? " tall" : ""}"><div class="v">${f(d.sides[d.away], false)}</div><div class="lab">${lab}</div><div class="v r">${f(d.sides[d.home], true)}</div></div>`).join("");
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Game day</span></div>
+    <div class="ctx">${E(d.stage)}</div>${d.featured ? `<span class="pill volt" style="margin-left:24px">Game of the Week</span>` : ""}
+    <div class="right">${d.venue ? `<span class="pill">${E(d.venue)}</span>` : ""}</div>
+  </div>
+  <div class="hero">${side(d.away, "away")}
+    <div class="mid"><div class="at">@</div><div class="day">${at({ weekday: "long" })}<br>${at({ month: "long", day: "numeric" })}</div><div class="time">${at({ hour: "numeric", minute: "2-digit" })} ET</div></div>
+    ${side(d.home, "home")}</div>
+  <div class="lower">${rows}</div>
+  <div class="footer"><span>${E(FBL.team(d, d.away).name)} @ ${E(FBL.team(d, d.home).name)}</span><span>Flickball League</span></div>`;
+FBL.ready();
+</script></body></html>

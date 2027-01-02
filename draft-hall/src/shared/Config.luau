@@ -1,0 +1,143 @@
+--!strict
+-- FBL draft hall: all the settings in one place. Save, then press Play. Teams, logos and jerseys are in Teams.
+-- Most of this can also be changed live on the admin panel; what's here is what a new draft starts with.
+
+return {
+	-- What the big screen says.
+	Event = {
+		League = "FBL",
+		Title = "FBL DRAFT",
+		Subtitle = "FLICKBALL LEAGUE",
+		Logo = "", -- Roblox image ID for the league logo. Empty = "FBL" in the league yellow.
+		Ticker = "WELCOME TO THE FBL DRAFT", -- first item on the strip along the bottom
+	},
+
+	-- Who can do what. Use Roblox user IDs (they never change), in { }, separated by commas.
+	Access = {
+		-- Admins: everything. Run the draft, pick for any team, undo, change the order and the screen.
+		Admins = {
+			26400141, -- GoatedErik
+		},
+		-- Hosts: control the screen and reveal picks (for announcers), but can't make or undo picks.
+		Hosts = {},
+
+		-- Ranks in the league's Roblox group that count as admin or host. 255 is the group owner. nil = don't use ranks.
+		GroupId = 1179765 :: number?,
+		AdminRank = 255 :: number?,
+		HostRank = nil :: number?,
+
+		-- Team owners get the draft room: scout players any time, and pick while their team is on the clock.
+		-- Owners come from the league server once it's connected, plus anyone listed in Teams.
+		OwnersCanPick = true,
+		CoachesCanPick = true, -- head and assistant coaches can pick too
+		-- Whoever owns the place, or tests it in Studio, is an admin.
+		PlaceOwnerIsAdmin = true,
+		StudioIsAdmin = true,
+	},
+
+	Draft = {
+		Rounds = 4,
+		Snake = true, -- true: the order flips every round. false: same order every round.
+		SecondsPerPick = 90,
+		WhenTimeRunsOut = "wait", -- "wait" (stay on the clock), "skip" (move on), or "auto" (best available star rating)
+
+		-- First-round order, by team Code. This one is the reverse of the Test Season 0 standings.
+		-- Once the league server is connected, folded teams are taken out and new teams are added at the end.
+		Order = { "EDM", "NOR", "PHX", "PHI", "KYO", "TOR" },
+
+		-- The lottery on the panel's Order tab draws this many picks; the worst team has the best chance at each. Everyone
+		-- else follows from worst to best. Uses the league's standings, or the current order without the league server.
+		LotteryPicks = 3,
+		LotterySeconds = 4, -- between places on the big screen
+
+		-- What players can choose from as their preferred position. Until they do, it's worked out from their games.
+		Positions = { "Goalkeeper", "Offense", "Defense", "Anywhere" },
+
+		-- Who is on the board. "everyone": free agents from the last three seasons, plus anyone who linked their Discord.
+		-- "registered": only free agents who linked their Discord (needs the league server).
+		Eligible = "everyone",
+
+		StarCap = 25,
+		EnforceCap = true, -- refuse picks that put a team over the cap (admins can override per pick)
+
+		-- "league": rosters and free agents from the last league data (or live, once the league server is connected).
+		--             With the league server connected, rosters are always the league's.
+		-- "empty":  every team starts with only its owner, and everyone else on those rosters can be drafted too.
+		StartingRosters = "league",
+	},
+
+	-- What happens when a pick is made.
+	Reveal = {
+		SuspenseSeconds = 5, -- how long "THE PICK IS IN" shows before the name
+		WaitForHost = false, -- true: hold the name until an admin or host presses Reveal
+		ShowPickSeconds = 14, -- how long the player's card stays up before the screen goes back to the clock
+		Confetti = true,
+		Lights = true, -- hall lights change to the team's colors
+		Jets = true, -- smoke jets along the stage
+		StageAvatar = true, -- the player's real avatar rises on stage in the team's jersey
+		AvatarScale = 2,
+		AvatarAnimation = 129423030, -- Roblox's R6 cheer
+	},
+
+	-- The team sections on the floor.
+	Sections = {
+		TeamSeatsOnly = true, -- only the team (and admins) can sit in its section
+		HandOverStuds = 12, -- how close a player must be to be handed a jersey
+	},
+
+	-- The three screens. Main can be: title, clock, order, lottery, board, available, team, player, pick, recap, message, image, off
+	-- Left and right can be: queue, recent, best, roster, off
+	-- To add your own, copy a module in the Scenes folder and change it. The panel lists whatever is in there.
+	Screen = {
+		Main = "title",
+		Left = "queue",
+		Right = "best",
+		ShowTopBar = true,
+		ShowTicker = true,
+		AutoScenes = true, -- switch to the clock when the draft starts and after every pick
+		Brightness = 1.4,
+	},
+
+	Theme = {
+		Accent = "#FBE30C", -- the FBL ball yellow
+		Background = "#07090D",
+		Panel = "#10151E",
+		PanelLight = "#1A212E",
+		Text = "#F3F6FB",
+		Muted = "#9AA5B8",
+		Good = "#3EF08A",
+		Bad = "#FF4D5E",
+		Font = "rbxasset://fonts/families/Oswald.json",
+	},
+
+	-- Sound IDs. Built-in Roblox sounds to start with; paste your own as "rbxassetid://123". "" = silent.
+	Sounds = {
+		PickIn = "rbxasset://sounds/bass.wav",
+		Reveal = "rbxasset://sounds/victory.wav",
+		Tick = "rbxasset://sounds/clickfast.wav", -- last 10 seconds
+		Jersey = "rbxasset://sounds/bass.wav",
+		TimeUp = "rbxasset://sounds/electronicpingshort.wav",
+		Music = "", -- loops quietly between picks
+		MusicVolume = 0.25,
+	},
+
+	-- The league server: owners, rosters, free agents and all-time stats, straight from the league database.
+	--
+	-- Mode "practice": reads the real league, but this place can't change anything in it. Draft as often as you like;
+	--                  practice picks stay here, and the screens say PRACTICE.
+	-- Mode "live":     draft night. Every revealed pick goes to the league database, Discord and the website right away.
+	--
+	-- Testing in Studio is always practice, whatever this says.
+	-- The key is never in a script: add a secret named fbl_game_key on the Creator Dashboard. Without it the hall runs
+	-- on the league data it was built with.
+	Backend = {
+		Enabled = true,
+		Mode = "practice",
+		BaseUrl = "https://pha-league-server-production-19293b7d.up.railway.app",
+		SecretName = "fbl_game_key",
+		RefreshSeconds = 20,
+	},
+
+	-- Change this for each new draft, so it starts fresh instead of picking up the last one.
+	SaveName = "fbl-draft-1",
+}

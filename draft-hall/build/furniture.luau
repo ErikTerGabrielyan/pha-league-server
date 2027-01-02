@@ -1,0 +1,225 @@
+-- The fine furniture: executive tables, leather chairs, the hosts' desk and the podium. Built from plain parts, so there
+-- is nothing to upload and every piece can be recolored in Studio.
+-- Each function takes a place in the hall; -Z is toward the stage and people sit on the +Z side.
+local roblox = require("@lune/roblox")
+local Instance, Vector3, CFrame, Color3, Enum = roblox.Instance, roblox.Vector3, roblox.CFrame, roblox.Color3, roblox.Enum
+local V, M, rgb = Vector3.new, Enum.Material, Color3.fromRGB
+local A = CFrame.Angles
+local UP = A(0, 0, math.pi / 2) -- cylinders lie along X; this stands them up
+
+local WALNUT, WALNUT_DARK = rgb(92, 56, 34), rgb(58, 35, 22)
+local BRASS, CHROME = rgb(196, 156, 84), rgb(176, 182, 192)
+local MARBLE, LEATHER, BLACK = rgb(24, 25, 29), rgb(38, 28, 24), rgb(14, 15, 18)
+
+local F = {}
+
+return function(part, teamGlow, countSeat)
+	-- Decoration never gets in anyone's way or costs physics.
+	local function deco(parent, name, size, cf, color, material, shape)
+		local p = part(parent, name, size, cf, color, material)
+		p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
+		p.CastShadow = false
+		if shape then
+			p.Shape = Enum.PartType[shape]
+		end
+		return p
+	end
+
+	-- A slab with fully round ends, like a boardroom table. w is the whole length.
+	local function capsule(parent, name, cf, w, d, h, color, material, solid)
+		local body = part(parent, name, V(w - d, h, d), cf, color, material)
+		body.CanCollide = solid == true
+		for _, s in { -1, 1 } do
+			-- A hair lower, so the round ends and the middle never flicker where they overlap.
+			local e = part(parent, name .. "End", V(h, d, d), cf * CFrame.new(s * (w - d) / 2, -0.004, 0) * UP, color, material)
+			e.Shape = Enum.PartType.Cylinder
+			e.CanCollide = solid == true
+			e.CastShadow = false
+		end
+		return body
+	end
+
+	local function microphone(parent, cf)
+		deco(parent, "MicBase", V(0.1, 0.55, 0.55), cf * CFrame.new(0, 0.05, 0) * UP, BLACK, M.Metal, "Cylinder")
+		deco(parent, "MicStem", V(0.9, 0.06, 0.06), cf * CFrame.new(0, 0.5, 0) * UP, CHROME, M.Metal, "Cylinder")
+		local bend = cf * CFrame.new(0, 0.94, 0) * A(math.rad(55), 0, 0)
+		deco(parent, "MicNeck", V(0.5, 0.06, 0.06), bend * CFrame.new(0, 0.22, 0) * UP, CHROME, M.Metal, "Cylinder")
+		deco(parent, "MicHead", V(0.36, 0.17, 0.17), bend * CFrame.new(0, 0.6, 0) * UP, BLACK, M.Fabric, "Cylinder")
+	end
+
+	local function lamp(parent, slot, cf)
+		deco(parent, "LampFoot", V(0.12, 0.8, 0.8), cf * CFrame.new(0, 0.06, 0) * UP, BRASS, M.Metal, "Cylinder")
+		deco(parent, "LampStem", V(1.5, 0.12, 0.12), cf * CFrame.new(0, 0.85, 0) * UP, BRASS, M.Metal, "Cylinder")
+		deco(parent, "LampArm", V(1.5, 0.14, 0.14), cf * CFrame.new(0, 1.6, 0), BRASS, M.Metal, "Cylinder")
+		-- The shade glows in the team's color.
+		local shade = teamGlow(parent, slot, V(1.3, 0.5, 0.5), cf * CFrame.new(0, 1.62, 0))
+		shade.Shape = Enum.PartType.Cylinder
+		shade.Transparency = 0.15
+		local light = Instance.new("PointLight")
+		light.Range, light.Brightness, light.Color = 9, 0.9, rgb(255, 226, 176)
+		light.Parent = shade
+	end
+
+	-- The phone that takes the call.
+	local function phone(parent, cf)
+		deco(parent, "PhoneBody", V(0.95, 0.22, 0.8), cf * CFrame.new(0, 0.12, 0) * A(math.rad(8), 0, 0), BLACK, M.SmoothPlastic)
+		deco(parent, "PhoneKeys", V(0.42, 0.03, 0.42), cf * CFrame.new(0.2, 0.25, 0.05) * A(math.rad(8), 0, 0), rgb(205, 208, 214), M.SmoothPlastic)
+		for _, z in { -0.3, 0.3 } do
+			deco(parent, "HandsetEnd", V(0.26, 0.16, 0.24), cf * CFrame.new(-0.28, 0.3, z), rgb(170, 20, 28), M.SmoothPlastic)
+		end
+		deco(parent, "Handset", V(0.2, 0.12, 0.8), cf * CFrame.new(-0.28, 0.4, 0), rgb(170, 20, 28), M.SmoothPlastic)
+	end
+
+	local function water(parent, cf)
+		deco(parent, "Coaster", V(0.03, 0.42, 0.42), cf * CFrame.new(0, 0.02, 0) * UP, LEATHER, M.Leather, "Cylinder")
+		local glass = deco(parent, "Glass", V(0.5, 0.28, 0.28), cf * CFrame.new(0, 0.28, 0) * UP, rgb(205, 226, 240), M.Glass, "Cylinder")
+		glass.Transparency = 0.45
+	end
+
+	-- A high-backed leather chair on a five-star chrome base. y is the floor.
+	function F.chair(parent, seatName, cf, color)
+		color = color or LEATHER
+		local s = part(parent, seatName, V(2.5, 0.5, 2.4), cf * CFrame.new(0, 1.85, 0), color, M.Leather, "Seat")
+		countSeat()
+		part(parent, "ChairPad", V(2.2, 0.16, 2.1), cf * CFrame.new(0, 2.14, -0.05), color, M.Leather).CanCollide = false
+		local back = cf * CFrame.new(0, 2.1, 1.25) * A(math.rad(9), 0, 0)
+		part(parent, "ChairBack", V(2.4, 3.1, 0.32), back * CFrame.new(0, 1.6, 0.05), color, M.Leather)
+		-- Stitched rolls down the back, and a headrest.
+		for k = 0, 3 do
+			deco(parent, "ChairRoll", V(2.1, 0.62, 0.3), back * CFrame.new(0, 0.5 + k * 0.66, -0.14), color, M.Leather)
+		end
+		deco(parent, "Headrest", V(1.5, 0.7, 0.4), back * CFrame.new(0, 3.35, -0.05), color, M.Leather)
+		for _, x in { -1, 1 } do
+			deco(parent, "ArmPost", V(0.14, 0.95, 0.5), cf * CFrame.new(x * 1.32, 2.4, 0.25), CHROME, M.Metal)
+			deco(parent, "Armrest", V(0.34, 0.16, 1.7), cf * CFrame.new(x * 1.32, 2.93, 0.1), color, M.Leather)
+		end
+		deco(parent, "ChairPost", V(1.35, 0.26, 0.26), cf * CFrame.new(0, 0.95, 0) * UP, CHROME, M.Metal, "Cylinder")
+		for k = 0, 4 do
+			local leg = cf * A(0, k * math.pi * 2 / 5, 0)
+			deco(parent, "ChairLeg", V(0.2, 0.14, 1.25), leg * CFrame.new(0, 0.28, -0.62) * A(math.rad(-6), 0, 0), CHROME, M.Metal)
+			deco(parent, "Caster", V(0.14, 0.24, 0.24), leg * CFrame.new(0, 0.12, -1.2), BLACK, M.SmoothPlastic, "Cylinder")
+		end
+		return s
+	end
+
+	-- The owner's table: a walnut boardroom table with round ends, a brass edge and a black marble inlay carrying the
+	-- team's logo. cf is the middle of the table on the floor.
+	function F.ownerTable(parent, slot, cf)
+		local W, D, top = 19, 5.4, 3.1
+		-- Two fluted pedestals on brass plinths.
+		for _, s in { -1, 1 } do
+			local at = cf * CFrame.new(s * 5.6, 0, 0)
+			part(parent, "Plinth", V(3.6, 0.22, 3), at * CFrame.new(0, 0.11, 0), BRASS, M.Metal)
+			part(parent, "Pedestal", V(3, 2.4, 2.4), at * CFrame.new(0, 1.42, 0), WALNUT_DARK, M.Wood)
+			for k = -2, 2 do
+				for _, z in { -1, 1 } do
+					deco(parent, "Flute", V(2.1, 0.34, 0.34), at * CFrame.new(k * 0.6, 1.42, z * 1.2) * UP, WALNUT, M.Wood, "Cylinder")
+				end
+			end
+			for _, y in { 0.32, 2.52 } do
+				deco(parent, "PedestalBand", V(3.12, 0.12, 2.86), at * CFrame.new(0, y, 0), BRASS, M.Metal)
+			end
+		end
+		-- The front, facing the stage: walnut with framed panels and light under the edge.
+		local front = cf * CFrame.new(0, 1.5, -1.7)
+		part(parent, "TableFront", V(14.6, 2.1, 0.3), front, WALNUT_DARK, M.Wood)
+		for k = -1, 1 do
+			local x = k * 4.75
+			deco(parent, "PanelFrame", V(4.3, 1.62, 0.1), front * CFrame.new(x, 0, -0.17), BRASS, M.Metal)
+			deco(parent, "Panel", V(4.12, 1.44, 0.12), front * CFrame.new(x, 0, -0.2), WALNUT, M.Wood)
+		end
+		teamGlow(parent, slot, V(14.4, 0.12, 0.12), cf * CFrame.new(0, 2.68, -1.95))
+		-- The top, from the bottom up.
+		capsule(parent, "Apron", cf * CFrame.new(0, 2.72, 0), W - 0.7, D - 0.7, 0.2, WALNUT_DARK, M.Wood)
+		capsule(parent, "BrassEdge", cf * CFrame.new(0, 2.88, 0), W + 0.1, D + 0.1, 0.12, BRASS, M.Metal)
+		capsule(parent, "Tabletop", cf * CFrame.new(0, top - 0.08, 0), W, D, 0.3, WALNUT, M.Wood, true).Reflectance = 0.05
+		local y = top + 0.07
+		capsule(parent, "InlayLine", cf * CFrame.new(0, y, 0), W - 2.1, D - 2.1, 0.03, BRASS, M.Metal)
+		capsule(parent, "Inlay", cf * CFrame.new(0, y + 0.012, 0), W - 2.3, D - 2.3, 0.03, MARBLE, M.Marble).Reflectance = 0.08
+		y += 0.03
+		-- The logo lies flat in the marble, the right way up for whoever is sitting there.
+		local logo = deco(parent, "TableLogo", V(2.5, 2.5, 0.03), cf * CFrame.new(0, y, -0.1) * A(-math.pi / 2, 0, 0), MARBLE, M.Marble)
+		logo:SetAttribute("Slot", slot)
+
+		-- The name plate along the front edge, on brass feet.
+		local sign = part(parent, "Sign", V(6.4, 1.6, 0.16), cf * CFrame.new(0, y + 0.95, -2.15), rgb(6, 8, 12))
+		sign.CanCollide = false
+		sign:SetAttribute("Slot", slot)
+		deco(parent, "SignFrame", V(6.6, 1.8, 0.12), cf * CFrame.new(0, y + 0.95, -2.15), BRASS, M.Metal)
+		for _, x in { -2.4, 2.4 } do
+			deco(parent, "SignFoot", V(0.5, 0.12, 0.6), cf * CFrame.new(x, y + 0.05, -2.15), BRASS, M.Metal)
+		end
+
+		-- A place for each of the three people at the table.
+		for k = -1, 1 do
+			local at = cf * CFrame.new(k * 5.6, y, 1.45)
+			deco(parent, "Blotter", V(2.6, 0.04, 1.7), at * CFrame.new(0, 0.02, 0), LEATHER, M.Leather)
+			if k ~= 0 then
+				-- A tablet with the team's next pick.
+				deco(parent, "TabletStand", V(0.8, 0.5, 0.1), at * CFrame.new(-0.3, 0.28, -0.85) * A(math.rad(20), 0, 0), CHROME, M.Metal)
+				deco(parent, "TabletFrame", V(1.9, 1.3, 0.08), at * CFrame.new(-0.3, 0.7, -0.7) * A(math.rad(-20), 0, 0), BLACK, M.Metal)
+				local tablet = deco(parent, "Tablet", V(1.78, 1.18, 0.1), at * CFrame.new(-0.3, 0.7, -0.69) * A(math.rad(-20), 0, 0), BLACK, M.SmoothPlastic)
+				tablet:SetAttribute("Slot", slot)
+			end
+			deco(parent, "Notepad", V(0.95, 0.06, 1.25), at * CFrame.new(-0.5, 0.07, 0.1) * A(0, math.rad(4), 0), rgb(236, 232, 220), M.SmoothPlastic)
+			deco(parent, "Pen", V(0.95, 0.07, 0.07), at * CFrame.new(0.4, 0.08, 0.15) * A(0, math.rad(70), 0), BRASS, M.Metal, "Cylinder")
+			microphone(parent, at * CFrame.new(1.7, 0, -0.55))
+			water(parent, at * CFrame.new(1.75, 0, 0.35))
+		end
+		phone(parent, cf * CFrame.new(-2.55, y, 0.35) * A(0, math.rad(12), 0))
+		lamp(parent, slot, cf * CFrame.new(-8.1, y, -0.2) * A(0, math.rad(35), 0))
+		lamp(parent, slot, cf * CFrame.new(8.1, y, -0.2) * A(0, math.rad(-35), 0))
+	end
+
+	-- The hosts' desk on stage: a sweeping curve facing the hall (+Z), with seats behind it.
+	function F.hostDesk(parent, cf, glow)
+		local R, N, span = 17, 14, math.rad(74)
+		local step = span / N
+		for i = 1, N do
+			local a = (i - 0.5) * step - span / 2
+			-- Bulges toward the audience. Every other piece sits a hair lower so the joints don't flicker.
+			local at = cf * CFrame.new(0, 0, -R) * A(0, a, 0) * CFrame.new(0, -0.006 * (i % 2), R)
+			local w = 2 * R * math.tan(step / 2)
+			part(parent, "HostFront", V(w + 0.12, 2.9, 0.5), at * CFrame.new(0, 1.45, 0), WALNUT_DARK, M.Wood)
+			if i % 2 == 0 then
+				deco(parent, "HostRib", V(0.16, 2.5, 0.16), at * CFrame.new(-w / 2, 1.5, 0.3), BRASS, M.Metal)
+			end
+			glow(parent, V(w + 0.05, 0.14, 0.14), at * CFrame.new(0, 2.72, 0.3))
+			glow(parent, V(w + 0.05, 0.14, 0.14), at * CFrame.new(0, 0.2, 0.3))
+			part(parent, "HostTop", V(w + 0.45, 0.3, 3.6), at * CFrame.new(0, 3.1, -0.9), WALNUT, M.Wood).Reflectance = 0.05
+			deco(parent, "HostEdge", V(w + 0.5, 0.1, 3.72), at * CFrame.new(0, 2.92, -0.9), BRASS, M.Metal)
+			deco(parent, "HostInlay", V(w + 0.3, 0.04, 2), at * CFrame.new(0, 3.26, -0.95), MARBLE, M.Marble)
+		end
+		for k = -1, 1 do
+			local at = cf * CFrame.new(0, 0, -R) * A(0, k * math.rad(24), 0) * CFrame.new(0, 0, R - 1.2)
+			microphone(parent, at * CFrame.new(0.8, 3.28, 0.2) * A(0, math.pi, 0))
+			water(parent, at * CFrame.new(-1.1, 3.28, 0))
+			deco(parent, "Notepad", V(1, 0.06, 1.3), at * CFrame.new(-0.1, 3.31, -0.5), rgb(236, 232, 220), M.SmoothPlastic)
+			F.chair(parent, "HostSeat", at * CFrame.new(0, 0, -3.4) * A(0, math.pi, 0))
+		end
+	end
+
+	-- The podium: a tapered walnut lectern with brass trim. Faces the hall (+Z).
+	function F.podium(parent, cf, glow)
+		part(parent, "PodiumBase", V(5.4, 0.3, 3.8), cf * CFrame.new(0, 0.15, 0), BRASS, M.Metal)
+		part(parent, "PodiumStep", V(5, 0.3, 3.4), cf * CFrame.new(0, 0.42, 0), WALNUT_DARK, M.Wood)
+		part(parent, "PodiumBody", V(3.6, 3.4, 2.2), cf * CFrame.new(0, 2.2, 0), WALNUT_DARK, M.Wood)
+		for _, x in { -1, 1 } do
+			-- Angled wings make the taper.
+			local wing = part(parent, "PodiumWing", V(0.4, 3.5, 2.4), cf * CFrame.new(x * 2, 2.2, 0) * A(0, 0, math.rad(-7 * x)), WALNUT, M.Wood)
+			wing.CanCollide = false
+			glow(parent, V(0.1, 3.1, 0.1), cf * CFrame.new(x * 1.72, 2.2, 1.2) * A(0, 0, math.rad(-7 * x)))
+		end
+		deco(parent, "PodiumFrame", V(2.9, 2.6, 0.1), cf * CFrame.new(0, 2.3, 1.12), BRASS, M.Metal)
+		deco(parent, "PodiumPanel", V(2.7, 2.4, 0.12), cf * CFrame.new(0, 2.3, 1.15), WALNUT, M.Wood)
+		local seal = deco(parent, "LeagueSeal", V(2, 2, 0.1), cf * CFrame.new(0, 2.3, 1.2), BLACK, M.SmoothPlastic)
+		seal:SetAttribute("Slot", 0) -- the league's own logo
+		local top = cf * CFrame.new(0, 4.15, -0.1) * A(math.rad(-14), 0, 0)
+		part(parent, "PodiumEdge", V(5.3, 0.14, 3.1), top * CFrame.new(0, -0.18, 0), BRASS, M.Metal)
+		part(parent, "PodiumTop", V(5.2, 0.28, 3), top, WALNUT, M.Wood).Reflectance = 0.05
+		for _, x in { -0.5, 0.5 } do
+			microphone(parent, cf * CFrame.new(x, 4.5, 0.7) * A(0, math.pi, 0))
+		end
+	end
+	return F
+end

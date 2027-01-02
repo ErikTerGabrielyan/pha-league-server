@@ -1,0 +1,133 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; height: 900px; display: flex; flex-direction: column; }
+  .hero { position: relative; height: 470px; display: grid; grid-template-columns: 1fr 520px 1fr; }
+  .side { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 0 56px; overflow: hidden; }
+  .side .wash { position: absolute; inset: 0; z-index: -1; }
+  .side.away .wash { background: var(--c); clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%); }
+  .side.home .wash { background: var(--c); clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%); }
+  .side .stripe { position: absolute; top: 0; bottom: 0; width: 10px; background: var(--a); z-index: -1; }
+  .side.away .stripe { right: 18%; transform: skewX(-10deg); }
+  .side.home .stripe { left: 18%; transform: skewX(-10deg); }
+  .side.home { align-items: flex-end; text-align: right; }
+  .side .badge { filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)); }
+  .side .tag { margin-top: 26px; font: 700 18px/1 "Barlow"; letter-spacing: 1.8px; text-transform: uppercase; color: var(--ink); opacity: .85; }
+  .side .city { margin-top: 10px; font: 600 26px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink); opacity: .85; }
+  .side .nick { font: 900 80px/.95 "Shoulders"; text-transform: uppercase; letter-spacing: 1px; color: var(--ink, #fff); }
+  .side .rec { margin-top: 14px; font: 700 22px/1 "Barlow"; letter-spacing: 1.2px; color: var(--ink); opacity: .85; }
+  .side.loser .nick { opacity: .75; }
+
+  .mid.net-c { position: relative; }
+  .mid.net-c::before { content: ""; position: absolute; inset: 0; z-index: -1;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 1.5px, transparent 1.5px 18px), repeating-linear-gradient(-45deg, rgba(255,255,255,.06) 0 1.5px, transparent 1.5px 18px);
+    -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent 100%); display: none; }
+  .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .mid .final { font: 800 20px/1 "Barlow"; letter-spacing: 3.3px; color: var(--volt); text-transform: uppercase; margin-bottom: 8px; }
+  .scores { display: flex; align-items: center; gap: 26px; }
+  .scores .s { font: 900 210px/.85 "Shoulders"; font-variant-numeric: tabular-nums; letter-spacing: -2px; }
+  .scores .s.lose { color: rgba(255,255,255,.28); }
+  .scores .s.win { color: #fff;  }
+  .scores .dash { display: grid; place-items: center; }
+  .margin { margin-top: 22px; display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; background: var(--volt); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+  .margin span { font: 800 italic 26px/1 "Barlow"; letter-spacing: 1px; text-transform: uppercase; color: #141414; }
+
+  .lower { flex: 1; display: grid; grid-template-columns: 1fr 560px; gap: 0; }
+  .compare { padding: 26px 48px 20px; display: grid; grid-template-rows: auto repeat(5, 1fr); row-gap: 8px; }
+  .compare .head { display: flex; justify-content: space-between; font: 700 15px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  .row { display: grid; grid-template-columns: 70px 1fr 200px 1fr 70px; align-items: center; gap: 14px; }
+  .row .v { font: 800 30px/1 "Shoulders"; font-variant-numeric: tabular-nums; }
+  .row .v.l { text-align: left; } .row .v.r { text-align: right; }
+  .row .lab { text-align: center; font: 800 19px/1 "Barlow"; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+  .bar { height: 16px; background: rgba(255,255,255,.08); position: relative; transform: skewX(-20deg); }
+  .bar i { position: absolute; top: 0; bottom: 0; }
+  .bar.a i { right: 0; } .bar.h i { left: 0; }
+  .v.best { color: var(--volt); }
+
+  .potg { position: relative; padding: 26px 40px; background: #232323; border-top: 8px solid var(--volt); overflow: hidden; }
+  .potg .k { display: inline-block; font: 800 italic 18px/1 "Barlow"; letter-spacing: 1.8px; text-transform: uppercase; background: var(--volt); color: #07090d; padding: 7px 12px; }
+  .potg .who { margin-top: 16px; font: 900 64px/.9 "Shoulders"; letter-spacing: .5px; }
+  .potg .tm { margin-top: 8px; font: 600 18px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+  .potg .line { margin-top: 22px; display: flex; gap: 26px; }
+  .potg .line div { display: flex; flex-direction: column; gap: 6px; }
+  .potg .line b { font: 800 46px/1 "Shoulders"; }
+  .potg .line small { font: 700 14px/1 "Barlow"; letter-spacing: 1.2px; color: var(--muted); }
+  .potg .ghost { position: absolute; right: 24px; bottom: -40px; font: 900 260px/1 "Shoulders"; color: rgba(255,255,255,.035); z-index: -1; }
+  .aw { position: relative; display: flex; gap: 34px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .aw span { font: 800 24px/1 "Shoulders"; letter-spacing: .5px; }
+  .aw small { display: block; margin-bottom: 6px; font: 700 13px/1 "Barlow"; letter-spacing: 1.5px; color: var(--volt); text-transform: uppercase; }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__;
+const A = FBL.team(d, d.away), H = FBL.team(d, d.home);
+const sa = d.score[d.away], sh = d.score[d.home];
+const W = sh > sa ? H : A, L = W === H ? A : H;
+const tot = (abbr) => {
+  const ps = d.players[abbr] || [], o = { sm: 0, sa: 0, ast: 0, tka: 0, int: 0, to: 0, sv: 0 };
+  ps.forEach(p => { for (const k in o) o[k] += p[k] || 0; });
+  o.shp = FBL.pct(o.sm, o.sa); return o;
+};
+const ta = tot(d.away), th = tot(d.home);
+const stats = [
+  ["Shooting %", "shp", true, v => v + "%"], ["Assists", "ast", true], ["Takeaways", "tka", true],
+  ["Interceptions", "int", true], ["Turnovers", "to", false],
+];
+const accent = FBL.accent;
+const rows = stats.map(([lab, k, hi, f = v => v]) => {
+  const a = ta[k], h = th[k], m = Math.max(a, h, 1);
+  const bestA = hi ? a > h : a < h, bestH = hi ? h > a : h < a;
+  return `<div class="row">
+    <div class="v l ${bestA ? "best" : ""}">${f(a)}</div>
+    <div class="bar a"><i style="width:${a / m * 100}%;background:${accent(A)}"></i></div>
+    <div class="lab">${lab}</div>
+    <div class="bar h"><i style="width:${h / m * 100}%;background:${accent(H)}"></i></div>
+    <div class="v r ${bestH ? "best" : ""}">${f(h)}</div></div>`;
+}).join("");
+const P = (d.players[d.potg.team] || []).find(p => p.name === d.potg.name) || {};
+const PT = FBL.team(d, d.potg.team);
+const potgLine = P.pos === "GK"
+  ? [["SV", P.sv], ["GA", P.ga], ["SV%", (FBL.sv(P.sv, P.ga) * 100).toFixed(0)]]
+  : [["PTS", P.pts], ["AST", P.ast], ["SHOTS", `${P.sm}-${P.sa}`], ["SH%", FBL.shp(P)], ["INT", P.int]];
+const side = (t, cls) => `<div class="side ${cls} ${t === L ? "loser" : ""}" style="--c:${FBL.wash(t)};--a:${accent(t)};--ink:${FBL.ink(FBL.wash(t))};color:var(--ink)">
+  <div class="wash"></div><div class="stripe"></div>
+  ${FBL.badge(t, t.logoUrl ? 215 : 150)}
+  <div class="tag">${d.neutral ? "&nbsp;" : cls === "home" ? "Home" : "Away"}</div>
+  <div class="city">${FBL.esc(t.city || "")}</div>
+  <div class="nick">${FBL.esc(t.nick || t.name)}</div>
+  <div class="rec">${FBL.esc(t.record || "")}</div></div>`;
+
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Final</span></div>
+    <div class="ctx">${FBL.esc(d.stage)}${d.week ? " · Week " + d.week : ""}</div>
+    <div class="right"><span class="pill">${FBL.esc(d.venue || "")}</span><span class="pill volt">Official</span></div>
+  </div>
+  <div class="hero">
+    ${side(A, "away")}
+    <div class="mid net-c">
+      <div class="final">${d.ot ? "Final · OT" : "Final"}</div>
+      <div class="scores"><span class="s ${sa > sh ? "win" : "lose"}">${sa}</span><span class="dash">${FBL.logo(64)}</span><span class="s ${sh > sa ? "win" : "lose"}">${sh}</span></div>
+      <div class="margin"><span>${W.abbr} win by ${Math.abs(sh - sa)}${d.ot ? " in OT" : ""}</span></div>
+    </div>
+    ${side(H, "home")}
+  </div>
+  <div class="lower">
+    <div class="compare">
+      <div class="head"><span>${A.abbr}</span><span>Team Comparison</span><span>${H.abbr}</span></div>
+      ${rows}
+    </div>
+    <div class="potg">
+      <span class="k">Player of the Game</span>
+      <div class="who">${FBL.esc(P.name)}</div>
+      <div class="tm">${FBL.esc(PT.name)} · ${P.pos === "GK" ? "Goalkeeper" : "Field"}</div>
+      <div class="line">${potgLine.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+      ${(() => { const aw = [["Goalkeeper", d.awards?.goalkeeper], ["Defensive", d.awards?.defensive]].filter(([, v]) => v); return aw.length ? `<div class="aw">${aw.map(([k, v]) => `<span><small>${k}</small>${FBL.esc(v)}</span>`).join("")}</div>` : ""; })()}
+      <div class="ghost">${P.pos === "GK" ? P.sv : P.pts}</div>
+    </div>
+  </div>
+  <div class="footer"><span><b>${A.abbr} ${sa}</b> &nbsp;${d.neutral ? "vs" : "@"}&nbsp; <b>${H.abbr} ${sh}</b></span><span>Stats auto-tracked · Flickball League</span></div>`;
+FBL.ready();
+</script></body></html>

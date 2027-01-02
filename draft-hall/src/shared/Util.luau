@@ -1,0 +1,106 @@
+--!strict
+-- Small helpers shared by the server and the clients.
+local Util = {}
+
+function Util.color(hex: string?, fallback: Color3?): Color3
+	local h = if hex then string.match(hex, "^#?(%x%x%x%x%x%x)$") else nil
+	if not h then
+		return fallback or Color3.new(1, 1, 1)
+	end
+	local n = tonumber(h, 16) :: number
+	return Color3.fromRGB(math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256)
+end
+
+-- How bright a color looks, 0 to 1.
+function Util.luma(c: Color3): number
+	return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B
+end
+
+-- Black or white text, whichever reads better on this color.
+function Util.ink(c: Color3): Color3
+	return if Util.luma(c) > 0.58 then Color3.fromRGB(10, 12, 16) else Color3.new(1, 1, 1)
+end
+
+-- Text in a team's color that still reads on the dark screen: whichever team color is brighter, lifted if both are dark.
+function Util.bright(team: any): Color3
+	local a, b = Util.color(team.Primary), Util.color(team.Secondary)
+	local function sat(c: Color3): number
+		local _, s, v = c:ToHSV()
+		return s * v
+	end
+	local best = if Util.luma(a) >= 0.22 and sat(a) >= 0.35 then a elseif Util.luma(b) >= 0.22 then b else a
+	if Util.luma(best) < 0.22 then
+		best = best:Lerp(Color3.new(1, 1, 1), 0.45)
+	end
+	return best
+end
+
+-- The color lights and particles use. Black doesn't glow, so dark teams use their second color.
+function Util.glow(team: any): Color3
+	return Util.bright(team)
+end
+
+function Util.ordinal(n: number): string
+	local t = n % 100
+	if t >= 11 and t <= 13 then
+		return n .. "TH"
+	end
+	return n .. (({ "ST", "ND", "RD" })[n % 10] or "TH")
+end
+
+function Util.commas(n: number): string
+	local s = tostring(math.floor(n + 0.5))
+	local out = string.gsub(string.reverse(s), "(%d%d%d)", "%1,")
+	return (string.gsub(string.reverse(out), "^,", ""))
+end
+
+function Util.clock(seconds: number): string
+	local s = math.max(0, math.ceil(seconds))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+-- 4.5 -> "4.5"; 4 -> "4"
+function Util.stars(n: number?): string
+	if n == nil then
+		return "NR"
+	end
+	return if n % 1 == 0 then tostring(math.floor(n)) else string.format("%.1f", n)
+end
+
+-- What a player plays: what they said they prefer, or what their games so far show.
+function Util.position(p: any): string
+	return p.position or ({ Goalkeeper = "Goalkeeper", Field = "Field player", Both = "Field and goal" })[p.plays or ""] or "Position not set"
+end
+
+-- A career in a few characters, for the draft board: goalkeepers by saves, everyone else by points.
+function Util.headline(career: any): string
+	local pts, sv = career.pts or 0, career.sv or 0
+	return if (career.seasons or 0) == 0 then "FIRST SEASON" elseif sv > pts then `{Util.commas(sv)} SAVES` else `{Util.commas(pts)} PTS`
+end
+
+function Util.image(id: any): string
+	local s = tostring(id or "")
+	if s == "" or s == "0" then
+		return ""
+	end
+	return if string.match(s, "^%d+$") then "rbxassetid://" .. s else s
+end
+
+-- Roblox renamed several of its loading functions to end in "Async". Uses the new name where it exists.
+-- Yields. Returns what pcall returns: true and the result, or false and the error.
+function Util.load(object: any, name: string, ...: any): (boolean, any)
+	local found, method = pcall(function()
+		return object[name .. "Async"]
+	end)
+	if not found or not method then
+		found, method = pcall(function()
+			return object[name]
+		end)
+		if not found or not method then
+			return false, `{name} isn't available`
+		end
+	end
+	return pcall(method, object, ...)
+end
+
+return Util

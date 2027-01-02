@@ -215,3 +215,37 @@ test('the real seed files load FBL Test Season 0 with its games and transactions
   assert.ok(lg.rosters[0].KYO.length > 0);
   assert.ok(lg.rosters[0].PHI.some((p) => p.role === 'OWN'));
 });
+
+test('PER: a game kept and played in counts only as a whole, and 0:00 lines are left out', async () => {
+  const play = async (id, players) => {
+    const g = await league.startGame({ id, season: 30, week: 1, home: 'PHI', away: 'NYK', venue: 'FBL Server 1' });
+    await league.finishGame(g.id, { homeScore: 3, awayScore: 2, players });
+  };
+  // plunga plays the field for 20 minutes and keeps for part of it: all minutes on the field line.
+  await play('P1', [
+    { name: 'plunga', team: 'PHI', pos: 'F', min: 20, pts: 2, ast: 1, sm: 2, sa: 6, tka: 1, int: 2, to: 1 },
+    { name: 'plunga', team: 'PHI', pos: 'GK', min: 0, sv: 10, ga: 3, ast: 0, int: 0, to: 0 },
+  ]);
+  // GoatedErik plays 30 field minutes over two games; a third is saved at 0:00 with points in it.
+  await play('P2', [{ name: 'GoatedErik', team: 'PHI', pos: 'F', min: 30, pts: 6, ast: 2, sm: 6, sa: 12, tka: 2, int: 4, to: 2 }]);
+  await play('P3', [{ name: 'GoatedErik', team: 'PHI', pos: 'F', min: 20, pts: 2, ast: 1, sm: 2, sa: 4, tka: 0, int: 1, to: 0 }]);
+  await play('P4', [{ name: 'GoatedErik', team: 'PHI', pos: 'F', min: 0, pts: 9, ast: 0, sm: 9, sa: 9, tka: 0, int: 0, to: 0 }]);
+  const lg = await league.publicLeague();
+  const erik = lg.players.find((p) => p.name === 'GoatedErik');
+  const row = erik.f.find((r) => r.s === 30);
+  assert.equal(row.pts, 17); // the normal totals still count the 0:00 game
+  assert.equal(row.perMin, 50);
+  const { totalPer } = await import('../src/per.js');
+  const without = totalPer([{ pts: 8, ast: 3, tka: 2, int: 5, to: 2, fgm: 8, fga: 16, min: 50 }], []);
+  assert.equal(row.per, without.f);
+  const plunga = lg.players.find((p) => p.name === 'plunga');
+  assert.equal(plunga.per.f, null); // the split game can't be divided into field and goal...
+  assert.equal(plunga.per.gk, null);
+  // ...and has only 20 minutes, under the 40 needed, so "all" is null too; the game PER has it whole, on the field line.
+  const live = await league.publicLive();
+  const box = live.games.find((g) => g.id === 'P1').box.PHI;
+  assert.equal(box.find((p) => p.pos === 'GK').per, null);
+  const { gamePer } = await import('../src/per.js');
+  assert.equal(box.find((p) => p.pos === 'F').per, gamePer({ min: 20, pts: 2, ast: 1, sm: 2, sa: 6, tka: 1, int: 2, to: 1, sv: 10, ga: 3 }));
+  assert.equal(plunga.f[0].perSplitMin, 20);
+});

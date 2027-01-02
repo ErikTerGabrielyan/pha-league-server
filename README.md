@@ -8,7 +8,9 @@ This is the league's backend. It has three parts that work together:
 | Discord bot | `server/src/bot/` | Runs inside the league server. Handles `/link`, `/whois` and `/unlink` |
 | Roblox scripts | `roblox/` | Ask the league server for a code, show it on a sleek card, and flip to "Linked" when you're done |
 
-**How linking works:** you join the Roblox place, and the game server (never your client) asks the league server for a 6-character code tied to your Roblox user ID. The card shows the code. You run `/link K7QX2M` in Discord, and the bot links the two accounts, gives you the **Registered** and **Free Agent** roles, and sets your nickname to your Roblox username. Within about 3 seconds the card in game flips to "You're linked". Codes expire after 10 minutes and work once. Each Discord account can hold one main and one alt.
+**How linking works:** you join the Roblox place, and the game server (never your client) asks the league server for a 6-character code tied to your Roblox user ID. The card shows the code. You run `/link K7QX2M` in Discord, the bot shows the Roblox account and asks if it is yours, and when you say yes it links the two accounts, gives you the **Registered** and **Free Agent** roles, and sets your nickname to your Roblox username. Within about 3 seconds the card in game flips to "You're linked". Codes expire after 10 minutes and work once. Each Discord account can hold one main and one alt.
+
+To put it online, see [FBL-SETUP.md](FBL-SETUP.md) for FBL and [PHA-SETUP.md](PHA-SETUP.md) for PHA.
 
 Everything below runs on **your own PC, in your own test Discord server and a private Roblox place**. Nothing is hosted and nothing costs money.
 
@@ -106,7 +108,8 @@ To switch to Postgres, put its connection string in `DATABASE_URL`. Tables are c
 | `/trade player for_player` or `/trade player to_team` | Commissioner, Board, admins | Swaps two players, or moves one. Checks the cap for both teams |
 | `/roster team` | Anyone | Shows a team's roster and how much of the cap it uses |
 | `/import-results channel [limit]` | Staff with Manage Server | Reads past "FBL League Results" posts from a channel into the stats |
-| `/new-season name [number] [test] [short] [cap] [copy_rosters]` | Administrators | Starts a season and makes it the one the website shows. `test:true` keeps its stats out of career totals. The seed already starts "FBL Test Season 0" (season 0) |
+| `/check-setup` | Staff with Manage Roles | Lists the permissions, roles and channels the bot still needs |
+| `/new-season name [number] [test] [short] [cap] [copy_rosters] [clear_owners]` | Administrators | Starts a season and makes it the one the website shows. Leave `number` empty for the next free one; a number already in the history is refused. Teams keep their owners unless `clear_owners:true`, which also withdraws open contract and trade offers. `test:true` keeps its stats out of career totals. The seed already starts "FBL Test Season 0" (season 0) |
 | `/export-history channel [limit]` | Staff with Manage Server | Saves a channel's messages to a JSON file in `server/exports` and attaches it. Needs `READ_MESSAGES=true` and Message Content Intent |
 
 Team and player names autocomplete as you type. When a moved player has linked their Discord, the bot also swaps their team role (a role named exactly like the team, e.g. "Philadelphia Phantoms") and their Free Agent role.
@@ -132,7 +135,7 @@ FBL already logs every game in #league-games ("FBL League Results" posts with a 
 
 The bot has to be in the server that has the channel. Until it's in the main FBL Discord, you can **Follow** an Announcement channel into FBL Test and point `RESULTS_CHANNEL_IDS` at the followed copy (new posts only). Games from "Season Test Season" are filed as the season after the current one (31) so Season 30's history stays clean; change that with `RESULTS_SEASON`. Teams the server doesn't know yet (like Northern Nightmares) are added automatically.
 
-The arena reports official games with `POST /v1/games`, `/v1/games/:id/live` and `/v1/games/:id/final` (game key required). Final box scores add onto that season's standings and player totals.
+The arena reports official games with `POST /v1/games`, `/v1/games/:id/live` and `/v1/games/:id/final` (game key required). Final box scores add onto that season's standings and player totals, except in a season marked `fromGames` in the seed (FBL Test Season 0), whose totals are always counted from its games.
 
 ## Defaults picked (all easy to change)
 
@@ -149,11 +152,11 @@ The arena reports official games with `POST /v1/games`, `/v1/games/:id/live` and
 
 ## For developers
 
-- `npm test` runs 34 tests on an in-memory SQLite database. Set `TEST_DATABASE_URL=postgres://...` to run the same tests on Postgres.
+- `npm test` runs the tests on an in-memory SQLite database. Set `TEST_DATABASE_URL=postgres://...` to run the same tests on Postgres.
 - API (all `/v1` routes need the `X-FBL-Game-Key` header):
   - `POST /v1/link/code` with `{ robloxUserId, robloxUsername }` returns `{ status: "code", code, expiresAt, ttlSeconds }` or `{ status: "linked", link }`
   - `GET /v1/link/status?ids=1,2,3` returns `{ statuses: { "1": { linked, discordUsername, linkType } } }`
   - `GET /v1/link/status/:robloxUserId`
-  - `GET /health` needs no key
+  - `GET /health` needs no key. It also says whether the database is on a Railway volume (`storage`) and whether the bot is online and in the league's Discord
 - The bot and the API share one process and one database, so there's only one thing to host.
 - In-game UI follows Roblox's 2026 rule: it says "the league Discord server" but never shows an invite link.

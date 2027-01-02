@@ -158,7 +158,7 @@ export async function migrate(knex) {
       t.integer('week');
       t.string('home', 6).notNullable();
       t.string('away', 6).notNullable();
-      t.string('status', 10).notNullable().defaultTo('scheduled'); // scheduled | live | final
+      t.string('status', 10).notNullable().defaultTo('scheduled'); // planned | scheduled | postponed | live | final (TO_PLAY in league.js)
       t.integer('home_score').notNullable().defaultTo(0);
       t.integer('away_score').notNullable().defaultTo(0);
       t.integer('period');
@@ -167,6 +167,20 @@ export async function migrate(knex) {
       t.bigInteger('starts_at'); // epoch ms
       t.bigInteger('updated_at').notNullable();
       t.index(['season', 'status']);
+    });
+  }
+
+  // Where a final came from: 'game' (sent by the arena itself) or 'post' (read from a Discord results post).
+  if (!(await knex.schema.hasColumn('games', 'source'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('source', 8);
+    });
+  }
+
+  // Set when the score doesn't decide the game (a forfeit, or a team short of players): the winner's team code, or 'TIE'.
+  if (!(await knex.schema.hasColumn('games', 'decided'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('decided', 6);
     });
   }
 
@@ -230,7 +244,7 @@ export async function migrate(knex) {
       t.string('to_player', 20); // sign: Roblox user ID of the player who answers
       t.string('game_id', 32); // move
       t.text('payload'); // JSON: sign {name, stars, role} | trade {give:[ids], get:[ids]} | move {at}
-      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | withdrawn | expired | void
+      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | countered | withdrawn | expired | void
       t.string('made_by', 64);
       t.bigInteger('created_at').notNullable();
       t.bigInteger('expires_at').notNullable();
@@ -259,10 +273,384 @@ export async function migrate(knex) {
     });
   }
 
+  // When staff or an owner last renamed or recoloured a team, so a refreshed seed file doesn't undo it.
+  if (!(await knex.schema.hasColumn('teams', 'edited_at'))) {
+    await knex.schema.alterTable('teams', (t) => {
+      t.bigInteger('edited_at');
+    });
+  }
+
+  // Names a team used before it was renamed. The arena may keep using the old one in its results for a while.
+  if (!(await s.hasTable('team_names'))) {
+    await s.createTable('team_names', (t) => {
+      t.string('name_key', 64).primary();
+      t.string('code', 6).notNullable();
+      t.bigInteger('changed_at').notNullable();
+    });
+  }
+
+  // Draft picks announced in the draft hall. Each one also has a roster row and a DRAFT transaction, saved together.
+  if (!(await s.hasTable('draft_picks'))) {
+    await s.createTable('draft_picks', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.integer('overall').notNullable();
+      t.integer('round').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('player_key', 40).notNullable();
+      t.string('roblox_user_id', 20);
+      t.float('stars');
+      t.integer('roster_id').notNullable();
+      t.integer('transaction_id').notNullable();
+      t.string('made_by', 64);
+      t.bigInteger('created_at').notNullable();
+      t.unique(['season', 'overall']);
+    });
+  }
+
+  // Requests to count an old Roblox account's history for a new one. Approved rows are the links.
+  if (!(await s.hasTable('history_claims'))) {
+    await s.createTable('history_claims', (t) => {
+      t.increments('id');
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('old_name', 40).notNullable(); // the name the old account is listed under
+      t.string('typed_name', 40).notNullable();
+      t.string('old_id', 20);
+      t.string('status', 10).notNullable(); // pending | approved | declined | undone
+      t.boolean('confirmed').notNullable().defaultTo(false); // the old account named the new one back
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('decided_at');
+      t.string('decided_by', 64);
+      t.index(['status']);
+      t.index(['roblox_user_id']);
+    });
+  }
+
+  // Players who signed up for a season from the Front Office game. round is its label, such as "Season 1".
+  if (!(await s.hasTable('signups'))) {
+    await s.createTable('signups', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('position', 24).notNullable();
+      t.string('experience', 12).notNullable();
+      t.string('note', 100);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
+    });
+  }
+
+  // The /schedule entry a result was played for. Set on the result; the entry itself stays as it was.
+  if (!(await knex.schema.hasColumn('games', 'schedule_id'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('schedule_id', 32).index();
+    });
+  }
+
+  // Primetime games, and the alternate or color rush a team chose for one. Empty = the normal jersey (src/kits.js).
+  for (const [column, add] of Object.entries({
+    primetime: (t) => t.boolean('primetime').notNullable().defaultTo(false),
+    home_jersey: (t) => t.string('home_jersey', 12),
+    away_jersey: (t) => t.string('away_jersey', 12),
+  })) if (!(await knex.schema.hasColumn('games', column))) await knex.schema.alterTable('games', (t) => void add(t));
+
+  // What the media bot posted, or why it skipped a game. One row per thing, so a restart never posts it twice.
+  if (!(await s.hasTable('media_posts'))) {
+    await s.createTable('media_posts', (t) => {
+      t.string('kind', 10).notNullable(); // recap | preview | weekly
+      t.string('ref', 64).notNullable(); // game ID, game ID + day, or the week's Monday
+      t.string('status', 10).notNullable(); // posting | posted | skipped | failed
+      t.string('note', 300); // why it was skipped or failed
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+      t.string('fingerprint', 40); // of the result it showed, so only a real correction edits the post
+      t.integer('attempts').notNullable().defaultTo(0);
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['kind', 'ref']);
+    });
+  }
+
+  // Each Monday's power rankings, kept so next week's arrows compare with what was really published.
+  if (!(await s.hasTable('power_rankings'))) {
+    await s.createTable('power_rankings', (t) => {
+      t.integer('season').notNullable();
+      t.string('week', 10).notNullable(); // the Monday, 2027-01-11
+      t.string('team', 6).notNullable();
+      t.integer('rank').notNullable();
+      t.integer('last_rank');
+      t.integer('score').notNullable();
+      t.string('record', 12);
+      t.string('why', 300);
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'week', 'team']);
+    });
+  }
+
+  // What the beat writers wrote. Nothing goes to the league until staff press Post on it.
+  if (!(await s.hasTable('writer_drafts'))) {
+    await s.createTable('writer_drafts', (t) => {
+      t.increments('id');
+      t.string('writer', 10).notNullable(); // topper | penn | mike
+      t.string('ref', 64).notNullable(); // the week, the day or the newest move it covers
+      t.string('status', 10).notNullable(); // making | draft | posting | posted | skipped | expired | failed
+      t.text('facts'); // JSON: all a writer was given
+      t.text('copy'); // JSON: what it wrote
+      t.string('by', 10); // claude | built-in
+      t.integer('rewrites').notNullable().defaultTo(0);
+      t.string('note', 300);
+      t.string('staff_channel_id', 25);
+      t.string('staff_message_id', 25);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+      t.string('decided_by', 25);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.unique(['writer', 'ref']);
+    });
+  }
+
+  // Each team's own facility: its Roblox server and who may come in (src/venues.js).
+  if (!(await s.hasTable('facilities'))) {
+    await s.createTable('facilities', (t) => {
+      t.string('team', 16).primary();
+      t.string('server_id', 64).notNullable(); // the ID the hub reserves the server with
+      t.string('private_server_id', 100).index(); // what that server calls itself
+      t.string('status', 10).notNullable(); // private | scrim | open
+      t.bigInteger('updated_at').notNullable();
+    });
+  }
+  // One Roblox server ID for each place a team's facility runs in, so a test place and the real one never share.
+  if (!(await s.hasTable('facility_servers'))) {
+    await s.createTable('facility_servers', (t) => {
+      t.string('team', 16).notNullable();
+      t.string('place', 20).notNullable();
+      t.string('server_id', 64).notNullable().unique();
+      t.primary(['team', 'place']);
+    });
+  }
+  if (!(await s.hasTable('facility_guests'))) {
+    await s.createTable('facility_guests', (t) => {
+      t.string('team', 16).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.bigInteger('until').notNullable();
+      t.primary(['team', 'roblox_user_id']);
+    });
+  }
+
+  // The Roblox server each scheduled game is played in (src/arena-games.js). One for each game and place, made once.
+  if (!(await s.hasTable('arena_servers'))) {
+    await s.createTable('arena_servers', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.string('place', 20).notNullable();
+      t.string('server_id', 64).notNullable().unique();
+      t.bigInteger('created_at').notNullable();
+      t.primary(['game_id', 'place']);
+    });
+  }
+
+  // The position a player says they prefer, set in the draft hall.
+  if (!(await s.hasTable('player_positions'))) {
+    await s.createTable('player_positions', (t) => {
+      t.string('roblox_user_id', 20).primary();
+      t.string('position', 24).notNullable();
+      t.bigInteger('updated_at').notNullable();
+    });
+  }
+
   // The name a stat line was posted under, when it differs from the player's current name.
   if (!(await knex.schema.hasColumn('stat_lines', 'as_name'))) {
     await knex.schema.alterTable('stat_lines', (t) => {
       t.string('as_name', 40);
+    });
+  }
+
+  // Game reminders sent, one row each, so a restart never pings twice. starts_at is part of the key because a game
+  // that moves gets a fresh reminder and a fresh check-in.
+  if (!(await s.hasTable('reminder_posts'))) {
+    await s.createTable('reminder_posts', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.bigInteger('starts_at').notNullable();
+      t.string('kind', 10).notNullable(); // checkin | last_call
+      t.string('status', 10).notNullable(); // posting | posted | skipped | failed
+      t.string('note', 300);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+      t.integer('attempts').notNullable().defaultTo(0);
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['game_id', 'starts_at', 'kind']);
+    });
+  }
+  if (!(await s.hasTable('checkins'))) {
+    await s.createTable('checkins', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.bigInteger('starts_at').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('team', 6).notNullable();
+      t.string('answer', 4).notNullable(); // in | out
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['game_id', 'starts_at', 'roblox_user_id']);
+    });
+  }
+
+  // Roblox names a player used before, typed on the signup form (a JSON list).
+  if (!(await knex.schema.hasColumn('signups', 'old_names'))) {
+    await knex.schema.alterTable('signups', (t) => t.text('old_names'));
+  }
+  // The position they'd play if their first choice is taken, or null.
+  if (!(await knex.schema.hasColumn('signups', 'backup'))) {
+    await knex.schema.alterTable('signups', (t) => t.string('backup', 24));
+  }
+  // Applications to own a team, on top of a player signup. Only staff and the player who sent one can read it.
+  if (!(await s.hasTable('owner_applications'))) {
+    await s.createTable('owner_applications', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.text('picks').notNullable(); // JSON list of 3 team codes, first choice first
+      t.string('owned', 8).notNullable(); // No | FBL | Other | Both
+      t.string('where_owned', 100);
+      t.string('why', 300).notNullable();
+      t.string('roster', 300);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
+    });
+  }
+
+  // Star ratings voted on by the board before a season, one per voter and player. What they come to is in bot_settings.
+  if (!(await s.hasTable('star_votes'))) {
+    await s.createTable('star_votes', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable(); // who is rated
+      t.string('discord_user_id', 25).notNullable(); // who voted
+      t.float('stars').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id', 'discord_user_id']);
+    });
+  }
+
+  // The Transfer Portal: players looking for a team (lft) and teams looking for players (lfp).
+  if (!(await s.hasTable('portal_posts'))) {
+    await s.createTable('portal_posts', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('kind', 4).notNullable(); // lft | lfp
+      t.string('roblox_user_id', 20).notNullable().index(); // who posted it
+      t.string('discord_user_id', 25).notNullable().index();
+      t.string('team', 6); // lfp only
+      t.string('note', 200).notNullable();
+      t.string('background', 24).notNullable();
+      t.text('card').notNullable(); // JSON: what the post shows, as it was then
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('closed_at');
+      t.string('closed_why', 60);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+    });
+  }
+  if (!(await s.hasTable('portal_interest'))) {
+    await s.createTable('portal_interest', (t) => {
+      t.integer('post_id').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('withdrawn_at');
+      t.primary(['post_id', 'roblox_user_id']);
+    });
+  }
+
+  // Where an offer was sent in Discord, so the message can change when the offer does. Why it ended, and whether it waits for cap room.
+  if (!(await knex.schema.hasColumn('offers', 'messages'))) {
+    await knex.schema.alterTable('offers', (t) => {
+      t.text('messages'); // JSON: [[channel ID, message ID], ...], emptied once they say the offer ended
+      t.string('why', 120);
+      t.boolean('held').notNullable().defaultTo(false);
+    });
+  }
+
+  // Mistakes don't cost a post: changes made to it, and whether it was taken down early enough not to count.
+  if (!(await knex.schema.hasColumn('portal_posts', 'edits'))) {
+    await knex.schema.alterTable('portal_posts', (t) => {
+      t.integer('edits').notNullable().defaultTo(0);
+      t.boolean('given_back').notNullable().defaultTo(false);
+    });
+  }
+
+  // The trade block: players a team is open to trading.
+  if (!(await s.hasTable('trade_block'))) {
+    await s.createTable('trade_block', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('roblox_user_id', 20).notNullable().index();
+      t.string('player_name', 40).notNullable();
+      t.string('added_by', 25).notNullable();
+      t.string('note', 200).notNullable();
+      t.string('background', 24).notNullable();
+      t.text('card').notNullable(); // JSON: what the post shows, as it was then
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('removed_at');
+      t.string('removed_why', 60);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+    });
+  }
+
+  // Free agency and waivers (src/free-agency.js): who may sign this season, and the claims on late joiners.
+  if (!(await s.hasTable('free_agency_pool'))) {
+    await s.createTable('free_agency_pool', (t) => {
+      t.integer('season').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('how', 10).notNullable(); // draft | waivers | staff
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'roblox_user_id']);
+    });
+  }
+  if (!(await s.hasTable('waiver_claims'))) {
+    await s.createTable('waiver_claims', (t) => {
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.integer('rank').notNullable(); // the team's first choice is 1
+      t.string('release_id', 20); // who the team releases if it needs the cap room
+      t.string('made_by', 40);
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'team', 'roblox_user_id']);
+    });
+  }
+
+  // Logos owners picked (src/team-logos.js). A team wears the one in teams.logo_picture_id, set once staff approve it.
+  if (!(await s.hasTable('team_logos'))) {
+    await s.createTable('team_logos', (t) => {
+      t.increments('id');
+      t.string('team', 6).notNullable();
+      t.binary('image').notNullable(); // PNG
+      t.string('design', 80); // the design's name, or null for their own picture
+      t.string('made_by', 25);
+      t.boolean('sent').notNullable().defaultTo(false); // false while they only look at it
+      t.string('roblox_id', 20);
+      t.string('roblox_operation', 64); // an upload to Roblox that was started
+      t.bigInteger('created_at').notNullable();
+    });
+  }
+  if (!(await knex.schema.hasColumn('teams', 'logo_picture_id'))) {
+    await knex.schema.alterTable('teams', (t) => void t.integer('logo_picture_id'));
+  }
+
+  // When team owners can make the draft (src/draft-times.js): one 0 or 1 per half hour from first_slot on.
+  if (!(await s.hasTable('draft_times'))) {
+    await s.createTable('draft_times', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.integer('first_slot').notNullable(); // half hours since 1970
+      t.string('free', 500).notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
     });
   }
 }

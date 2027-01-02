@@ -9,13 +9,15 @@ async function resultsSeason(league) {
 }
 
 /** Save every result embed in one message. Returns how many games were saved. */
-export async function ingestMessage(message, league, logger = console) {
+export async function ingestMessage(message, league, logger = console, onFinal = () => {}) {
+  // Our own recaps name the score and game ID too. They come from saved games, so never read them back in.
+  if (message.author?.id && message.author.id === message.client?.user?.id) return 0;
   let saved = 0;
   for (const embed of message.embeds ?? []) {
     const parsed = parseResultEmbed(embed);
     if (!parsed?.gameId) continue;
     parsed.postedAt = message.createdTimestamp;
-    // Use each team's Discord role colour (a role named exactly like the team), if there is one.
+    // Use each team's Discord role color (a role named exactly like the team), if there is one.
     const teamColors = {};
     for (const name of parsed.teams) {
       const role = message.guild?.roles?.cache?.find((r) => r.name.toLowerCase() === name.toLowerCase() && r.color);
@@ -28,6 +30,7 @@ export async function ingestMessage(message, league, logger = console) {
         seasonName: parsed.seasonLabel ? (/^\d+$/.test(parsed.seasonLabel) ? `Season ${parsed.seasonLabel}` : parsed.seasonLabel) : undefined,
       });
       saved++;
+      if (!r.kept) onFinal(r);
       logger.log(`[results] ${r.created ? 'saved' : 'updated'} game ${r.id}: ${r.home} vs ${r.away} (season ${r.season})`);
     } catch (err) {
       logger.warn(`[results] couldn't save a result in message ${message.id}: ${err.message}`);
@@ -36,17 +39,17 @@ export async function ingestMessage(message, league, logger = console) {
   return saved;
 }
 
-export function watchResults(client, league, logger = console) {
+export function watchResults(client, league, logger = console, onFinal = () => {}) {
   if (config.resultsChannelIds.length === 0) return;
   const watched = (m) => m.channelId && config.resultsChannelIds.includes(m.channelId);
   client.on(Events.MessageCreate, (m) => {
-    if (watched(m)) ingestMessage(m, league, logger);
+    if (watched(m)) ingestMessage(m, league, logger, onFinal);
   });
   client.on(Events.MessageUpdate, async (_old, m) => {
     if (!watched(m)) return;
     try {
       if (m.partial) m = await m.fetch();
-      await ingestMessage(m, league, logger);
+      await ingestMessage(m, league, logger, onFinal);
     } catch {
       /* deleted before we could read it */
     }
@@ -55,7 +58,7 @@ export function watchResults(client, league, logger = console) {
 }
 
 /** /import-results channel [limit]: read past posts (newest first, 100 at a time). */
-export async function handleImportResults(interaction, { league }) {
+export async function handleImportResults(interaction, { league, onFinal = () => {} }) {
   const channel = interaction.options.getChannel('channel', true);
   const limit = interaction.options.getInteger('limit') ?? 500;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -69,7 +72,7 @@ export async function handleImportResults(interaction, { league }) {
     while (read < limit) {
       const batch = await channel.messages.fetch({ limit: Math.min(100, limit - read), ...(before ? { before } : {}) });
       if (batch.size === 0) break;
-      for (const m of batch.values()) saved += await ingestMessage(m, league);
+      for (const m of batch.values()) saved += await ingestMessage(m, league, console, onFinal);
       read += batch.size;
       before = batch.last().id;
     }

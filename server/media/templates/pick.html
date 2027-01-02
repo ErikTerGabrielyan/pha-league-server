@@ -1,0 +1,178 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1920px; height: 1080px; display: flex; flex-direction: column; }
+  .topbar { padding-right: 40px; }
+  .main { position: relative; flex: 1; display: grid; grid-template-columns: 860px 1fr; }
+
+  /* left: the pick */
+  .info { position: relative; padding: 46px 0 40px 64px; display: flex; flex-direction: column; z-index: 2; }
+  .wash { position: absolute; inset: 0; z-index: -1; background:
+      color-mix(in srgb, var(--c) 82%, #141414); }
+  .wash::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-62deg, rgba(255,255,255,.035) 0 2px, transparent 2px 22px); display: none; }
+  .ghost { position: absolute; left: 30px; top: -40px; font: 900 560px/.8 "Shoulders"; color: rgba(0,0,0,.12); letter-spacing: -10px; z-index: -1; }
+  .slot { display: flex; align-items: center; gap: 18px; font: 800 26px/1 "Barlow"; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
+  .slot b { background: var(--volt); color: #07090d; padding: 10px 16px; transform: skewX(-12deg); display: inline-block; }
+  .num { margin-top: 18px; font: 900 250px/.8 "Shoulders"; color: #fff; letter-spacing: -4px; text-shadow: 0 8px 0 rgba(0,0,0,.35); }
+  .num small { font-size: 90px; color: var(--volt); vertical-align: top; margin-right: 6px; }
+  .sel { margin-top: 26px; display: flex; align-items: center; gap: 18px; font: 800 30px/1.1 "Barlow"; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,.86); }
+  .name { margin-top: 10px; font: 900 var(--fs)/0.9 "Shoulders"; color: #fff; text-transform: none; white-space: nowrap; text-shadow: 0 6px 0 rgba(0,0,0,.4); }
+  .chips { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .chip { font: 800 22px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; padding: 10px 14px; border: 2px solid rgba(255,255,255,.35); color: #fff; }
+  .chip svg { width: 22px; height: 22px; margin-right: 3px; vertical-align: -3px; }
+  .chip.y { border-color: var(--volt); color: var(--volt); }
+  .stats { margin-top: auto; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; margin-right: 40px; background: rgba(7,9,13,.72); border-top: 4px solid var(--a); }
+  .stats div { min-width: 0; padding: 18px 0 16px var(--pad, 22px); border-right: 1px solid var(--line); }
+  .stats div:last-child { border-right: 0; }
+  .stats b { display: block; font: 900 62px/1 "Shoulders"; color: #fff; }
+  .stats small { font: 700 16px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+  .stats .cap { grid-column: 1 / -1; padding: 12px 22px; border-right: 0; border-bottom: 1px solid var(--line); font: 800 16px/1 "Barlow"; letter-spacing: 1.8px; color: var(--volt); text-transform: uppercase; }
+  .honors { margin: 16px 40px 0 0; font: 700 22px/1.3 "Barlow"; letter-spacing: 2px; color: rgba(255,255,255,.85); text-transform: uppercase; min-height: 28px; }
+  .won { margin: 14px 40px 0 0; display: flex; gap: 24px; transform-origin: left center; }
+  .won .t { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .won img { height: 110px; width: 90px; object-fit: cover; filter: drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
+  .won b { display: block; font: 900 36px/1 "Shoulders"; color: #fff; }
+  .won b i { font-style: normal; color: var(--volt); }
+  .won small { display: block; margin-top: 4px; font: 700 24px/1 "Barlow"; color: rgba(255,255,255,.85); }
+
+  /* right: the photo */
+  .stage { position: relative; overflow: hidden; }
+  .wall { position: absolute; inset: 0; background: #1f1f1f; }
+  .wall .rep { position: absolute; inset: -40px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 34px 20px; padding: 20px; opacity: .22; transform: rotate(0deg); }
+  .wall .rep > * { display: grid; place-items: center; }
+  .spot { position: absolute; inset: 0; background: radial-gradient(520px 640px at 50% 52%, color-mix(in srgb, var(--a) 38%, transparent), transparent 70%), radial-gradient(900px 520px at 50% 112%, rgba(0,0,0,.9), transparent 70%); }
+  .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.65)); }
+  .people { position: absolute; left: 0; right: 0; bottom: 70px; height: 720px; display: flex; justify-content: center; align-items: flex-end; gap: 0; }
+  .person { position: relative; width: auto; height: 690px; display: flex; align-items: flex-end; justify-content: center; }
+  .person img { height: var(--h); width: auto; max-width: none; object-fit: contain; filter: drop-shadow(0 26px 30px rgba(0,0,0,.7)); }
+  .person svg { width: 380px; height: 540px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.7)); }
+  .person.owner { --h: 570px; margin-right: 20px; }
+  .person.owner img { max-width: 430px; }
+  .person.player { --h: 650px; margin-left: 20px; }
+  .person.player img { max-width: 540px; }
+  .tag { position: absolute; bottom: -54px; left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; }
+  .tag b { display: block; font: 800 26px/1 "Shoulders"; color: #fff; letter-spacing: .5px; }
+  .tag small { font: 700 14px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+  .held { position: absolute; left: 50%; bottom: 280px; transform: translateX(-50%) rotate(-3deg); z-index: 3; filter: drop-shadow(0 22px 26px rgba(0,0,0,.7)); }
+  .held .badge, .held svg.badge { width: 250px !important; height: 250px !important; }
+  .held .badge img { width: 100%; height: 100%; object-fit: contain; }
+  .held .back { position: absolute; left: 0; right: 0; top: 118px; text-align: center; font: 900 110px/1 "Shoulders"; color: var(--ink); opacity: .96; }
+  .held .back small { display: block; font: 800 24px/1 "Barlow"; letter-spacing: 1.8px; margin-bottom: 4px; }
+  .flash { position: absolute; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), transparent 62%); mix-blend-mode: screen; }
+  .stamp { position: absolute; right: 34px; top: 30px; font: 800 18px/1 "Barlow"; letter-spacing: 2px; color: #fff; text-transform: uppercase; background: rgba(7,9,13,.7); padding: 10px 14px; border-left: 4px solid var(--volt); }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__;
+const E = FBL.esc;
+const T = FBL.team(d, d.team);
+const P = d.player || {};
+const C = P.career || {};
+const a = FBL.accent(T), base = FBL.wash(T);
+const ink = FBL.lum(base) > 160 ? "#07090d" : "#ffffff";
+const fs = Math.min(150, Math.floor(1500 / Math.max(6, P.name.length)));
+const ord = (n) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+
+const goalie = P.plays === "Goalkeeper";
+const cells = C.gp ? (goalie
+  ? [[C.seasons, "Seasons"], [C.gp, "Games"], [C.sv, "Saves"], [C.ga ? (C.sv / (C.sv + C.ga) * 100).toFixed(0) + "%" : "–", "Save %"], [C.ast, "Assists"]]
+  : [[C.seasons, "Seasons"], [C.gp, "Games"], [C.pts, "Points"], [(C.pts / C.gp).toFixed(1), "PPG"], [C.ast, "Assists"], [C.int, "Int"], [C.tka, "Takeaways"]])
+  : [["–", "Rookie"], ["0", "Games"], ["–", "Points"]];
+
+const won = (P.trophies || []).slice(0, 3).map((x) => `<div class="t">${x.icon ? `<img src="../assets/trophies/${E(x.icon)}.webp">` : ""}<div><b>${x.count > 1 ? `<i>${x.count}x</i> ` : ""}${E(x.label)}</b>${FBL.wonWhen(x) ? `<small>${E(FBL.wonWhen(x))}</small>` : ""}</div></div>`).join("");
+
+const chips = [
+  P.stars != null ? `<span class="chip y">${FBL.stars(P.stars, undefined, "rgba(255,255,255,.28)")} ${Number(P.stars)}</span>` : "",
+  P.position || P.plays ? `<span class="chip">${E(P.position || P.plays)}</span>` : "",
+  P.lastTeam ? `<span class="chip">Last: ${E(P.lastTeam)}</span>` : "",
+  P.ranks?.pts && P.ranks.pts <= 50 ? `<span class="chip y">#${P.ranks.pts} all-time points</span>` : "",
+].join("");
+
+const person = (who, cls, label, sub, gk) => `<div class="person ${cls}">${who.avatarUrl ? `<img data-body src="${E(who.avatarUrl)}">` : FBL.figure(T, cls === "player" ? d.overall : "", gk)}
+  <div class="tag"><b>${E(who.name || "")}</b><small>${E(sub)}</small></div></div>`;
+
+let rep = "";
+for (let i = 0; i < 36; i++) rep += i % 2 ? `<div>${FBL.logo(86)}</div>` : `<div>${FBL.badge(T, 96)}</div>`;
+
+document.getElementById("card").style.cssText = `--c:${base};--a:${a};--ink:${ink};--fs:${fs}px;--n:${cells.length}`;
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Draft</span></div>
+    <div class="ctx">${E(d.stage || "")}${d.practice ? " · Practice" : ""}</div>
+    <div class="right"><span class="pill">Round ${d.round}</span><span class="pill volt">${d.practice ? "Practice pick" : "Official pick"}</span></div>
+  </div>
+  <div class="main">
+    <div class="info">
+      <div class="wash"></div><div class="ghost">${d.overall}</div>
+      <div class="slot"><b>Round ${d.round}</b>${d.pickInRound ? `${ord(d.pickInRound)} pick of the round` : ""}</div>
+      <div class="num"><small>#</small>${d.overall}</div>
+      <div class="sel">${FBL.badge(T, 58)}<span>The ${E(T.name)} select</span></div>
+      <div class="name">${E(P.name)}</div>
+      <div class="chips">${chips}</div>
+      ${won ? `<div class="won">${won}</div>` : `<div class="honors">${C.gp ? "" : "First league season"}</div>`}
+      <div class="stats"><div class="cap">${C.gp ? "Career in the FBL" : "New to the league"}</div>${cells.map(([v, l]) => `<div><b>${v ?? 0}</b><small>${l}</small></div>`).join("")}</div>
+    </div>
+    <div class="stage">
+      <div class="wall"><div class="rep">${rep}</div></div>
+      <div class="spot"></div>
+      <div class="flash" style="left:40px;top:60px"></div><div class="flash" style="right:60px;top:120px;width:180px;height:180px"></div>
+      <div class="floor"></div>
+      <div class="people">
+        ${person(d.owner || { name: "" }, "owner", "", d.owner?.role || "Owner", false)}
+        ${person(P, "player", "", `${ord(d.overall)} overall`, goalie)}
+      </div>
+      <div class="held">${FBL.badge({ ...T, logoUrl: null }, 250)}</div>
+      <div class="stamp">${E(T.abbr)} · Draft night</div>
+    </div>
+  </div>`;
+
+// Crop each avatar to the avatar itself: the biggest connected shape, so a floating pet or plane doesn't shrink them.
+function bodyCrop(img) {
+  return new Promise((done) => {
+    const go = () => {
+      try {
+        const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement("canvas");
+        c.width = W; c.height = H;
+        const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+        const px = x.getImageData(0, 0, W, H).data;
+        const S = 4, w = Math.ceil(W / S), h = Math.ceil(H / S), m = new Uint8Array(w * h), lab = new Int32Array(w * h);
+        for (let y = 0; y < H; y += S) for (let i = 0; i < W; i += S) if (px[(y * W + i) * 4 + 3] > 24) m[(y / S) * w + i / S] = 1;
+        let best = null, id = 0;
+        for (let k = 0; k < w * h; k++) {
+          if (!m[k] || lab[k]) continue;
+          id++; const st = [k]; lab[k] = id; let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+          while (st.length) {
+            const q = st.pop(), qx = q % w, qy = (q / w) | 0; n++;
+            if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = qx + dx, ny = qy + dy;
+              if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+              const nk = ny * w + nx; if (m[nk] && !lab[nk]) { lab[nk] = id; st.push(nk); }
+            }
+          }
+          if (!best || n > best.n) best = { n, x0, y0, x1, y1 };
+        }
+        if (!best) return done();
+        const sx = best.x0 * S, sy = best.y0 * S, sw = Math.min(W - sx, (best.x1 - best.x0 + 1) * S), sh = Math.min(H - sy, (best.y1 - best.y0 + 1) * S);
+        const o = document.createElement("canvas"); o.width = sw; o.height = sh;
+        o.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+        img.onload = img.onerror = () => done(); img.src = o.toDataURL("image/png");
+      } catch (e) { done(); }
+    };
+    img.complete && img.naturalWidth ? go() : (img.onload = go, img.onerror = () => done());
+  });
+}
+Promise.all([...document.querySelectorAll("img[data-body]")].map(bodyCrop)).then(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => null)))).then(() => {
+  // A long career has wide numbers. They all shrink together until the strip fits its box.
+  const strip = document.querySelector(".stats"), nums = [...strip.querySelectorAll("b")];
+  const tight = () => [...strip.querySelectorAll(":scope > div:not(.cap) > *")].some((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right > x.parentElement.getBoundingClientRect().right - 4; });
+  if (tight()) strip.style.setProperty("--pad", "12px");
+  for (let s = 62; s > 30 && tight(); s -= 2) { for (const b of nums) b.style.fontSize = s + "px"; for (const x of strip.querySelectorAll("div:not(.cap) small")) x.style.cssText = "font-size:14px;letter-spacing:0"; }
+  // Three long award names shrink to fit beside the photo.
+  const row = document.querySelector(".won");
+  if (row) { const w = row.scrollWidth; if (w > row.clientWidth) row.style.transform = `scale(${row.clientWidth / w})`; }
+  FBL.ready();
+});
+</script></body></html>

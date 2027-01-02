@@ -1,13 +1,38 @@
 // Loads the website's league.json (seasons 1-30 from the spreadsheet) into the database.
 // Used by scripts/import-league.js, and automatically on first start when the database has no teams yet.
 
+import { deletedSeasons, liveWithout, withoutSeasons } from '../delete-season.js';
+
+/** At every start: import when the database is new or the seed files have something it doesn't. */
+export async function refreshFromSeed(db, data, { live = null, log = console.log } = {}) {
+  const gone = Object.keys(await deletedSeasons(db));
+  const games = liveWithout(live, gone, data.league?.currentSeason)?.games ?? [];
+  const teams = await db('teams').count({ c: '*' }).first();
+  const archive = await db('league_archive').where({ key: 'league' }).first();
+  const liveKnown = !games.length || Number((await db('games').whereIn('id', games.map((g) => String(g.id))).count({ c: '*' }).first()).c) >= games.length;
+  if (Number(teams?.c ?? 0) > 0 && archive?.json === JSON.stringify(withoutSeasons(data, gone)) && liveKnown) return false;
+  await importLeague(db, data, { live, log });
+  return true;
+}
+
 export async function importLeague(db, data, { force = false, log = console.log, live = null } = {}) {
   const now = Date.now();
+  const gone = Object.keys(await deletedSeasons(db)); // a test season staff deleted stays deleted
+  live = liveWithout(live, gone, data.league?.currentSeason);
+  data = withoutSeasons(data, gone);
   const season = Number(data.league?.currentSeason ?? 30);
   const cap = Number(data.league?.starCap ?? 25);
   await db.transaction(async (trx) => {
     // Teams
     let teamCount = 0;
+    // Only teams playing this season start out active; the rest stay in the history, and /team add <code> brings one back.
+    const playing = new Set([...((data.seasons ?? []).find((s) => Number(s.n) === season)?.teams ?? []), ...Object.keys(data.rosters?.[season] ?? {})]);
+    const ownerOf = {};
+    for (const [code, list] of Object.entries(data.rosters?.[season] ?? {})) {
+      const own = list.find((p) => p.role === 'OWN');
+      const id = own && data.avatars?.[own.name.toLowerCase()]?.id;
+      if (id) ownerOf[code] = String(id);
+    }
     for (const [code, t] of Object.entries(data.teams ?? {})) {
       const row = {
         code,
@@ -18,11 +43,14 @@ export async function importLeague(db, data, { force = false, log = console.log,
         nick: t.nick ?? null,
         primary_color: t.primary ?? null,
         secondary_color: t.secondary ?? null,
-        active: !t.hx, // historic teams from seasons 1-20 are kept but marked inactive
       };
       const existing = await trx('teams').where({ code }).first();
-      if (existing) await trx('teams').where({ code }).update(row);
-      else await trx('teams').insert(row);
+      // A team renamed or recoloured with /team edit or by its owner keeps that, unless --force.
+      const edited = existing?.edited_at && !force;
+      if (existing) {
+        if (!edited) await trx('teams').where({ code }).update(row);
+      }
+      else await trx('teams').insert({ ...row, active: !t.hx && !t.folded && (playing.size === 0 || playing.has(code)), owner_roblox_id: ownerOf[code] ?? null });
       teamCount++;
     }
   
@@ -48,7 +76,9 @@ export async function importLeague(db, data, { force = false, log = console.log,
     for (const [k, v] of Object.entries(data.avatars ?? {})) if (v?.id) ids[k.toLowerCase()] = String(v.id);
     const already = await trx('roster').where({ season }).count({ c: '*' }).first();
     let rosterCount = 0;
-    if (Number(already?.c ?? 0) > 0 && !force) {
+    if (later) {
+      log(`A later season is being played, so the rosters of season ${season} are left alone.`);
+    } else if (Number(already?.c ?? 0) > 0 && !force) {
       log(`Season ${season} already has roster rows; skipping (use --force to replace them).`);
     } else {
       await trx('roster').where({ season }).del();
@@ -122,11 +152,13 @@ export async function importLeague(db, data, { force = false, log = console.log,
         });
         for (const [team, lines] of Object.entries(g.box ?? {})) {
           for (const l of lines) {
+            const base = { game_id: String(g.id).slice(0, 32), team, player_name: String(l.name).slice(0, 40), roblox_user_id: l.id ? String(l.id) : idOf(l.name), as_name: l.as ? String(l.as).slice(0, 40) : null };
+            const both = l.pos !== 'GK' && (l.sv > 0 || l.ga > 0); // played on the field and in goal: two lines, like ingestResult
             await trx('stat_lines').insert({
-              game_id: String(g.id).slice(0, 32), team, player_name: String(l.name).slice(0, 40), roblox_user_id: l.id ? String(l.id) : idOf(l.name), as_name: l.as ? String(l.as).slice(0, 40) : null,
-              pos: l.pos === 'GK' ? 'GK' : 'F', min: l.min ?? 0,
-              pts: l.pts ?? 0, ast: l.ast ?? 0, sm: l.sm ?? 0, sa: l.sa ?? 0, tka: l.tka ?? 0, int: l.int ?? 0, to: l.to ?? 0, sv: l.sv ?? 0, ga: l.ga ?? 0,
+              ...base, pos: l.pos === 'GK' ? 'GK' : 'F', min: l.min ?? 0,
+              pts: l.pts ?? 0, ast: l.ast ?? 0, sm: l.sm ?? 0, sa: l.sa ?? 0, tka: l.tka ?? 0, int: l.int ?? 0, to: l.to ?? 0, sv: both ? 0 : l.sv ?? 0, ga: both ? 0 : l.ga ?? 0,
             });
+            if (both) await trx('stat_lines').insert({ ...base, pos: 'GK', min: 0, pts: 0, ast: 0, sm: 0, sa: 0, tka: 0, int: 0, to: 0, sv: l.sv ?? 0, ga: l.ga ?? 0 });
           }
         }
         liveGames++;

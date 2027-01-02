@@ -91,6 +91,33 @@ test('names cut at 14 characters in the tables get their full name back', async 
   }
 });
 
+test('a cut name is restored when the full one is on file in two capitalizations, and names keep their capitals', async () => {
+  const db = await freshDb();
+  try {
+    const ids = { fearisalwaysnear: { id: '51732774' } };
+    const league = createLeague(db, { resolveNames: async (names) => names.filter((n) => ids[n.toLowerCase()]).map((n) => [n.toLowerCase(), ids[n.toLowerCase()]]) });
+    await league.startSeason({ number: 0, name: 'FBL Test Season 0', test: true });
+    await db('league_archive').insert({ key: 'league', json: JSON.stringify({ avatars: { fearisalwaysnear: { id: 51732774, name: 'FearIsAlwaysNear' } } }), updated_at: 1 });
+    const line = (name) => ({ name, min: 20, pts: 5, ast: 0, sm: 5, sa: 9, tka: 0, int: 0, to: 0, sv: 0, ga: 0 });
+    const play = (gameId, name) => league.ingestResult({ gameId, teams: ['Northern Nightmares', 'Kyoto Kitsune'], score: { 'Northern Nightmares': 1, 'Kyoto Kitsune': 5 }, winner: 'Kyoto Kitsune', awards: {}, box: { 'Northern Nightmares': { players: [] }, 'Kyoto Kitsune': { players: [line(name)] } } });
+    await play('g1', 'FearIsAlwaysNear');
+    assert.equal((await db('stat_lines').where({ game_id: 'g1' }).first()).player_name, 'FearIsAlwaysNear');
+    await db('stat_lines').update({ player_name: 'fearisalwaysnear' }); // as earlier versions saved it
+    await db('roster').insert({ season: 0, team: 'KYO', player_name: 'FearIsAlwaysNear', player_key: 'fearisalwaysnear', role: 'P', joined_at: 1 });
+    await play('g2', 'FearIsAlwaysNe');
+    assert.equal((await db('stat_lines').where({ game_id: 'g2' }).first()).player_name, 'FearIsAlwaysNear');
+
+    // Reading the old posts again in a new season leaves those games where they were.
+    await league.startSeason({ number: 31, name: 'Season 1' });
+    await play('g1', 'FearIsAlwaysNear');
+    assert.equal(Number((await db('games').where({ id: 'g1' }).first()).season), 0);
+    await play('g3', 'FearIsAlwaysNear');
+    assert.equal(Number((await db('games').where({ id: 'g3' }).first()).season), 31);
+  } finally {
+    await db.destroy();
+  }
+});
+
 test('an unknown team name is matched by roster (Miami Flamingos is Kyoto), and 0:00 rows keep their stats', async () => {
   const db = await freshDb();
   try {
