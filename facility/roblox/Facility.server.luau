@@ -145,6 +145,11 @@ local function setTeam(t)
 	team = t
 	folder:SetAttribute("Name", t.name)
 	folder:SetAttribute("Color", t.color or "#FFC400")
+	task.spawn(function() -- the team's own arena round the same field, when it has one (facility/arenas)
+		local arenas = game:GetService("ServerScriptService"):FindFirstChild("HomeArenas")
+		local key = arenas and franchise(t.name)
+		if key then require(arenas).load(key) end
+	end)
 	task.spawn(function()
 		for _ = 1, 60 do
 			local setup = RS:FindFirstChild("LeagueSetup") -- the folder is there about a second before its settings are
