@@ -2,6 +2,13 @@
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
 
+// Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
+// on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owner', 'team'];
+const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
+
+const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
+
 export const commandDefinitions = [
   new SlashCommandBuilder()
     .setName('link')
@@ -66,14 +73,14 @@ export const commandDefinitions = [
     .setName('import-results')
     .setDescription('Staff: read past result posts from a channel into the league stats')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.ManageGuild))
     .addChannelOption((o) => o.setName('channel').setDescription('Channel with FBL League Results posts').setRequired(true))
     .addIntegerOption((o) => o.setName('limit').setDescription('How many recent messages to read (default 500)').setMinValue(1).setMaxValue(5000)),
   new SlashCommandBuilder()
     .setName('new-season')
     .setDescription('Admin: start a season (like the test season) and show it on the website')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addStringOption((o) => o.setName('name').setDescription('Season name, e.g. Test Season').setRequired(true).setMaxLength(40))
     .addIntegerOption((o) => o.setName('number').setDescription('Season number, 0 for a test season (default: next unused number)').setMinValue(0).setMaxValue(999))
     .addBooleanOption((o) => o.setName('test').setDescription('Test season: kept out of career and all-time totals on the website'))
@@ -105,16 +112,86 @@ export const commandDefinitions = [
       s
         .setName('move')
         .setDescription('Staff: move a game')
-        .addStringOption((o) => o.setName('game').setDescription('Game ID from /schedule list').setRequired(true))
+        .addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
     )
-    .addSubcommand((s) => s.setName('cancel').setDescription('Staff: cancel a game').addStringOption((o) => o.setName('game').setDescription('Game ID from /schedule list').setRequired(true))),
+    .addSubcommand((s) => s.setName('cancel').setDescription('Staff: cancel a game').addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))),
+
+  new SlashCommandBuilder()
+    .setName('gm')
+    .setDescription('Team owners and coaches: offers, trades, games and your team')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('offers').setDescription('Answer or withdraw offers that are waiting'))
+    .addSubcommand((s) =>
+      s
+        .setName('sign')
+        .setDescription('Offer a free agent a place on your team')
+        .addUserOption((o) => o.setName('member').setDescription('The player (must have linked Roblox)').setRequired(true))
+        .addStringOption((o) => o.setName('role').setDescription('Default: player').addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' }))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('trade')
+        .setDescription('Offer another team a trade')
+        .addStringOption((o) => o.setName('give').setDescription('Your player').setAutocomplete(true))
+        .addStringOption((o) => o.setName('get').setDescription('Their player').setAutocomplete(true))
+        .addStringOption((o) => o.setName('give2').setDescription('Another of your players').setAutocomplete(true))
+        .addStringOption((o) => o.setName('get2').setDescription('Another of their players').setAutocomplete(true))
+        .addStringOption((o) => o.setName('give3').setDescription('Another of your players').setAutocomplete(true))
+        .addStringOption((o) => o.setName('get3').setDescription('Another of their players').setAutocomplete(true))
+        .addStringOption((o) => o.setName('team').setDescription('The other team (only needed when you get no player back)').setAutocomplete(true))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('game')
+        .setDescription('Ask another team for a game')
+        .addStringOption((o) => o.setName('opponent').setDescription('The other team').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30').setRequired(true))
+        .addStringOption((o) => o.setName('venue').setDescription('Arena or server name').setMaxLength(40))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('move')
+        .setDescription('Ask the other team to move one of your games')
+        .addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('release')
+        .setDescription('Release one of your players')
+        .addStringOption((o) => o.setName('player').setDescription('Your player').setRequired(true).setAutocomplete(true))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('team')
+        .setDescription('Ask league staff to change your team name, colours or logo')
+        .addStringOption((o) => o.setName('name').setDescription('New full name').setMaxLength(40))
+        .addStringOption((o) => o.setName('color').setDescription('Main colour, like #C8102E').setMaxLength(7))
+        .addStringOption((o) => o.setName('color2').setDescription('Second colour, like #FFFFFF').setMaxLength(7))
+        .addStringOption((o) => o.setName('logo').setDescription('Roblox image ID or link').setMaxLength(200))
+        .addStringOption(myTeamOption)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('backup')
+    .setDescription('Staff: save, list or restore copies of the league database')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('now').setDescription('Save a copy and get the file'))
+    .addSubcommand((s) => s.setName('list').setDescription('Saved copies, newest first'))
+    .addSubcommand((s) => s.setName('restore').setDescription('Go back to a saved copy (asks first)').addStringOption((o) => o.setName('backup').setDescription('Which copy').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
     .setName('team-owner')
     .setDescription('Admin: set who owns a team (they can make offers and moves in the Front Office)')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
@@ -123,13 +200,13 @@ export const commandDefinitions = [
     .setName('team')
     .setDescription('Admin: add, edit or remove a team')
     .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addSubcommand((s) =>
       s
         .setName('add')
         .setDescription('Add a team (also makes its Discord role)')
         .addStringOption((o) => o.setName('code').setDescription('2-5 letter code, e.g. NYH').setRequired(true).setMinLength(2).setMaxLength(5))
-        .addStringOption((o) => o.setName('name').setDescription('Full name, e.g. New York Hammers').setRequired(true).setMaxLength(64))
+        .addStringOption((o) => o.setName('name').setDescription('Full name, e.g. New York Hammers (leave empty to bring back an old team by its code)').setMaxLength(64))
         .addStringOption((o) => o.setName('color').setDescription('Main colour, hex like #6A2BE0'))
         .addStringOption((o) => o.setName('color2').setDescription('Second colour, hex'))
     )
@@ -141,6 +218,7 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('name').setDescription('New full name').setMaxLength(64))
         .addStringOption((o) => o.setName('color').setDescription('New main colour, hex'))
         .addStringOption((o) => o.setName('color2').setDescription('New second colour, hex'))
+        .addStringOption((o) => o.setName('logo').setDescription('Roblox image ID or link').setMaxLength(200))
     )
     .addSubcommand((s) =>
       s
@@ -156,6 +234,12 @@ export const commandDefinitions = [
     .addNumberOption((o) => o.setName('stars').setDescription('0.5 to 5, half-star steps').setRequired(true).setMinValue(0.5).setMaxValue(5))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('player').setDescription('Or a Roblox username')),
+
+  new SlashCommandBuilder()
+    .setName('check-setup')
+    .setDescription("Admin: check the bot's roles, channels and storage")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
 
   new SlashCommandBuilder()
     .setName('cap')

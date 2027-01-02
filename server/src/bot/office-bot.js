@@ -12,7 +12,7 @@ const hex = (c) => {
   return Number.isFinite(v) ? v : theme.accent;
 };
 
-function isStaff(interaction) {
+export function isStaff(interaction) {
   const m = interaction.member;
   if (!m) return false;
   if (m.permissions?.has?.(PermissionFlagsBits.Administrator)) return true;
@@ -56,10 +56,32 @@ async function syncMemberRoles(client, linking, robloxUserId, { addTeamName, rem
   }
 }
 
-function offerButtons(id) {
+/** One line saying what an offer is, for DMs, lists and the staff channel. */
+export function offerSummary(o, teams = {}) {
+  const name = (c) => `**${teams[c]?.name ?? c}**`;
+  const list = (a) => (a ?? []).filter(Boolean).join(', ') || 'nothing';
+  switch (o.kind) {
+    case 'sign':
+      return `${name(o.fromTeam)} offer **${o.name}** a contract${o.role === 'HC' ? ' as head coach' : o.role === 'AHC' ? ' as assistant coach' : ''}${o.stars ?? o.rating ? ` (${o.stars ?? o.rating}★)` : ''}.`;
+    case 'trade':
+      return `${name(o.fromTeam)} give ${list(o.giveNames)} to ${name(o.toTeam)} and get ${list(o.getNames)}.`;
+    case 'move':
+      return `${name(o.fromTeam)} ask ${name(o.toTeam)} to move their game from ${ts(o.was)} to ${ts(o.at)}.`;
+    case 'game':
+      return `${name(o.fromTeam)} ask ${name(o.toTeam)} for a game on ${ts(o.at)}${o.venue ? ` at ${o.venue}` : ''}.`;
+    case 'brand':
+      return `${name(o.fromTeam)} want to change their ${[o.name && `name to **${o.name}**`, (o.primary || o.secondary) && `colours to ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `logo to [image ${o.logo}](https://create.roblox.com/store/asset/${o.logo})`].filter(Boolean).join(', ')}.`;
+    default:
+      return `${name(o.fromTeam)} sent an offer.`;
+  }
+}
+
+const KIND_TITLE = { sign: 'CONTRACT OFFER', trade: 'TRADE OFFER', move: 'GAME MOVE REQUEST', game: 'GAME REQUEST', brand: 'TEAM CHANGE REQUEST' };
+
+export function offerButtons(id, prefix = '') {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`offer:${id}:accept`).setLabel('Accept').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`offer:${id}:decline`).setLabel('Decline').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId(`offer:${id}:accept`).setLabel(`${prefix}Accept`).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`offer:${id}:decline`).setLabel(`${prefix}Decline`).setStyle(ButtonStyle.Secondary)
   );
 }
 
@@ -75,10 +97,29 @@ export function wireOfficeEvents(client, { office, league, linking, logger = con
               .setColor(hex(team.primary))
               .setAuthor({ name: `${theme.brand}  ·  SIGNING` })
               .setTitle(`${team.name} sign ${ev.player}`)
-              .setDescription(transaction.note || `Signed from free agency · ${stars}★`)
+              .setDescription(transaction.note || `Signed from free agency${stars === null ? '' : ` · ${stars}★`}`)
               .setFooter({ text: ev.via === 'offer' ? `${theme.footer} · offer accepted` : theme.footer })
               .setTimestamp(),
           ],
+        });
+      } else if (ev.kind === 'draft') {
+        const { team, transaction } = ev.result;
+        if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { addTeamName: team.name });
+        await send(client, config.transactionsChannelId, {
+          embeds: [
+            new EmbedBuilder()
+              .setColor(hex(team.primary))
+              .setAuthor({ name: `${theme.brand}  ·  DRAFT` })
+              .setTitle(`Pick ${ev.overall}: ${team.name} select ${ev.player}`)
+              .setDescription(transaction.note)
+              .setFooter({ text: theme.footer })
+              .setTimestamp(),
+          ],
+        });
+      } else if (ev.kind === 'draft_undo') {
+        if (ev.robloxUserId) await syncMemberRoles(client, linking, ev.robloxUserId, { removeTeamName: ev.team.name });
+        await send(client, config.transactionsChannelId, {
+          embeds: [new EmbedBuilder().setColor(theme.warning).setAuthor({ name: `${theme.brand}  ·  DRAFT` }).setTitle(`Pick ${ev.overall} was taken back`).setDescription(`${ev.player} is available again`).setFooter({ text: theme.footer }).setTimestamp()],
         });
       } else if (ev.kind === 'release') {
         const { team } = ev.result;
@@ -102,23 +143,77 @@ export function wireOfficeEvents(client, { office, league, linking, logger = con
   });
 
   office.events.on('offer', async (ev) => {
-    if (ev.action !== 'made' || ev.offer.kind !== 'sign' || !ev.discordUserId) return;
+    const o = ev.offer;
+    if (['accepted', 'declined'].includes(ev.action)) {
+      // Tell whoever sent it.
+      try {
+        const maker = await office.makerOf(o);
+        if (!maker) return;
+        const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
+        const yes = ev.action === 'accepted';
+        await (await client.users.fetch(maker)).send({
+          embeds: [new EmbedBuilder().setColor(yes ? theme.success : theme.muted).setAuthor({ name: `${theme.brand}  ·  ${KIND_TITLE[o.kind]}` }).setTitle(yes ? 'Accepted' : 'Declined').setDescription(offerSummary(o, teams)).setFooter({ text: theme.footer })],
+        });
+      } catch {
+        /* DMs closed */
+      }
+      return;
+    }
+    if (ev.action === 'made' && o.kind !== 'sign') {
+      const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
+      const payload = {
+        embeds: [
+          new EmbedBuilder()
+            .setColor(hex(teams[o.fromTeam]?.primary))
+            .setAuthor({ name: `${theme.brand}  ·  ${KIND_TITLE[o.kind]}` })
+            .setDescription(`${offerSummary(o, teams)}\n\nAnswer here${o.kind === 'brand' ? '' : ', with /gm offers, or in the Front Office'}. Expires ${ts(o.expiresAt, 'R')}.`)
+            .setFooter({ text: theme.footer }),
+        ],
+        components: [offerButtons(o.id)],
+      };
+      if (o.kind === 'brand') return void (await send(client, config.staffChannelId || config.logChannelId, payload));
+      for (const id of await office.answerersOf(o)) {
+        try {
+          await (await client.users.fetch(id)).send(payload);
+        } catch {
+          /* DMs closed: they can still answer with /gm offers or in the hub */
+        }
+      }
+      return;
+    }
+    if (ev.action !== 'made' || !ev.discordUserId) return;
     try {
       const user = await client.users.fetch(ev.discordUserId);
-      const o = ev.offer;
       await user.send({
         embeds: [
           new EmbedBuilder()
             .setColor(hex(ev.team?.primary))
             .setAuthor({ name: `${theme.brand}  ·  CONTRACT OFFER` })
             .setTitle(`${ev.team?.name ?? o.fromTeam} want to sign you`)
-            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${o.stars ? `Rating: **${o.stars}★**\n` : ''}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
+            .setDescription(`${o.role && o.role !== 'P' ? `Role: **${o.role === 'HC' ? 'Head coach' : 'Assistant coach'}**\n` : ''}${o.stars ?? o.rating ? `Rating: **${o.stars ?? o.rating}★**\n` : ''}Answer here or in the Front Office. This offer expires ${ts(o.expiresAt, 'R')}.`)
             .setFooter({ text: theme.footer }),
         ],
         components: [offerButtons(o.id)],
       });
     } catch {
       /* DMs closed: they can still answer in the hub */
+    }
+  });
+
+  // A renamed or recoloured team: its Discord role follows, and the league hears about it.
+  office.events.on('brand', async ({ before, after }) => {
+    try {
+      if (config.discordGuildId) {
+        const guild = await client.guilds.fetch(config.discordGuildId);
+        const role = guild.roles.cache.find((r) => r.name === before.name);
+        if (role) await role.edit({ name: after.name, color: hex(after.primary), reason: `${config.leagueShort} team change` }).catch((e) => logger.warn(`[bot] could not update the ${before.name} role: ${e.message}`));
+      }
+      const what = [before.name !== after.name && `Now called **${after.name}**`, (before.primary !== after.primary || before.secondary !== after.secondary) && 'New colours', before.logo !== after.logo && 'New logo'].filter(Boolean);
+      await send(client, config.transactionsChannelId, {
+        embeds: [new EmbedBuilder().setColor(hex(after.primary)).setAuthor({ name: `${theme.brand}  ·  TEAM CHANGE` }).setTitle(before.name).setDescription(what.join('\n') || 'Updated').setFooter({ text: theme.footer }).setTimestamp()],
+      });
+    } catch (e) {
+      logger.warn('[bot] team change post failed', e.message);
     }
   });
 
@@ -147,11 +242,15 @@ export async function handleOfferButton(interaction, { office, linking }) {
   const [, id, choice] = interaction.customId.split(':');
   const links = await linking.getLinksByDiscord(interaction.user.id);
   const main = links.find((l) => l.linkType === 'main') ?? links[0];
-  const done = (text, color) =>
-    interaction.update({ embeds: [new EmbedBuilder(interaction.message.embeds[0]?.data ?? {}).setColor(color).addFields({ name: 'Answer', value: text })], components: [] });
+  const done = (text, color) => {
+    // The /gm offers list has several offers in one message: keep the others' buttons.
+    const rest = (interaction.message.components ?? []).filter((r) => !(r.components ?? []).some((c) => String(c.customId ?? '').startsWith(`offer:${id}:`)));
+    return interaction.update({ embeds: [new EmbedBuilder(interaction.message.embeds[0]?.data ?? {}).setColor(color).addFields({ name: 'Answer', value: text })], components: rest });
+  };
   try {
-    if (!main) throw new LeagueError('not_linked', 'Link your Roblox account first.');
-    const { message } = await office.answerOffer({ id, accept: choice === 'accept', actor: { robloxUserId: main.robloxUserId } });
+    const staff = isStaff(interaction);
+    if (!main && !staff) throw new LeagueError('not_linked', 'Link your Roblox account first.');
+    const { message } = await office.answerOffer({ id, accept: choice === 'accept', actor: { robloxUserId: main?.robloxUserId, discordUserId: interaction.user.id, staff } });
     return done(message, choice === 'accept' ? theme.success : theme.muted);
   } catch (err) {
     if (!(err instanceof LeagueError)) throw err;
@@ -265,7 +364,7 @@ export async function handleTeam(interaction, { league }) {
       return reply(`Added **${t.name}** (${t.code}).${note} Set an owner with /team-owner.`);
     }
     if (sub === 'edit') {
-      const { before, after } = await league.editTeam({ team: opt('team'), name: opt('name'), primary: opt('color'), secondary: opt('color2') });
+      const { before, after } = await league.editTeam({ team: opt('team'), name: opt('name'), primary: opt('color'), secondary: opt('color2'), logo: opt('logo') });
       const note = await roleNote(async () => {
         const role = interaction.guild.roles.cache.find((r) => r.name === before.name);
         if (!role) return '';

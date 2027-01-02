@@ -25,6 +25,13 @@ function leagueTime(ms) {
 }
 const round1 = (x) => Math.round(x * 10) / 10;
 
+/** Who won a final: 'home', 'away' or null for a tie. A forfeit can go against the score. */
+export function winnerOf(g) {
+  if (g.decided) return g.decided === g.home ? 'home' : g.decided === g.away ? 'away' : null;
+  const h = Number(g.home_score), a = Number(g.away_score);
+  return h > a ? 'home' : a > h ? 'away' : null;
+}
+
 export function createLeague(db, opts = {}) {
   const now = opts.now ?? (() => Date.now());
   // Tests pass their own; null turns the Roblox lookup off.
@@ -34,7 +41,7 @@ export function createLeague(db, opts = {}) {
    * One name per account. Order: the website's aka list (old name -> display name), then the Roblox user ID
    * (matched to a known player by the archive's avatars, rosters or earlier games), then the name as posted.
    */
-  async function identify(names) {
+  async function identify(names, knownIds = new Map()) {
     const archiveRow = await db('league_archive').where({ key: 'league' }).first();
     const archive = archiveRow ? JSON.parse(archiveRow.json) : {};
     const akaOf = new Map();
@@ -47,11 +54,13 @@ export function createLeague(db, opts = {}) {
     let ids = new Map();
     if (resolveNames) {
       try {
-        ids = await resolveNames(names);
+        const unknown = names.filter((n) => !knownIds.has(n.toLowerCase()));
+        if (unknown.length) ids = new Map(await resolveNames(unknown));
       } catch {
         ids = new Map();
       }
     }
+    for (const [k, id] of knownIds) ids.set(k, { id: String(id) });
     const out = new Map();
     for (const n of names) {
       const hit = ids.get(n.toLowerCase()) ?? null;
@@ -73,8 +82,8 @@ export function createLeague(db, opts = {}) {
   }
 
   // ---------------------------------------------------------------- seasons and teams
-  async function currentSeason() {
-    const row = await db('seasons').where({ is_current: true }).orderBy('number', 'desc').first();
+  async function currentSeason(trx = db) {
+    const row = await trx('seasons').where({ is_current: true }).orderBy('number', 'desc').first();
     if (row) return { number: Number(row.number), cap: Number(row.team_star_cap ?? 25) };
     return { number: 30, cap: 25 };
   }
@@ -122,8 +131,8 @@ export function createLeague(db, opts = {}) {
     return { number: n, name: label, cap: starCap, copied, previous: cur.number, test: !!test };
   }
 
-  async function listTeams(trx = db) {
-    const rows = await trx('teams').where({ active: true }).whereNotNull('code').orderBy('name');
+  async function listTeams(trx = db, { all = false } = {}) {
+    const rows = await trx('teams').where(all ? {} : { active: true }).whereNotNull('code').orderBy('name');
     return rows.map((t) => ({
       code: t.code,
       name: t.name,
@@ -131,6 +140,7 @@ export function createLeague(db, opts = {}) {
       nick: t.nick,
       primary: t.primary_color,
       secondary: t.secondary_color,
+      logo: t.logo_asset_id ?? null, // Roblox image ID, only when someone set one
       discordRoleId: t.discord_role_id,
     }));
   }
@@ -147,7 +157,7 @@ export function createLeague(db, opts = {}) {
   async function activeRoster(season, team) {
     const q = db('roster').where({ season }).whereNull('left_at');
     if (team) q.where({ team });
-    const rows = await q.orderByRaw("case role when 'HC' then 0 when 'AHC' then 1 else 2 end").orderBy('stars', 'desc');
+    const rows = await q.orderByRaw("case role when 'OWN' then 0 when 'HC' then 1 when 'AHC' then 2 else 3 end").orderBy('stars', 'desc');
     return rows.map((r) => ({
       id: r.id,
       team: r.team,
@@ -162,6 +172,15 @@ export function createLeague(db, opts = {}) {
   async function findActive(season, playerName) {
     const row = await db('roster').where({ season, player_key: keyOf(playerName) }).whereNull('left_at').first();
     return row ?? null;
+  }
+
+  /** The active team a linked player is on this season, or null. */
+  async function teamOf({ robloxUserId, robloxUsername }) {
+    const { number: season } = await currentSeason();
+    const spot =
+      (await db('roster').where({ season, roblox_user_id: String(robloxUserId) }).whereNull('left_at').first()) ??
+      (await db('roster').where({ season, player_key: keyOf(robloxUsername) }).whereNull('roblox_user_id').whereNull('left_at').first());
+    return spot ? getTeam(spot.team) : null;
   }
 
   async function lastStars(season, playerName, trx = db) {
@@ -211,7 +230,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Sign a free agent (or hire a coach) onto a team. */
-  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false }) {
+  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null, allowUnrated = false }) {
     if (!player || !/^[A-Za-z0-9_]{3,20}$/.test(player)) throw new LeagueError('bad_player', 'Give a valid Roblox username.');
     role = String(role || 'P').toUpperCase();
     if (!ROLES.includes(role)) throw new LeagueError('bad_role', 'Role must be P (player), HC or AHC.');
@@ -226,13 +245,15 @@ export function createLeague(db, opts = {}) {
       let s = validStars(stars);
       if (s === null) s = await lastStars(season, player, trx);
       if (s === null && config.defaultStars) s = config.defaultStars;
-      if (s === null) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
+      // A draft can't stop for a missing rating: the player joins unrated and staff can /rate them later.
+      // The same goes for an accepted contract offer, so an owner's signing doesn't wait for staff.
+      if (s === null && !draft && !allowUnrated) throw new LeagueError('need_stars', `Give ${player}'s star rating (stars option); they haven't been rated this season.`);
 
       const used = await capUsed(season, t.code, trx);
       if (used + s > cap && !override) {
         throw new LeagueError('over_cap', `${t.name} would be at ${used + s}★, over the ${cap}★ cap (they're at ${used}★ now).`);
       }
-      await trx('roster').insert({
+      const [spot] = await trx('roster').insert({
         season,
         team: t.code,
         player_name: player,
@@ -241,13 +262,30 @@ export function createLeague(db, opts = {}) {
         stars: s,
         role,
         joined_at: now(),
-      });
-      const type = role === 'P' ? 'SIGN' : 'HIRE';
-      const note =
-        role === 'P'
-          ? `Signed from free agency · ${s}★${used + s > cap ? ' · cap override' : ''}`
-          : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'} · ${s}★`;
+      }).returning('id');
+      const type = draft ? 'DRAFT' : role === 'P' ? 'SIGN' : 'HIRE';
+      const note = draft
+        ? `Round ${draft.round}, pick ${draft.overall} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
+        : role === 'P'
+          ? `Signed from free agency · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
+          : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'}${s === null ? '' : ` · ${s}★`}`;
       const tx = await logTransaction(trx, { season, type, player, to: t.code, role, stars: s, note, by });
+      if (draft) {
+        await trx('draft_picks').insert({
+          season,
+          overall: draft.overall,
+          round: draft.round,
+          team: t.code,
+          player_name: player,
+          player_key: keyOf(player),
+          roblox_user_id: robloxUserId ? String(robloxUserId) : null,
+          stars: s,
+          roster_id: typeof spot === 'object' ? spot.id : spot,
+          transaction_id: tx.id,
+          made_by: by ?? null,
+          created_at: now(),
+        });
+      }
       return { transaction: tx, team: t, stars: s, capUsed: used + s, cap, season };
     });
   }
@@ -259,7 +297,7 @@ export function createLeague(db, opts = {}) {
       const spot = await trx('roster').where({ season, player_key: keyOf(player) }).whereNull('left_at').first();
       if (!spot) throw new LeagueError('not_on_team', `${player} isn't on a team this season.`);
       await trx('roster').where({ id: spot.id }).update({ left_at: now() });
-      const type = spot.role === 'P' ? 'RELEASE' : 'FIRE';
+      const type = ['HC', 'AHC'].includes(spot.role) ? 'FIRE' : 'RELEASE';
       const tx = await logTransaction(trx, {
         season,
         type,
@@ -408,7 +446,7 @@ export function createLeague(db, opts = {}) {
         updated_at: now(),
       });
     });
-    return gameRow(await db('games').where({ id }).first());
+    return { ...gameRow(await db('games').where({ id }).first()), created: g.status !== 'final' };
   }
 
   // ---------------------------------------------------------------- results posted in #league-games
@@ -416,11 +454,22 @@ export function createLeague(db, opts = {}) {
   async function teamByName(name, colors = {}, players = []) {
     const alias = (opts.teamAliases ?? config.teamAliases ?? {})[String(name).trim().toLowerCase()];
     if (alias) {
-      const t = await getTeam(alias);
+      const t = await getTeam(alias).catch(() => null); // this league may not have that team
       if (t) return t;
     }
     const all = await listTeams();
-    let hit = all.find((t) => t.name.toLowerCase() === String(name).trim().toLowerCase());
+    const named = (list) => list.find((t) => t.name.toLowerCase() === String(name).trim().toLowerCase());
+    let hit = named(all);
+    if (!hit) {
+      // A team that was renamed: the arena may still send the old name.
+      const was = await db('team_names').where({ name_key: keyOf(name) }).first();
+      if (was) hit = all.find((t) => t.code === was.code);
+    }
+    if (!hit) {
+      // A team from an earlier season (pickup games use old jerseys): file it under that team, without bringing it back.
+      const old = named(await listTeams(db, { all: true }));
+      if (old) return old;
+    }
     // Unknown name (e.g. the arena's old team name): use the team whose current roster has most of these players.
     if (!hit && players.length > 0) {
       const { number } = await currentSeason();
@@ -468,8 +517,10 @@ export function createLeague(db, opts = {}) {
   /**
    * Save a game read from a results post. The first team in "Final: A x - y B" is stored as away.
    * Re-reading the same post (same Game ID) replaces it, so edits and catch-up runs are safe.
+   * source 'game' = sent by the game itself, with exact names and user IDs. A Discord post about that same game
+   * (cut-off names, no IDs) never replaces it.
    */
-  async function ingestResult(r, { season: seasonOverride, seasonName, teamColors = {} } = {}) {
+  async function ingestResult(r, { season: seasonOverride, seasonName, teamColors = {}, source = 'post' } = {}) {
     if (!r?.gameId) throw new LeagueError('bad_result', 'Result has no Game ID.');
     const cur = await currentSeason();
     const season = Number(r.season ?? seasonOverride ?? cur.number);
@@ -483,15 +534,20 @@ export function createLeague(db, opts = {}) {
     const home = await teamByName(nameB, teamColors[nameB], namesIn(nameB));
     const id = String(r.gameId).slice(0, 32);
     const existing = await db('games').where({ id }).first();
+    if (existing?.source === 'game' && source !== 'game') {
+      return { id, season: Number(existing.season), home: existing.home, away: existing.away, created: false, kept: true };
+    }
     const row = {
       id,
       season,
+      source,
       week: null,
       home: home.code,
       away: away.code,
       status: 'final',
       home_score: r.score[nameB],
       away_score: r.score[nameA],
+      decided: !r.decided ? null : r.decided === 'TIE' ? 'TIE' : r.decided === nameB ? home.code : away.code,
       period: r.overtime ? 3 : 2,
       clock: 0,
       venue: null,
@@ -515,7 +571,9 @@ export function createLeague(db, opts = {}) {
       return hits.length === 1 ? hits[0] : n;
     };
     const seasonRow = await db('seasons').where({ number: season }).first();
-    const who = await identify(Object.values(r.box ?? {}).flatMap((b) => b.players ?? []).map((p) => fullName(p.name)));
+    const everyone = Object.values(r.box ?? {}).flatMap((b) => b.players ?? []);
+    const knownIds = new Map(everyone.filter((p) => p.id).map((p) => [fullName(p.name).toLowerCase(), p.id]));
+    const who = await identify(everyone.map((p) => fullName(p.name)), knownIds);
     const awardName = (n) => (n ? (who.get(n)?.name ?? n) : n);
     await db.transaction(async (trx) => {
       if (existing) await trx('games').where({ id }).update(row);
@@ -543,7 +601,7 @@ export function createLeague(db, opts = {}) {
           id: `result-${id}`.slice(0, 64),
           created_at: row.starts_at,
           kicker: `${seasonRow?.name ?? `Season ${season}`} · Final${r.overtime ? ' (OT)' : ''}`,
-          title: `${r.winner ?? 'Draw'}${r.winner ? ` beat ${r.winner === nameA ? nameB : nameA} ${Math.max(row.home_score, row.away_score)}-${Math.min(row.home_score, row.away_score)}${r.overtime ? ' in overtime' : ''}` : ` ${row.home_score}-${row.away_score}`}`,
+          title: r.decided ? decidedTitle(r, nameA, nameB, row) : `${r.winner ?? 'Draw'}${r.winner ? ` beat ${r.winner === nameA ? nameB : nameA} ${Math.max(row.home_score, row.away_score)}-${Math.min(row.home_score, row.away_score)}${r.overtime ? ' in overtime' : ''}` : ` ${row.home_score}-${row.away_score}`}`,
           dek: `MVP ${awardName(r.awards.mvp.player)}: ${r.awards.mvp.line}`,
           body: JSON.stringify(
             [
@@ -559,7 +617,13 @@ export function createLeague(db, opts = {}) {
         await trx('stories').insert(story);
       }
     });
-    return { id, season, home: home.code, away: away.code, created: !existing };
+    return { id, season, home: home.code, away: away.code, created: existing?.status !== 'final' };
+  }
+
+  function decidedTitle(r, nameA, nameB, row) {
+    const score = `${Math.max(row.home_score, row.away_score)}-${Math.min(row.home_score, row.away_score)}`;
+    if (r.decided === 'TIE') return `${nameA} and ${nameB} tie (${score})`;
+    return `${r.decided} win ${r.forfeit ? 'by forfeit' : 'as opponents fall short of players'} over ${r.decided === nameA ? nameB : nameA} (${score})`;
   }
 
   // ---------------------------------------------------------------- public feeds for the website
@@ -631,6 +695,7 @@ export function createLeague(db, opts = {}) {
         if (t.from_team) o.from = t.from_team;
         if (t.role) o.role = t.role;
         o.note = t.note ?? '';
+        o.at = Number(t.created_at);
         return o;
       }),
       stories: stories.map((s) => ({
@@ -672,7 +737,7 @@ export function createLeague(db, opts = {}) {
 
     // Teams: database wins for names and colours, archive keeps extras like jersey images.
     for (const t of await listTeams()) {
-      base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick };
+      base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick, ...(t.logo ? { logo: t.logo } : {}) };
     }
 
     // Current roster from the database.
@@ -681,6 +746,17 @@ export function createLeague(db, opts = {}) {
       const byTeam = {};
       for (const r of roster) (byTeam[r.team] ??= []).push({ name: r.name, stars: r.stars, role: r.role });
       base.rosters = { ...(base.rosters ?? {}), [season]: byTeam };
+    }
+
+    // Picks saved by the draft hall, in the same shape as the imported Season 21 draft.
+    const picks = await db('draft_picks').orderBy('season').orderBy('overall');
+    if (picks.length > 0) {
+      base.draft = { ...(base.draft ?? {}) };
+      for (const s of new Set(picks.map((p) => Number(p.season)))) {
+        base.draft[s] = picks
+          .filter((p) => Number(p.season) === s)
+          .map((p) => ({ pick: Number(p.overall), team: p.team, player: p.player_name, stars: p.stars === null ? null : Number(p.stars), round: Number(p.round), at: Number(p.created_at) }));
+      }
     }
 
     // Every transaction, newest first in the database, oldest first like the import.
@@ -694,6 +770,8 @@ export function createLeague(db, opts = {}) {
       role: t.role,
       stars: t.stars === null ? null : Number(t.stars),
       date: leagueDate(Number(t.created_at)),
+      note: t.note ?? '',
+      at: Number(t.created_at),
     }));
 
     // Official games add onto the imported numbers for their season.
@@ -702,6 +780,11 @@ export function createLeague(db, opts = {}) {
       const lines = await db('stat_lines').whereIn('game_id', finals.map((g) => g.id));
       const gameById = Object.fromEntries(finals.map((g) => [g.id, g]));
       const seasonsTouched = new Set(finals.map((g) => Number(g.season)));
+      // The archive's numbers for a "fromGames" season were added up from games that are also in the database.
+      // Start those again from zero, or every game would count twice.
+      const recount = new Set(base.seasons.filter((x) => x.fromGames && seasonsTouched.has(Number(x.n))).map((x) => Number(x.n)));
+      for (const x of base.seasons) if (recount.has(Number(x.n))) x.standings = x.standings.map((t) => ({ ...t, w: 0, l: 0, otl: 0, pf: 0, pa: 0, pd: 0 }));
+      for (const p of base.players) for (const k of ['f', 'gk']) if (p[k]) p[k] = p[k].filter((e) => !recount.has(Number(e.s)));
       for (const s of seasonsTouched) {
         let entry = base.seasons.find((x) => x.n === s);
         if (!entry) {
@@ -719,7 +802,9 @@ export function createLeague(db, opts = {}) {
           const h = row(g.home), a = row(g.away);
           const hs = Number(g.home_score), as = Number(g.away_score);
           h.pf = (h.pf ?? 0) + hs; h.pa = (h.pa ?? 0) + as; a.pf = (a.pf ?? 0) + as; a.pa = (a.pa ?? 0) + hs;
-          if (hs > as) { h.w++; a.l++; } else if (as > hs) { a.w++; h.l++; }
+          const won = winnerOf(g);
+          if (won === 'home') { h.w++; a.l++; } else if (won === 'away') { a.w++; h.l++; }
+          if (won && recount.has(s) && Number(g.period) > 2) (won === 'home' ? a : h).otl = ((won === 'home' ? a : h).otl ?? 0) + 1;
         }
         const rows = [...table.values()].map((r) => ({ ...r, pd: r.pf === null || r.pa === null ? null : r.pf - r.pa }));
         rows.sort((x, y) => (y.w - y.l) - (x.w - x.l) || (y.pd ?? 0) - (x.pd ?? 0));
@@ -746,18 +831,20 @@ export function createLeague(db, opts = {}) {
       for (const l of lines) {
         const g = gameById[l.game_id];
         const s = Number(g.season);
+        // Listed at 0:00 with nothing to show for it = on the bench, not a game played.
+        if (!Number(l.min) && !STAT_COLS.some((c) => Number(l[c]) > 0)) continue;
         const p = add(l.player_name);
         if (l.pos === 'GK') {
           let e = p.gk.find((x) => x.s === s && x.t === l.team);
           if (!e) p.gk.push((e = { s, t: l.team, sv: 0, ga: 0, ast: 0, w: 0, l: 0, min: 0, gp: 0 }));
           e.sv += Number(l.sv); e.ga += Number(l.ga); e.ast += Number(l.ast); e.min = round1(e.min + Number(l.min)); e.gp += 1;
-          const mine = l.team === g.home ? Number(g.home_score) : Number(g.away_score);
-          const theirs = l.team === g.home ? Number(g.away_score) : Number(g.home_score);
-          if (mine > theirs) e.w += 1; else if (theirs > mine) e.l += 1;
+          const won = winnerOf(g);
+          if (won) e[(won === 'home') === (l.team === g.home) ? 'w' : 'l'] += 1;
         } else {
           let e = p.f.find((x) => x.s === s && x.t === l.team);
           if (!e) p.f.push((e = { s, t: l.team, pts: 0, ast: 0, tka: 0, int: 0, min: 0, gp: 0 }));
           e.pts += Number(l.pts); e.ast += Number(l.ast); e.tka += Number(l.tka); e.int += Number(l.int); e.min = round1(e.min + Number(l.min)); e.gp += 1;
+          e.fgm = (e.fgm ?? 0) + Number(l.sm); e.fga = (e.fga ?? 0) + Number(l.sa); // the site's names for shots made and taken
           for (const extra of ['sm', 'sa', 'to']) if (e[extra] !== undefined || Number(l[extra]) > 0) e[extra] = (e[extra] ?? 0) + Number(l[extra]);
         }
       }
@@ -779,24 +866,39 @@ export function createLeague(db, opts = {}) {
   async function addTeam({ code, name, primary, secondary }) {
     const c = String(code ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9]{2,5}$/.test(c)) throw new LeagueError('bad_request', 'The team code must be 2 to 5 letters or numbers, like DCP.');
-    const n = String(name ?? '').trim();
+    const old = await db('teams').where({ code: c }).first();
+    const n = String(name ?? '').trim() || (old?.name ?? ''); // a returning team keeps its name and colours unless new ones are given
     if (n.length < 2 || n.length > 64) throw new LeagueError('bad_request', 'Give the team a name.');
     const clash = (await listTeams()).find((t) => t.code === c || t.name.toLowerCase() === n.toLowerCase());
     if (clash) throw new LeagueError('duplicate', `${clash.name} (${clash.code}) already exists.`);
     const words = n.split(/\s+/);
-    const row = { code: c, slug: c.toLowerCase(), name: n, abbreviation: c, city: words.length > 1 ? words.slice(0, -1).join(' ') : null, nick: words.at(-1), primary_color: color(primary) ?? '#0084FF', secondary_color: color(secondary) ?? '#FFFFFF', active: true };
-    const old = await db('teams').where({ code: c }).first();
+    const row = { code: c, slug: c.toLowerCase(), name: n, abbreviation: c, city: words.length > 1 ? words.slice(0, -1).join(' ') : null, nick: words.at(-1), primary_color: color(primary) ?? old?.primary_color ?? '#0084FF', secondary_color: color(secondary) ?? old?.secondary_color ?? '#FFFFFF', active: true };
     if (old) await db('teams').where({ code: c }).update(row);
     else await db('teams').insert(row);
     return getTeam(c);
   }
 
   /** Admin: rename a team or change its colours. The code stays the same, since rosters and games use it. */
-  async function editTeam({ team, name, primary, secondary }) {
+  async function editTeam({ team, name, primary, secondary, logo }) {
     const t = await getTeam(team);
+    const patch = await teamPatch({ team: t, name, primary, secondary, logo });
+    await db.transaction(async (trx) => {
+      await trx('teams').where({ code: t.code }).update({ ...patch, edited_at: now() });
+      if (patch.name && keyOf(patch.name) !== keyOf(t.name)) {
+        await trx('team_names').insert({ name_key: keyOf(t.name), code: t.code, changed_at: now() }).onConflict('name_key').merge();
+        await trx('team_names').where({ name_key: keyOf(patch.name), code: t.code }).del(); // back to an earlier name
+      }
+    });
+    return { before: t, after: await getTeam(t.code) };
+  }
+
+  /** Checks a name, colour or logo change and returns the columns it would write. */
+  async function teamPatch({ team: t, name, primary, secondary, logo }) {
     const patch = {};
     if (name !== null && name !== undefined && String(name).trim()) {
-      const n = String(name).trim();
+      const n = String(name).trim().replace(/\s+/g, ' ');
+      if (n.length < 3 || n.length > 40) throw new LeagueError('bad_request', 'A team name needs 3 to 40 characters.');
+      if (!/^[\p{L}\p{N} .'&-]+$/u.test(n)) throw new LeagueError('bad_request', 'A team name can only use letters, numbers, spaces and . \' & -');
       const clash = (await listTeams()).find((x) => x.code !== t.code && x.name.toLowerCase() === n.toLowerCase());
       if (clash) throw new LeagueError('duplicate', `${clash.name} already exists.`);
       const words = n.split(/\s+/);
@@ -804,9 +906,13 @@ export function createLeague(db, opts = {}) {
     }
     if (color(primary)) patch.primary_color = color(primary);
     if (color(secondary)) patch.secondary_color = color(secondary);
-    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name or colour.');
-    await db('teams').where({ code: t.code }).update(patch);
-    return { before: t, after: await getTeam(t.code) };
+    if (logo !== null && logo !== undefined && String(logo).trim()) {
+      const id = String(logo).trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:www\.|create\.)?roblox\.com\/\S*?)?(\d{5,20})(?:[/?#]\S*)?$/i)?.[1];
+      if (!id) throw new LeagueError('bad_request', 'Give the logo as a Roblox image ID, like 1234567890.');
+      patch.logo_asset_id = id;
+    }
+    if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name, colour or logo.');
+    return patch;
   }
 
   /** Admin: remove a team. It must have nobody on its roster and no upcoming games. History is kept. */
@@ -857,8 +963,10 @@ export function createLeague(db, opts = {}) {
     setCap,
     addTeam,
     editTeam,
+    teamPatch,
     removeTeam,
     listTeams,
+    teamOf,
     getTeam,
     activeRoster,
     findActive,

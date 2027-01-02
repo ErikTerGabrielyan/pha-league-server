@@ -1,0 +1,89 @@
+// /check-setup: tells staff what is still missing in this Discord server, so nobody has to read the server's logs.
+import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
+import { config } from '../config.js';
+import { theme } from './theme.js';
+
+const CHANNEL_NEEDS = [
+  ['View Channel', P.ViewChannel],
+  ['Send Messages', P.SendMessages],
+  ['Embed Links', P.EmbedLinks],
+];
+
+/** Where the database lives: 'postgres', 'volume' (survives restarts), 'temporary' (wiped on every deploy) or 'local'. */
+export function storageKind(cfg = config, env = process.env) {
+  if (cfg.databaseUrl) return 'postgres';
+  if (!env.RAILWAY_ENVIRONMENT_ID) return 'local';
+  const mount = env.RAILWAY_VOLUME_MOUNT_PATH;
+  return mount && cfg.sqliteFile.startsWith(mount.replace(/\/?$/, '/')) ? 'volume' : 'temporary';
+}
+
+/** What /health says about the running server. Nothing private: no IDs, names or paths. */
+export function healthStatus(client, { cfg = config, env = process.env, backups = null } = {}) {
+  const online = !!client?.isReady?.();
+  return {
+    league: cfg.leagueShort,
+    storage: storageKind(cfg, env),
+    ...(backups?.enabled ? { backups: backups.list().length, lastBackupAt: backups.list()[0]?.at ?? null } : {}),
+    bot: !cfg.discordToken ? 'off' : online ? 'online' : 'offline',
+    ...(online ? { inLeagueDiscord: client.guilds.cache.has(cfg.discordGuildId), readsResultPosts: client.options.intents.has(GatewayIntentBits.MessageContent) } : {}),
+  };
+}
+
+/** Returns a list of { ok, text }. Only reads; changes nothing. */
+export async function checkSetup(guild, { league, cfg = config, env = process.env }) {
+  const out = [];
+  const add = (ok, text) => out.push({ ok, text });
+  const me = guild.members.me ?? (await guild.members.fetchMe());
+
+  add(me.permissions.has(P.ManageRoles), 'Manage Roles permission');
+  if (cfg.setNickname) add(me.permissions.has(P.ManageNicknames), 'Manage Nicknames permission');
+
+  const teams = await league.listTeams();
+  const names = [...teams.map((t) => t.name), cfg.linkedRoleName, cfg.freeAgentRoleName, cfg.signedRoleName].filter(Boolean);
+  const missing = [], tooHigh = [];
+  for (const name of names) {
+    const role = guild.roles.cache.find((r) => r.name === name);
+    if (!role) missing.push(name);
+    else if (role.position >= me.roles.highest.position) tooHigh.push(name);
+  }
+  add(!missing.length, missing.length ? `Roles that don't exist: ${missing.join(', ')}` : `All ${names.length} roles exist`);
+  add(!tooHigh.length, tooHigh.length ? `Move my role above: ${tooHigh.join(', ')}` : 'My role is above the ones I give out');
+  const staff = cfg.transactionRoleNames.filter((n) => guild.roles.cache.some((r) => r.name === n));
+  add(staff.length > 0, staff.length ? `Staff roles for signings: ${staff.join(', ')}` : `No staff role found (looked for ${cfg.transactionRoleNames.join(', ')})`);
+
+  const channels = [
+    ['Transactions', cfg.transactionsChannelId, CHANNEL_NEEDS],
+    ['Schedule', cfg.scheduleChannelId, CHANNEL_NEEDS],
+    ['Staff requests', cfg.staffChannelId, CHANNEL_NEEDS],
+    ['Link log', cfg.logChannelId, CHANNEL_NEEDS],
+    ...cfg.resultsChannelIds.map((id) => ['Results', id, [CHANNEL_NEEDS[0], ['Read Message History', P.ReadMessageHistory]]]),
+  ].filter(([, id]) => id);
+  for (const [label, id, needs] of channels) {
+    const ch = await guild.channels.fetch(id).catch(() => null);
+    if (!ch) {
+      add(false, `${label}: I can't see <#${id}>`);
+      continue;
+    }
+    const lacks = needs.filter(([, bit]) => !ch.permissionsFor(me)?.has(bit)).map(([n]) => n);
+    add(!lacks.length, lacks.length ? `${label} <#${id}>: I need ${lacks.join(', ')}` : `${label}: <#${id}>`);
+  }
+
+  if (env.RAILWAY_ENVIRONMENT_ID && !cfg.databaseUrl) {
+    const safe = storageKind(cfg, env) === 'volume';
+    add(safe, safe ? 'Database is on the volume' : `Database is NOT on a volume, so every restart wipes it (file ${cfg.sqliteFile}, volume ${env.RAILWAY_VOLUME_MOUNT_PATH ?? 'none'})`);
+  }
+  return out;
+}
+
+export async function handleCheckSetup(interaction, { league }) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const list = await checkSetup(interaction.guild, { league });
+  const bad = list.filter((x) => !x.ok).length;
+  const embed = new EmbedBuilder()
+    .setColor(bad ? theme.warning : theme.success)
+    .setAuthor({ name: `${theme.brand}  ·  SETUP CHECK` })
+    .setTitle(bad ? `${bad} thing${bad === 1 ? '' : 's'} to fix` : 'Everything is ready')
+    .setDescription(list.map((x) => `${x.ok ? '✅' : '❌'} ${x.text}`).join('\n').slice(0, 4000))
+    .setFooter({ text: theme.footer });
+  return interaction.editReply({ embeds: [embed] });
+}

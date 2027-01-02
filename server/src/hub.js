@@ -3,7 +3,7 @@
 //   POST /v1/hub/action  {user, action, ...}        one move; replies {ok, message} or {error, message}
 // "user" is the Roblox ID the Roblox *server* sees (never a value a client sent). "staff" is set by the place
 // when the player holds a staff rank in the group. Full contract: docs/HUB-API.md.
-import { LeagueError } from './league.js';
+import { LeagueError, winnerOf } from './league.js';
 import { LEAGUE_TZ } from './office.js';
 
 const fmtTime = (ms) =>
@@ -18,8 +18,9 @@ export function createHub({ db, league, office, linking }) {
       rec[code][w ? 'wins' : 'losses']++;
     };
     for (const g of rows) {
-      if (Number(g.home_score) === Number(g.away_score)) continue;
-      const homeWon = Number(g.home_score) > Number(g.away_score);
+      const won = winnerOf(g);
+      if (!won) continue;
+      const homeWon = won === 'home';
       add(g.home, homeWon);
       add(g.away, !homeWon);
     }
@@ -34,6 +35,11 @@ export function createHub({ db, league, office, linking }) {
       const get = (o.getNames ?? []).filter(Boolean).join(', ') || 'nothing';
       return `${from} propose a trade with ${teamName(o.toTeam)}: ${give} for ${get}`;
     }
+    if (o.kind === 'game') return `${from} ask ${teamName(o.toTeam)} for a game on ${fmtTime(o.at)}${o.venue ? ` at ${o.venue}` : ''}`;
+    if (o.kind === 'brand') {
+      const what = [o.name && `the name ${o.name}`, (o.primary || o.secondary) && `the colours ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `the logo ${o.logo}`].filter(Boolean);
+      return `${from} ask league staff for ${what.join(', ')}`;
+    }
     if (o.kind === 'move') return `${from} ask ${teamName(o.toTeam)} to move their game to ${fmtTime(o.at)}`;
     return `${from} offer`;
   }
@@ -42,6 +48,8 @@ export function createHub({ db, league, office, linking }) {
     switch (t.type) {
       case 'SIGN':
         return `${teamName(t.to)} signed ${t.player}`;
+      case 'DRAFT':
+        return `${teamName(t.to)} drafted ${t.player}`;
       case 'HIRE':
         return `${teamName(t.to)} hired ${t.player} as ${t.role === 'HC' ? 'head coach' : 'assistant coach'}`;
       case 'RELEASE':
@@ -71,7 +79,7 @@ export function createHub({ db, league, office, linking }) {
     let role = null;
     let teamId = null;
     if (owned) [role, teamId] = ['owner', owned.code];
-    else if (spot && spot.role !== 'P') [role, teamId] = ['coach', spot.team];
+    else if (spot && ['HC', 'AHC'].includes(spot.role)) [role, teamId] = ['coach', spot.team];
     else if (spot) [role, teamId] = ['player', spot.team];
     else if (staff) role = 'staff';
 
@@ -109,6 +117,8 @@ export function createHub({ db, league, office, linking }) {
         name: t.name,
         short: t.nick ?? t.code,
         color: t.primary ?? null,
+        color2: t.secondary ?? null,
+        logo: t.logo ?? null,
         ownerId: t.ownerRobloxId,
         ownerName: t.ownerRobloxId ? ownerNames[t.ownerRobloxId] ?? null : null,
         wins: records[t.code]?.wins ?? 0,
@@ -132,6 +142,7 @@ export function createHub({ db, league, office, linking }) {
       if (!mine.length) throw new LeagueError('forbidden', "You don't run a team.");
       return mine[0];
     };
+    const names = ((all) => (code) => all.find((t) => t.code === code)?.name ?? code)(await league.listTeams());
     switch (body.action) {
       case 'offer_sign': {
         const team = body.fromTeamId ?? (await myTeam());
@@ -148,6 +159,14 @@ export function createHub({ db, league, office, linking }) {
         if (!from) throw new LeagueError('forbidden', "You don't run a team.");
         await office.offerTrade({ team: from, toTeam: body.teamId, give: body.giveIds ?? [], get: body.getIds ?? [], actor });
         return 'Trade offer sent.';
+      }
+      case 'offer_game': {
+        const o = await office.offerGame({ team: body.fromTeamId ?? (await myTeam()), toTeam: body.teamId, at: body.at, venue: body.venue, actor });
+        return `Asked ${names(o.toTeam)} for a game on ${fmtTime(o.at)}.`;
+      }
+      case 'team_edit': {
+        await office.offerBrand({ team: body.fromTeamId ?? (await myTeam()), name: body.name, primary: body.color, secondary: body.color2, logo: body.logo, actor });
+        return 'Sent to league staff. It changes once they approve it.';
       }
       case 'offer_move': {
         await office.offerMove({ gameId: body.gameId, at: body.at, team: body.fromTeamId, actor });

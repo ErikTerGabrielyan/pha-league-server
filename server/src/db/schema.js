@@ -170,6 +170,20 @@ export async function migrate(knex) {
     });
   }
 
+  // Where a final came from: 'game' (sent by the arena itself) or 'post' (read from a Discord results post).
+  if (!(await knex.schema.hasColumn('games', 'source'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('source', 8);
+    });
+  }
+
+  // Set when the score doesn't decide the game (a forfeit, or a team short of players): the winner's team code, or 'TIE'.
+  if (!(await knex.schema.hasColumn('games', 'decided'))) {
+    await knex.schema.alterTable('games', (t) => {
+      t.string('decided', 6);
+    });
+  }
+
   if (!(await s.hasTable('stat_lines'))) {
     await s.createTable('stat_lines', (t) => {
       t.increments('id');
@@ -256,6 +270,51 @@ export async function migrate(knex) {
   if (!(await knex.schema.hasColumn('teams', 'owner_roblox_id'))) {
     await knex.schema.alterTable('teams', (t) => {
       t.string('owner_roblox_id', 20);
+    });
+  }
+
+  // When staff or an owner last renamed or recoloured a team, so a refreshed seed file doesn't undo it.
+  if (!(await knex.schema.hasColumn('teams', 'edited_at'))) {
+    await knex.schema.alterTable('teams', (t) => {
+      t.bigInteger('edited_at');
+    });
+  }
+
+  // Names a team used before it was renamed. The arena may keep using the old one in its results for a while.
+  if (!(await s.hasTable('team_names'))) {
+    await s.createTable('team_names', (t) => {
+      t.string('name_key', 64).primary();
+      t.string('code', 6).notNullable();
+      t.bigInteger('changed_at').notNullable();
+    });
+  }
+
+  // Draft picks announced in the draft hall. Each one also has a roster row and a DRAFT transaction, saved together.
+  if (!(await s.hasTable('draft_picks'))) {
+    await s.createTable('draft_picks', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.integer('overall').notNullable();
+      t.integer('round').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.string('player_key', 40).notNullable();
+      t.string('roblox_user_id', 20);
+      t.float('stars');
+      t.integer('roster_id').notNullable();
+      t.integer('transaction_id').notNullable();
+      t.string('made_by', 64);
+      t.bigInteger('created_at').notNullable();
+      t.unique(['season', 'overall']);
+    });
+  }
+
+  // The position a player says they prefer, set in the draft hall.
+  if (!(await s.hasTable('player_positions'))) {
+    await s.createTable('player_positions', (t) => {
+      t.string('roblox_user_id', 20).primary();
+      t.string('position', 24).notNullable();
+      t.bigInteger('updated_at').notNullable();
     });
   }
 

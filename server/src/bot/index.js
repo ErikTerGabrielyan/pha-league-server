@@ -1,14 +1,17 @@
 // Discord bot: /link, /whois, /unlink. Runs in the same process as the API and shares the database.
 import { Client, Events, GatewayIntentBits, EmbedBuilder, MessageFlags, REST, Routes } from 'discord.js';
-import { commandDefinitions } from './commands.js';
+import { commandDefinitions, STAFF_LEAGUE_COMMANDS } from './commands.js';
 import { config } from '../config.js';
 import { LinkError } from '../linking.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
 import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
 import { watchResults, handleImportResults } from './results-watch.js';
 import { handleNewSeason, handleExportHistory } from './season-commands.js';
+import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
+import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
+import { handleCheckSetup } from './check-setup.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
-import { wireOfficeEvents, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam } from './office-bot.js';
+import { wireOfficeEvents, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
 
 const ERROR_TITLES = {
   invalid_code: 'Code not recognised',
@@ -27,7 +30,7 @@ function errorEmbed(err) {
     .setFooter({ text: theme.footer });
 }
 
-async function applyMemberUpdates(interaction, link, logger) {
+async function applyMemberUpdates(interaction, link, league, logger) {
   const notes = [];
   const member = interaction.member;
   if (!member || !interaction.guild) return notes;
@@ -35,7 +38,12 @@ async function applyMemberUpdates(interaction, link, logger) {
   const me = guild.members.me;
 
   const roleNames = [config.linkedRoleName];
-  if (link.linkType === 'main') roleNames.push(config.freeAgentRoleName);
+  if (link.linkType === 'main') {
+    // Someone already on a roster gets their team's role, not Free Agent.
+    const team = league ? await league.teamOf(link).catch(() => null) : null;
+    if (team) roleNames.push(team.name, config.signedRoleName);
+    else roleNames.push(config.freeAgentRoleName);
+  }
   for (const name of roleNames.filter(Boolean)) {
     const role = guild.roles.cache.find((r) => r.name === name);
     if (!role) {
@@ -78,7 +86,7 @@ async function staffLog(client, text) {
   }
 }
 
-async function handleLink(interaction, linking, logger) {
+async function handleLink(interaction, linking, league, logger) {
   if (config.linkChannelId && interaction.channelId !== config.linkChannelId) {
     return interaction.reply({
       content: `Use this command in <#${config.linkChannelId}>.`,
@@ -93,7 +101,7 @@ async function handleLink(interaction, linking, logger) {
       code: interaction.options.getString('code', true),
     });
     const [notes, headshot] = await Promise.all([
-      alreadyLinked ? [] : applyMemberUpdates(interaction, link, logger),
+      alreadyLinked ? [] : applyMemberUpdates(interaction, link, league, logger),
       robloxHeadshot(link.robloxUserId),
     ]);
     const embed = new EmbedBuilder()
@@ -193,7 +201,7 @@ async function handleUnlink(interaction, linking) {
 
 /** Make a Discord role for any active team that doesn't have one yet (named exactly like the team). */
 async function ensureTeamRoles(client, league, logger) {
-  if (!config.discordGuildId) return;
+  if (!config.discordGuildId || !config.createTeamRoles) return;
   try {
     const guild = await client.guilds.fetch(config.discordGuildId);
     await guild.roles.fetch();
@@ -208,14 +216,13 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, logger = console }) {
+export async function startBot({ linking, league, db, office, backups = null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
-  if (config.resultsChannelIds.length > 0 || config.readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
+  if (readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
   const client = new Client({ intents });
-  if (league) watchResults(client, league, logger);
-  if (office) wireOfficeEvents(client, { office, league, linking, logger });
+  if (league && readMessages) watchResults(client, league, logger, (r) => office?.announceFinal(r, { source: 'post' }));
 
   client.once(Events.ClientReady, async (c) => {
     logger.log(`[bot] logged in as ${c.user.tag}`);
@@ -234,9 +241,17 @@ export async function startBot({ linking, league, db, office, logger = console }
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
+    // One league, one Discord server. Anywhere else this bot was added, it must not touch the league (DM buttons are fine).
+    if (config.discordGuildId && interaction.guildId && interaction.guildId !== config.discordGuildId) {
+      if (interaction.isAutocomplete()) return interaction.respond([]).catch(() => {});
+      return interaction.reply({ content: `This bot only works in the ${config.leagueName} server.`, flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
     if (interaction.isAutocomplete()) {
       try {
-        if (league) await leagueAutocomplete(interaction, { league });
+        const field = interaction.options.getFocused(true).name;
+        if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
+        else if (office && (interaction.commandName === 'gm' || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
+        else if (league) await leagueAutocomplete(interaction, { league });
       } catch (err) {
         logger.warn('[bot] autocomplete failed', err.message);
       }
@@ -250,16 +265,30 @@ export async function startBot({ linking, league, db, office, logger = console }
         return interaction.reply({ content: 'Something went wrong. Try again in the Front Office.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
+    if (interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) {
+      try {
+        return interaction.customId.startsWith('gm:') ? await handleGmButton(interaction, { office, linking }) : await handleBackupButton(interaction, { backups });
+      } catch (err) {
+        logger.error('[bot] button failed', err);
+        return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
+    }
     if (!interaction.isChatInputCommand()) return;
+    if (config.staffRunLeague && STAFF_LEAGUE_COMMANDS.includes(interaction.commandName) && !isStaff(interaction)) {
+      return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can use /${interaction.commandName}.`, flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
     try {
-      if (interaction.commandName === 'link') return await handleLink(interaction, linking, logger);
+      if (interaction.commandName === 'link') return await handleLink(interaction, linking, league, logger);
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
-      if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league });
+      if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
+      if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });
+      if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
+      if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league });
       if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
@@ -278,6 +307,15 @@ export async function startBot({ linking, league, db, office, logger = console }
     }
   });
 
-  await client.login(config.discordToken);
+  try {
+    await client.login(config.discordToken);
+  } catch (err) {
+    // "Message Content Intent" is off in the Developer Portal: run without reading posts instead of not at all.
+    if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
+    logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
+    await client.destroy();
+    return startBot({ linking, league, db, office, backups, logger, readMessages: false });
+  }
+  if (office) wireOfficeEvents(client, { office, league, linking, logger });
   return client;
 }
