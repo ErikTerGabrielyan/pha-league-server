@@ -118,6 +118,8 @@ local workspace = game:GetService("Workspace")
 workspace.StreamingEnabled = false -- the whole hall is one room; everything is always in view
 game:GetService("Players").CharacterAutoLoads = true
 game:GetService("HttpService").HttpEnabled = true
+-- Without this Roblox falls back to the old chat, which is gone, and nobody can type or use the admin commands.
+game:GetService("TextChatService").ChatVersion = Enum.ChatVersion.TextChatService
 local L = game:GetService("Lighting")
 L.ClockTime = 0
 L.Brightness = 1
@@ -131,4 +133,5 @@ local bloom = Instance.new("BloomEffect")
 bloom.Intensity, bloom.Size, bloom.Threshold = 0.12, 14, 2
 bloom.Parent = L
 fs.writeFile(`{out}/FBL Draft Hall.rbxl`, roblox.serializePlace(game))
+fs.writeFile(`{out}/FBL Draft Hall.rbxlx`, roblox.serializePlace(game, true)) -- the same place, for uploading with a key
 print(`built {#hall:GetDescendants()} hall pieces, {seats} seats, into {out}`)
