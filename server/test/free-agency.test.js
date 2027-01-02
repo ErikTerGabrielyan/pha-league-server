@@ -77,7 +77,7 @@ test('who signs up after the last pick is on waivers: no offers, no portal post,
   for (const id of ['201', '202']) await assert.rejects(offer(id), /on waivers/);
   await assert.rejects(hub.act({ user: '202', action: 'lft_post', position: 'Defense', note: 'hi' }), /You're on waivers/);
   const v = await hub.view('9001');
-  assert.deepEqual(v.freeAgents.map((p) => p.name).filter((x) => !x.startsWith('Owner')), ['Undrafted']);
+  assert.deepEqual(v.freeAgents.map((p) => p.name).filter((x) => x !== 'OwnerTor'), ['Undrafted']);
   assert.deepEqual(v.freeAgency.waivers.players.map((p) => p.name), ['GapGary', 'LateLarry']);
   await assert.rejects(hub.act({ user: '9001', action: 'waiver_claim', playerId: '202' }), /Claims open in week 10/);
   // Somebody who was on a team and is released goes straight to free agency.
@@ -274,4 +274,23 @@ test('the Discord commands: staff only, a button to confirm, waivers list, claim
   } finally {
     config.transactionsChannelId = old;
   }
+});
+
+test('an owner is no free agent to other teams, and can still join their own roster', async () => {
+  await draftAndOpen();
+  const seen = async (id) => (await hub.view(id)).freeAgents.map((p) => p.name).sort();
+  assert.deepEqual(await seen('102'), ['Undrafted']);
+  assert.deepEqual(await seen('9002'), ['OwnerKyo', 'Undrafted']);
+  await assert.rejects(offer('9002'), /OwnerKyo owns the Kyoto Test/);
+  assert.match(await offer('9001'), /Offer sent to OwnerTor/);
+  await office.setOwner({ team: 'KYO', robloxUserId: null });
+  assert.ok((await seen('102')).includes('OwnerKyo'));
+});
+
+test('an owner who signed themself to play cannot be traded for', async () => {
+  await draftAndOpen();
+  await offer('9001');
+  const o = (await hub.view('9001')).offers[0];
+  await hub.act({ user: '9001', action: 'answer', offerId: o.id, accept: true });
+  await assert.rejects(hub.act({ user: '9002', action: 'offer_trade', teamId: 'TOR', giveIds: [], getIds: ['9001'] }), /owns TOR/);
 });
