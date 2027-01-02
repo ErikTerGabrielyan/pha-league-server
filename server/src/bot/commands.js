@@ -641,3 +641,25 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());
 if (config.advancedStats) commandDefinitions.push(...ANALYTICS_COMMANDS);
+if (config.leagueShort === 'FBL') {
+  commandDefinitions.push(
+    ...[
+      new SlashCommandBuilder()
+        .setName('myroles')
+        .setDescription('Already linked? Get your roles back, for example after you left and came back')
+        .setContexts(InteractionContextType.Guild),
+      new SlashCommandBuilder()
+        .setName('verification')
+        .setDescription('Staff: let /link give the verified role and nickname')
+        .setContexts(InteractionContextType.Guild)
+        .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+        .addSubcommand((s) => s.setName('status').setDescription('Is it on, and is anything in the way'))
+        .addSubcommand((s) => s.setName('on').setDescription('Start giving the role to everyone who links')
+          .addRoleOption((o) => o.setName('role').setDescription('The verified role').setRequired(true))
+          .addRoleOption((o) => o.setName('remove').setDescription('A role to take off, if new members get an unverified one'))
+          .addBooleanOption((o) => o.setName('nicknames').setDescription('Set nicknames to Roblox names. Default: yes')))
+        .addSubcommand((s) => s.setName('catch-up').setDescription('Give the role to everyone who linked before'))
+        .addSubcommand((s) => s.setName('off').setDescription('Stop. Nobody loses a role')),
+    ].map((c) => c.toJSON())
+  );
+}

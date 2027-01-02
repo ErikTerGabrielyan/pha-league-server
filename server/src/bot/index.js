@@ -11,6 +11,7 @@ import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
 import { linkElsewhere } from './link-channel.js';
+import { handleMyRoles, handleVerification, nameMember, verifyMember } from './verification.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
 import { handleMoveBars, setUpBars } from './move-bars.js';
@@ -57,12 +58,11 @@ function errorEmbed(err) {
     .setFooter({ text: theme.footer });
 }
 
-async function applyMemberUpdates(interaction, link, league, logger) {
+async function applyMemberUpdates(interaction, link, league, logger, settings) {
   const notes = [];
   const member = interaction.member;
   if (!member || !interaction.guild) return notes;
   const guild = interaction.guild;
-  const me = guild.members.me;
 
   const roleNames = [config.linkedRoleName];
   if (link.linkType === 'main') {
@@ -86,20 +86,8 @@ async function applyMemberUpdates(interaction, link, league, logger) {
     }
   }
 
-  if (config.setNickname && link.linkType === 'main') {
-    if (member.id === guild.ownerId) {
-      notes.push("Discord doesn't let bots rename the server owner");
-    } else if (me && member.roles.highest.position >= me.roles.highest.position) {
-      notes.push("Couldn't set your nickname (your role is above the bot's)");
-    } else {
-      try {
-        await member.setNickname(link.robloxUsername, `${config.leagueShort} account link`);
-      } catch (e) {
-        logger.warn('[bot] could not set nickname:', e.message);
-        notes.push("Couldn't set your nickname");
-      }
-    }
-  }
+  if (config.setNickname && link.linkType === 'main') notes.push(...(await nameMember(guild, member, link, logger)));
+  notes.push(...(await verifyMember(guild, member, link, { settings, logger })));
   return notes;
 }
 
@@ -148,7 +136,7 @@ export async function handleLink(interaction, linking) {
   }
 }
 
-export async function handleLinkButton(interaction, linking, league, logger) {
+export async function handleLinkButton(interaction, linking, league, logger, settings = null) {
   if (interaction.customId === 'link:no') return interaction.update({ content: 'Nothing was linked.', embeds: [], components: [] });
   await interaction.deferUpdate();
   try {
@@ -158,7 +146,7 @@ export async function handleLinkButton(interaction, linking, league, logger) {
       code: interaction.customId.split(':')[2],
     });
     const [notes, headshot] = await Promise.all([
-      alreadyLinked ? [] : applyMemberUpdates(interaction, link, league, logger),
+      alreadyLinked ? [] : applyMemberUpdates(interaction, link, league, logger, settings),
       robloxHeadshot(link.robloxUserId),
     ]);
     const embed = new EmbedBuilder()
@@ -363,7 +351,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       }
     }
     if (interaction.isButton() && interaction.customId.startsWith('link:')) {
-      return handleLinkButton(interaction, linking, league, logger).catch((err) => {
+      return handleLinkButton(interaction, linking, league, logger, settings).catch((err) => {
         logger.error('[bot] link button failed', err);
         return interaction.followUp({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       });
@@ -424,6 +412,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'link') return await handleLink(interaction, linking);
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
+      if (interaction.commandName === 'myroles') return await handleMyRoles(interaction, { linking, league, settings, logger });
+      if (interaction.commandName === 'verification' && settings) return await handleVerification(interaction, { settings, db, logger });
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league, linking });
       if (interaction.commandName === 'delete-season' && seasonDelete) return await handleDeleteSeason(interaction, { seasonDelete });
