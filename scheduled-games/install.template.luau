@@ -12,9 +12,10 @@ end)()
 local SRC = {--SOURCES--}
 local setup, ui = assert(SSS:FindFirstChild("LeagueSetup"), "LeagueSetup is missing"), assert(SG:FindFirstChild("LeagueSetupUI"), "LeagueSetupUI is missing")
 local mod = setup:FindFirstChild("ScheduledGames")
-if mod then -- an earlier version is in this copy: only the module changed since
-	mod.Source = SRC.Module
-	return "updated: ScheduledGames " .. #SRC.Module
+if mod then -- an earlier version is in this copy: only the module and the headline changed since
+	local headline = assert(SG:FindFirstChild("ScheduleBannerUI") and SG.ScheduleBannerUI:FindFirstChild("Client"), "ScheduleBannerUI is missing")
+	mod.Source, headline.Source = SRC.Module, SRC.Banner
+	return "updated: ScheduledGames " .. #SRC.Module .. ", ScheduleBannerUI " .. #SRC.Banner
 end
 local where = {LeagueSetup = setup, Client = ui.Client}
 local new = {}
