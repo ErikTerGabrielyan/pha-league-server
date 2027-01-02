@@ -663,6 +663,7 @@ do
 			oc.resize(size[1], size[2])
 			w.frames(20)
 			check(camera.CameraType.Name == "Scriptable", "the camera is on the screens")
+			check(camera.CFrame.Position.Z <= 52 + 2.5 * camera.CFrame.Position.Y + 0.1, `{size[1]}: and above the rising seats`)
 			for _, name in { "FarLeft", "Left", "Main", "Right", "FarRight" } do
 				local side, top, bottom = shows(all[name])
 				check(side > 0 and top >= 49 and bottom >= 103, `{size[1]}: the whole {name} screen is in the picture, clear of the buttons ({side}, {top}, {bottom})`)
@@ -707,8 +708,14 @@ do
 		check(camera.CameraType.Name == "Custom", "then their camera is their own again")
 		press(hud.Bar, "Screens")
 		w.frames(5)
+		local wasBody, newBody = oc.me.Character, oc.new("Model") -- a respawn in the meantime
+		local human = oc.new("Humanoid")
+		human.Parent = newBody
+		oc.me.Character = newBody
 		press(hud.Bar, "Back to the hall")
 		w.frames(2)
+		check(camera.CameraSubject == human, "the camera goes back to the character they have now")
+		oc.me.Character = wasBody
 		check(not hud:FindFirstChild("ScreenView") and camera.CameraType.Name == "Custom" and camera.FieldOfView == was, "and the button goes back to their character")
 	end
 	check(w.act(erik, "lotteryStop"), "put away again")

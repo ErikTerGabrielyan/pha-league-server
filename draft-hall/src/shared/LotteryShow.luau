@@ -635,6 +635,12 @@ end
 local function giveBackCamera()
 	if cameraOurs then
 		cameraOurs = false
+		-- Roblox doesn't point the camera at the new character when somebody respawns meanwhile.
+		local character = Players.LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			workspace.CurrentCamera.CameraSubject = humanoid
+		end
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 	end
 end

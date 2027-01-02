@@ -2,6 +2,7 @@
 -- The Screens button: a still, straight-on view of all five big screens, and from there any one of them up close.
 -- It only moves this player's camera. Their character stays where it is, and so do all their windows, so an owner on the
 -- clock can still make the pick.
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -17,7 +18,7 @@ local ScreenView = {}
 local ORDER = { "FarLeft", "Left", "Main", "Right", "FarRight" }
 local LABEL = { All = "All screens", FarLeft = "Far left", Left = "Left", Main = "Main", Right = "Right", FarRight = "Far right" }
 local BACK = 200 -- as far back as there's nothing in the way
-local TOP, BOTTOM = 50, 104 -- pixels kept clear for Roblox's own buttons, and for ours
+local TOP, BOTTOM = 50, 116 -- pixels kept clear for Roblox's own buttons, and for ours
 local ROW = 40
 
 local gui: ScreenGui
@@ -66,14 +67,16 @@ local function goal(which: string): (CFrame?, number)
 		end
 	end
 	local middle, room = (low + high) / 2, math.max((view.Y - TOP - BOTTOM) / view.Y, 0.3)
-	local limit = BACK - main.Position.Z
-	local fov, tall, far = FOV, 0, 0
+	local fov, tall, far, limit = FOV, 0, 0, 0
 	while true do
 		tall, far = math.tan(math.rad(fov / 2)), 0
 		local wide = tall * view.X / view.Y
 		for _, at in corners do
 			far = math.max(far, at.Z + math.abs(at.X) / (wide * 0.97), at.Z + math.abs(at.Y - middle) / (tall * room))
 		end
+		-- The seats rise towards the back, so a camera that sits lower, like on a phone, can't go as far without being in them.
+		local y = main.Position.Y + middle - far * tall * (BOTTOM - TOP) / view.Y
+		limit = math.min(BACK, 52 + 2.5 * y) - main.Position.Z
 		if far <= limit or fov >= WIDEST then
 			break
 		end
@@ -115,6 +118,12 @@ function ScreenView.close(keep: boolean?)
 	local camera = workspace.CurrentCamera
 	camera.FieldOfView = before
 	if not keep then
+		-- Roblox doesn't point the camera at the new character when somebody respawns with this open.
+		local character = Players.LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			camera.CameraSubject = humanoid
+		end
 		camera.CameraType = Enum.CameraType.Custom
 	end
 end
