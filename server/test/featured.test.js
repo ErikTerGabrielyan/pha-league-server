@@ -43,7 +43,7 @@ async function setUp({ test: isTest = false } = {}) {
   league = createLeague(db, { now, resolveNames: null });
   office = createOffice(db, league, createLinking(db), { now });
   settings = createSettings(db);
-  media = createMedia({ db, league, logger: quiet, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'featured-')), renderer: { render: async (t, d, out) => { rendered.push([t, d]); fs.writeFileSync(out, 'png'); } } });
+  media = createMedia({ db, league, logger: quiet, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'featured-')), renderer: { render: async (t, d, out) => { rendered.push([t, d]); await new Promise((r) => setTimeout(r, 60)); fs.writeFileSync(out, 'png'); } } });
   featured = createFeatured({ db, league, storylines: media.storylines, settings, now });
   desk = createDesk({ db, league, media, settings, featured, logger: quiet, now });
   desk.start(client, { everyMs: 1e9 });
@@ -128,7 +128,7 @@ test('staff can choose another game, and go back to the automatic pick', async (
   assert.equal((await featured.current()).id, best.id);
 });
 
-test('the hub and the website get the pick, with the score once it is played', async () => {
+test('the hub and the website get the pick, with the score once it is played', async (t) => {
   const g = await add('PHI', 'TOR', MON + 3 * DAY);
   clock = MON + HOUR;
   await desk.tick(); // the media bot is off: the pick is still made
@@ -137,17 +137,22 @@ test('the hub and the website get the pick, with the score once it is played', a
   assert.deepEqual([mine.gameId, mine.away.id, mine.home.id, mine.status, mine.away.score], [g.id, 'TOR', 'PHI', 'scheduled', null]);
   assert.equal(mine.home.player.name, 'PHI_1');
   const server = createApi({ linking: {}, league, hub, media, featured, gameApiKey: 'k', logger: quiet }).listen(0);
+  t.after(() => { server.closeAllConnections(); server.close(); }); // also when a check fails
   const at = `http://127.0.0.1:${server.address().port}`;
   assert.deepEqual((await (await fetch(`${at}/public/live`)).json()).featured, mine);
   assert.equal((await fetch(at + mine.image)).status, 200);
   await fetch(at + mine.image);
   assert.equal(rendered.length, 1, 'drawn once while nothing on it changes');
+  await db('teams').where({ code: 'PHI' }).update({ name: 'Renamed' });
+  clock += 2 * 60_000;
+  const burst = await Promise.all(Array.from({ length: 10 }, () => fetch(at + mine.image)));
+  assert.ok(burst.every((r) => r.status === 200));
+  assert.equal(rendered.length, 2, 'many requests at once after a change share one drawing');
   await db('games').insert({ id: 'R1', season: 31, home: 'PHI', away: 'TOR', status: 'final', home_score: 12, away_score: 9, starts_at: MON + 3 * DAY, updated_at: MON + 3 * DAY, schedule_id: g.id });
   clock = MON + 3 * DAY + HOUR;
   await desk.tick();
   const done = await featured.view();
   assert.deepEqual([done.gameId, done.status, done.away.score, done.home.score], [g.id, 'final', 9, 12]);
-  server.close();
 });
 
 test('records and players decide it: two strong, even teams beat a mismatch', () => {

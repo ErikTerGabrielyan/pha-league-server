@@ -137,7 +137,7 @@ const FBL = (() => {
       ${cube(146, 40, 92, 92, 16, skin)}
       <rect x="168" y="70" width="12" height="16" rx="3" fill="#111"/><rect x="204" y="70" width="12" height="16" rx="3" fill="#111"/>
       <path d="M170 102 Q192 120 214 102" stroke="#111" stroke-width="5" fill="none" stroke-linecap="round"/>
-      ${gk ? "" : `<g transform="translate(318 2)">${FBL.logo(70).replace('class="ball" ', '')}</g>`}
+      ${gk ? "" : `<g transform="translate(306 2)">${FBL.logo(70).replace('class="ball" ', '')}</g>`}
     </svg>`;
   }
 

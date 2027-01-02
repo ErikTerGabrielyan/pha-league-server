@@ -336,26 +336,33 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
    * The Game of the Week (src/featured.js). m: featured.current(). Drawn again when anything on it changes, or with force.
    * sample: for previews, in a file of its own so the public picture stays the real pick.
    */
-  async function renderFeatured(m, { force = false, sample = false } = {}) {
+  function renderFeatured(m, { force = false, sample = false } = {}) {
     const file = path.join(dir, sample ? 'featured-sample.png' : 'featured.png');
     const stamp = `${looksVersion()} ${crypto.createHash('sha1').update(JSON.stringify(m)).digest('hex')}`;
-    if (!sample && !force && fs.existsSync(file) && fs.existsSync(`${file}.version`) && fs.readFileSync(`${file}.version`, 'utf8') === stamp) return file;
-    const teams = {}, avatars = {};
-    for (const code of [m.away, m.home]) {
-      const t = m.teams[code];
-      const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
-      teams[code] = rest;
-      const star = m.sides[code].star;
-      if (star) avatars[code] = poseFor(star.name);
-    }
-    const unseen = [m.away, m.home].filter((c) => m.sides[c].star && !avatars[c]);
-    if (unseen.length && config.robloxLookup !== false) {
-      const faces = await load('avatars.js').headshots(unseen.map((c) => ({ id: m.sides[c].star.id, name: m.sides[c].star.name })), { body: true });
-      unseen.forEach((c, i) => (avatars[c] = faces[i]));
-    }
-    await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars }, file, { avatars: false });
-    if (!sample) fs.writeFileSync(`${file}.version`, stamp);
-    return file;
+    if (!sample && !force && fs.existsSync(file) && fs.existsSync(`${file}.version`) && fs.readFileSync(`${file}.version`, 'utf8') === stamp) return Promise.resolve(file);
+    // The picture is public, so many people can ask for the same new one at once: they all wait for one drawing.
+    const key = `featured:${file}:${stamp}`;
+    if (inflight.has(key)) return inflight.get(key);
+    const job = (async () => {
+      const teams = {}, avatars = {};
+      for (const code of [m.away, m.home]) {
+        const t = m.teams[code];
+        const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+        teams[code] = rest;
+        const star = m.sides[code].star;
+        if (star) avatars[code] = poseFor(star.name);
+      }
+      const unseen = [m.away, m.home].filter((c) => m.sides[c].star && !avatars[c]);
+      if (unseen.length && config.robloxLookup !== false) {
+        const faces = await load('avatars.js').headshots(unseen.map((c) => ({ id: m.sides[c].star.id, name: m.sides[c].star.name })), { body: true });
+        unseen.forEach((c, i) => (avatars[c] = faces[i]));
+      }
+      await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars }, file, { avatars: false });
+      if (!sample) fs.writeFileSync(`${file}.version`, stamp);
+      return file;
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, job);
+    return job;
   }
 
   /** The two images of the weekly roundup: Players of the Week from these games, and the standings. */
