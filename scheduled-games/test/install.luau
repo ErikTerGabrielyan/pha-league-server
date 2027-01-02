@@ -17,6 +17,9 @@ assert(#sv.errors == 0, sv.errors[1])
 assert(SSS.LeagueSetup.Source == newSetup and SG.LeagueSetupUI.Client.Source == newClient, "patched source differs")
 assert(SSS.LeagueSetup.ScheduledGames.Source == module and SG.ScheduleBannerUI.Client and SSS.ArenaReport.VenueLink, "new scripts")
 assert(sv.service("ServerStorage").GameDirectorBackups["LeagueSetup_before_ScheduledGames_2027-01-02"].Source == setup, "backup")
+SSS.LeagueSetup.ScheduledGames.Source = "return 1"
+sv.exec(M.new("Script", "install", nil, {Source = install}))
+assert(#sv.errors == 0 and SSS.LeagueSetup.ScheduledGames.Source == module and SSS.LeagueSetup.Source == newSetup, "updating")
 print("-- the next errors are wanted: the live place, and a script it doesn't know")
 for _, x in {{81668714713302}, {5, "print('something else')"}} do
 	local s2, ss2 = place(x[1], x[2])

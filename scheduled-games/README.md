@@ -28,4 +28,6 @@ lune run test/install.luau <arena> <out>      # the installer, and that it refus
 lune run test/ui.luau <arena> <out> <pages>   # runs the real screens; test/shots.cjs takes their pictures
 ```
 
-`install.lua` is run once in Studio's command bar in a **copy** of the League Server. It refuses the live place and keeps the originals in `ServerStorage.GameDirectorBackups`.
+`install.lua` is run once in Studio's command bar in a **copy** of the League Server. It refuses the live place, updates a copy that has an earlier version, and keeps the originals in `ServerStorage.GameDirectorBackups`.
+
+Without the secret, or when the league server doesn't answer, everything works by hand as before. The SCHEDULE tab says which of the two it is, and players who were on their way to a game are told that they can wait.

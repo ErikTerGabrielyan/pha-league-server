@@ -186,6 +186,37 @@ test("the league server is down: everything still works by hand, and a game's se
 	M.run(40) eq(at(own, "ScheduleGameId"), "g1", "loaded once it's back") eq(at(sv, "ScheduleGameId"), "", "only there")
 end)
 
+test("no key, a wrong key, a broken or silent league server: a clear message, and a whole setup by hand", 20, function()
+	local function by(sv, words, what)
+		local r = sv.ask(sv.setup, sv.ref, "schedList")
+		yes(not r.ok and r.offline and r.err:find(words, 1, true) and r.err:find("other tabs", 1, true), what .. ": " .. tostring(r.err))
+		yes(#r.err <= 190, "fits on the tab: " .. r.err)
+		local l = sv.ask(sv.setup, sv.ref, "schedLoad", "g1")
+		yes(not l.ok and l.err:find(words, 1, true), "LOAD: " .. tostring(l.err))
+	end
+	local sv, studio, own = server("a", nil, {noKey = true, expectWarn = true}), server("s", nil, {studio = true}), server("b", "guid-g1", {noKey = true, expectWarn = true})
+	by(sv, "no key", "no key") by(studio, "Studio isn't connected", "Studio")
+	eq(#L.seen, 0, "nothing was sent")
+	local p = sv.join("HomeTip", 101, "Fans", {JoinData = {TeleportData = {fblGame = "g1"}}}) M.run(1)
+	yes(notice(p):find("can't be reached", 1, true) and not notice(p):find("key", 1, true), "players get the short version: " .. notice(p))
+	local t = server("c")
+	L.code, L.text = 401, "Missing or wrong X-FBL-Game-Key." by(t, "didn't accept", "wrong key")
+	L.code, L.text = 500, "Something went wrong" by(t, "(500)", "error")
+	L.code, L.text = 502, nil by(t, "(502)", "restarting")
+	L.code, L.text = 200, nil by(t, "can't read", "an empty answer")
+	L.code = nil L.down = true by(t, "didn't answer", "silent") L.down = false
+	M.run(11) yes(t.ask(t.setup, t.ref, "schedList").ok, "works again by itself")
+	-- without a key a whole game can be set up and started by hand, also in a game's own server
+	for _, x in {sv, own} do
+		ok(x.ask(x.setup, x.ref, "setTeams", {Home = {key = "Philadelphia", kit = 1}, Away = {key = "Northern", kit = 1}}), "teams")
+		if x == sv then x.p.HomeTip = p join(x, "HomeLeft", "HomeRight", "HomeGK", "AwayTip", "AwayLeft", "AwayRight", "AwayGK") else join(x, "HomeTip", "HomeLeft", "HomeRight", "HomeGK", "AwayTip", "AwayLeft", "AwayRight", "AwayGK") end
+		for n in x.p do ok(x.ask(x.setup, x.ref, "move", PEOPLE[n], n:sub(1, 4)), "move") end
+		for _, side in {"Home", "Away"} do ok(x.ask(x.setup, x.ref, "setManager", side, PEOPLE[side .. "Tip"]), "manager") M.run(1) lineup(x, side, side .. "Tip") end
+		M.run(1)
+		ok(x.ask(x.setup, x.ref, "startGame", true), "start") M.run(2) eq(at(x, "LeagueState"), "countdown", "started by hand")
+	end
+end)
+
 test("too early, a failed trip, and staff", 180, function()
 	local fails = 0
 	local sv = server("a", nil, {expectWarn = true, teleport = function(sv, p) if p.Name == "Unlucky" then fails += 1 error("HTTP 500", 0) end end})

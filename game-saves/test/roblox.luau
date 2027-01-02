@@ -294,7 +294,7 @@ function M.server(opts)
 	service("HttpService")._p.JSONEncode = function(_, v) return serde.encode("json", v) end
 	services.HttpService._p.JSONDecode = function(_, v) return serde.decode("json", v) end
 	services.HttpService._p.GenerateGUID = function() seq += 1 return string.format("%08x-guid", seq * 7919) end
-	services.HttpService._p.GetSecret = function() if opts.league then return "key" end error("no secret", 0) end
+	services.HttpService._p.GetSecret = function() if opts.league and not opts.noKey then return "key" end error("no secret", 0) end
 	services.HttpService._p.RequestAsync = function(_, req) -- opts.league(path, body, server) answers as the league server: status, table
 		wait_(0.2)
 		local status, body = opts.league(req.Url:match("^https://[^/]+(.*)$"), serde.decode("json", req.Body), sv)

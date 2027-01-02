@@ -29,6 +29,7 @@ local function one(id)
 end
 local function answer(path, b)
 	if L.down then return nil end
+	if L.code then return L.code, L.text and {error = "x", message = L.text} or {} end
 	table.insert(L.seen, {path = path, body = b})
 	local function no(code, text) return code, {error = "x", message = text} end
 	if path == "/v1/venues/beat" then table.insert(L.beats, b) return 200, {ok = true} end
