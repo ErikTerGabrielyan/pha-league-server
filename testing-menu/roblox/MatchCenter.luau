@@ -94,8 +94,8 @@ function Center.make(gui, say)
 		local chip = round(box(r, 12, y, 50, 26, c), 6)
 		make("UIStroke", { Thickness = 1.5, Color = color(t.color2, WHITE), Transparency = .2 }, chip)
 		words(chip, 0, 0, 50, 26, 14, BOLD, onto(c), MID, t.id)
-		words(r, 74, y, score and 180 or 212, 26, 17, BOLD, WHITE, LEFT, t.name)
-		if score then words(r, 256, y, 38, 26, 20, ITALIC, YEL, RIGHT, tostring(score)) end
+		words(r, 72, y, score and 190 or 214, 26, #t.name > 22 and 14 or score and 16 or 17, BOLD, WHITE, LEFT, t.name)
+		if score then words(r, 264, y, 34, 26, 20, ITALIC, YEL, RIGHT, tostring(score)) end
 	end
 	local function game(g, now)
 		local r = row(ROW)
