@@ -68,6 +68,33 @@ do
 	ok(sv.ask(sv.setup, sv.ref, "scrimStop", "end"), "end") A.to(sv, "WaitingForPlayers", 30) M.run(2) both(sv, "home", "away", "the next one")
 	clean(sv) print("ok   games by hand, and free scrimmages")
 end
+-- the old jersey chat commands: what Workspace.JerseyCommands.homeawayc does with "!away"
+do
+	local _, sv = start(30)
+	W.everyone(sv)
+	local fan = sv.join("Watcher", 777, "Fans") M.run(3)
+	local OLD = "http://www.roblox.com/asset/?id=3273911437"
+	local function command(p)
+		M.as(sv, function()
+			for _, c in {"Shirt", "Pants"} do if not p.Character:FindFirstChildOfClass(c) then M.new(c, c, p.Character, {}) end end
+			p.Character:FindFirstChildOfClass("Shirt").ShirtTemplate = OLD
+			p.Character:FindFirstChildOfClass("Pants").PantsTemplate = OLD
+		end)
+		M.run(0.2)
+		return p.Character:FindFirstChildOfClass("Shirt").ShirtTemplate == OLD and p.Character:FindFirstChildOfClass("Pants").PantsTemplate == OLD
+	end
+	W.load(sv, "g1") M.run(2)
+	local function right(p, side) local k = sv.TM.KitOverride[side] eq(p.Character:FindFirstChildOfClass("Shirt").ShirtTemplate, "rbxassetid://" .. k.shirt, "shirt") eq(p.Character:FindFirstChildOfClass("Pants").PantsTemplate, "rbxassetid://" .. k.pants, "pants") end
+	yes(not command(sv.p.HomeTip), "set up: no") right(sv.p.HomeTip, "Home") yes(not command(sv.p.AwayTip), "set up: no") right(sv.p.AwayTip, "Away")
+	yes(command(fan), "a fan may")
+	M.as(sv, function() sv.p.HomeTip:LoadCharacter() end) M.run(3) yes(not command(sv.p.HomeTip), "after a respawn") right(sv.p.HomeTip, "Home")
+	W.lineup(sv, "Home", "PhiOwner") W.lineup(sv, "Away", "EdmOwner") ok(sv.ask(sv.setup, sv.ref, "startGame"), "start") A.to(sv, "Live", 120)
+	yes(not command(sv.p.AwayTip), "playing: no") right(sv.p.AwayTip, "Away") yes(command(fan), "a fan may")
+	local _, s = start(30)
+	W.everyone(s) W.load(s, "g1") ok(s.ask(s.setup, s.ref, "schedUnload"), "unload") ok(s.ask(s.setup, s.ref, "setSeason", "Scrimmage"), "season") M.run(2)
+	sv = s yes(command(s.p.HomeTip), "a scrimmage: yes")
+	clean(s) print("ok   the old chat commands change nobody in a league game")
+end
 -- the installer
 local function read(p) return M.read(process.args[2] .. "/" .. p) end
 local ON = process.args[3]
@@ -76,14 +103,16 @@ local function place(id, banner)
 	local SSS, SG = sv.service("ServerScriptService"), sv.service("StarterGui")
 	local setup = M.new("Script", "LeagueSetup", SSS, {Source = M.read(ON .. "/LeagueSetup.luau"), Enabled = true})
 	M.new("ModuleScript", "ScheduledGames", setup, {Source = M.read("../scheduled-games/ScheduledGames.luau")})
-	M.new("Script", "Main", M.new("Folder", "GameDirector", SSS), {Source = M.read(ON .. "/Main.luau"), Enabled = true})
+	local GD = M.new("Folder", "GameDirector", SSS)
+	M.new("Script", "Main", GD, {Source = M.read(ON .. "/Main.luau"), Enabled = true})
+	M.new("ModuleScript", "TeamManager", GD, {Source = M.read(process.args[1] .. "/ServerScriptService/GameDirector/TeamManager.luau")})
 	M.new("LocalScript", "Client", M.new("ScreenGui", "LeagueSetupUI", SG), {Source = M.read(ON .. "/Client.luau"), Enabled = true})
 	sv.exec(M.new("Script", "install", nil, {Source = read("install.lua")}))
 	return sv, SSS, SG
 end
 local sv, SSS, SG = place(5)
 eq(#sv.errors, 0, "installer " .. tostring(sv.errors[1]))
-yes(SSS.LeagueSetup.Source == read("LeagueSetup.luau") and SSS.LeagueSetup.ScheduledGames.Source == read("ScheduledGames.luau") and SSS.GameDirector.Main.Source == read("Main.luau") and SG.LeagueSetupUI.Client.Source == read("Client.luau"), "installed source differs")
+yes(SSS.LeagueSetup.Source == read("LeagueSetup.luau") and SSS.LeagueSetup.ScheduledGames.Source == read("ScheduledGames.luau") and SSS.GameDirector.Main.Source == read("Main.luau") and SSS.GameDirector.TeamManager.Source == read("TeamManager.luau") and SG.LeagueSetupUI.Client.Source == read("Client.luau"), "installed source differs")
 sv.exec(M.new("Script", "install", nil, {Source = read("install.lua")})) eq(#sv.errors, 0, "twice")
 local live, s2 = place(81668714713302) yes(#live.errors == 1 and s2.LeagueSetup.Source == M.read(ON .. "/LeagueSetup.luau"), "the live place")
 print("ok   installer (the error above is wanted)")

@@ -45,6 +45,29 @@ local function dressTeams(fresh) -- puts back a uniform that isn't allowed. fres
 	local d = director()
 	if d and d.applyLeagueTeams then task.spawn(d.applyLeagueTeams) end
 end
+-- The old jersey chat commands (Workspace.JerseyCommands: !home, !away and the old teams) change the shirt of whoever types
+-- them. In a league game, from the moment its teams are set, a player on Home or Away gets the team's uniform straight back.
+local function guard(p, char)
+	local function check()
+		local side = teamOf(p)
+		if (side ~= "Home" and side ~= "Away") or folder:GetAttribute("Season") == "Scrimmage" or (folder:GetAttribute(side .. "Team") or "") == "" then return end
+		local shirt, pants, kit = char:FindFirstChildOfClass("Shirt"), char:FindFirstChildOfClass("Pants"), TM.kitFor(side)
+		if p.Character ~= char or not shirt or not pants or not kit then return end
+		if shirt.ShirtTemplate ~= "rbxassetid://" .. kit.shirt or pants.PantsTemplate ~= "rbxassetid://" .. kit.pants then TM.applyKit(p) end
+	end
+	local function watch(c)
+		if not (c:IsA("Shirt") or c:IsA("Pants")) then return end
+		c:GetPropertyChangedSignal(c:IsA("Shirt") and "ShirtTemplate" or "PantsTemplate"):Connect(function() task.defer(check) end)
+	end
+	char.ChildAdded:Connect(watch)
+	for _, c in ipairs(char:GetChildren()) do watch(c) end
+end
+local function guardPlayer(p)
+	p.CharacterAdded:Connect(function(char) guard(p, char) end)
+	if p.Character then guard(p, p.Character) end
+end
+Players.PlayerAdded:Connect(guardPlayer)
+for _, p in ipairs(Players:GetPlayers()) do guardPlayer(p) end
 local function canStart()
 ]]},
 		{[[local function beginCountdown(by)
@@ -92,6 +115,12 @@ local function canStart()
 	local function publish()
 		jerseys()
 		if not cur then
+]]},
+	},
+	TeamManager = {
+		{[[TeamManager.applyKit = applyKit
+]], [[TeamManager.applyKit = applyKit
+TeamManager.kitFor = kitFor -- (LeagueSetup puts a changed shirt back)
 ]]},
 	},
 	Main = { -- a color rush is used as soon as GameDirector.Jerseys has one ("colorrush")

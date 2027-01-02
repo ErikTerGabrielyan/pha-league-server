@@ -1,6 +1,6 @@
 -- League jerseys follow the schedule, in a TEST COPY of the League Server (v187 or later: it needs scheduled games).
 -- Run once in Studio's Edit mode (command bar). It checks everything first and changes nothing if a script isn't what it
--- expects. It doesn't touch ScheduleBannerUI. Originals go in ServerStorage.GameDirectorBackups.
+-- expects. It doesn't touch ScheduleBannerUI or Workspace.JerseyCommands. Originals go in ServerStorage.GameDirectorBackups.
 assert(game.PlaceId ~= 81668714713302, "this is the live League Server: not here")
 local TAG = "_before_Jerseys_2027-01-02"
 local SSS, SS, SG = game:GetService("ServerScriptService"), game:GetService("ServerStorage"), game:GetService("StarterGui")
@@ -8,8 +8,9 @@ local P = (function()
 --RULES--
 end)()
 local setup = SSS.LeagueSetup
-local where = {LeagueSetup = setup, ScheduledGames = assert(setup:FindFirstChild("ScheduledGames"), "scheduled games aren't in this copy"), Main = SSS.GameDirector.Main, Client = SG.LeagueSetupUI.Client}
-if setup.Source:find("JERSEY_STYLE", 1, true) then return "already installed" end
+local where = {LeagueSetup = setup, ScheduledGames = assert(setup:FindFirstChild("ScheduledGames"), "scheduled games aren't in this copy"), Main = SSS.GameDirector.Main, TeamManager = SSS.GameDirector.TeamManager, Client = SG.LeagueSetupUI.Client}
+if setup.Source:find("guardPlayer", 1, true) then return "already installed" end
+assert(not setup.Source:find("JERSEY_STYLE", 1, true), "the first jerseys-install.lua is in this copy: start from a copy without it")
 local new = {}
 for name, list in P do
 	local s = where[name].Source:gsub("\r\n", "\n")
@@ -31,4 +32,4 @@ for name, s in new do
 	b.Parent = store
 	where[name].Source = s
 end
-return "installed: jerseys. Old !home / !away chat commands in this place: " .. (workspace:FindFirstChild("JerseyCommands") and "YES, they may let players change shirts" or "none")
+return "installed: jerseys"

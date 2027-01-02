@@ -5,7 +5,7 @@ local luau = require("@lune/luau")
 local process = require("@lune/process")
 local P = require("./rules")
 local out, on = process.args[2], process.args[3]
-local files = {LeagueSetup = on .. "/LeagueSetup.luau", Main = on .. "/Main.luau", Client = on .. "/Client.luau", ScheduledGames = "../scheduled-games/ScheduledGames.luau"}
+local files = {TeamManager = process.args[1] .. "/ServerScriptService/GameDirector/TeamManager.luau", LeagueSetup = on .. "/LeagueSetup.luau", Main = on .. "/Main.luau", Client = on .. "/Client.luau", ScheduledGames = "../scheduled-games/ScheduledGames.luau"}
 for name, list in P do
 	local s = fs.readFile(files[name]):gsub("\r\n", "\n")
 	for _, p in list do
