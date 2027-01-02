@@ -69,6 +69,7 @@
   .folk b { display: block; height: 27px; font: 800 24px/27px "Barlow"; color: #fff; white-space: nowrap; }
   .folk b span { display: inline-block; transform-origin: center; }
   .folk small { font: 700 20px/1 "Barlow"; color: #c9ccd2; }
+  .folk small svg { width: 20px; height: 20px; margin-right: 5px; vertical-align: -3px; }
 </style></head>
 <body><div id="card"></div>
 <script src="lib.js"></script>
@@ -107,9 +108,7 @@ const LOOKS = {
 const picture = (src) => { const other = hot === main ? second : main; return `<div style="background:${mix(hot, PAPER, .15)}"></div><img src="${E(src)}"><i style="background:${mix(other, INK, .7)}"></i>`; };
 const background = LOOKS[d.background] ? LOOKS[d.background]() : d.background?.src ? picture(d.background.src) : LOOKS.slash();
 
-const STAR = "M19 2l5.2 11.4 12.3 1.4-9.2 8.3 2.6 12.3L19 29.2 8.1 35.4l2.6-12.3-9.2-8.3 12.3-1.4z";
-const star = (part) => `<svg viewBox="0 0 38 38"><path d="${STAR}" fill="#4a4a4a"/><path d="${STAR}" fill="${hot}" style="clip-path:inset(0 ${100 - part * 100}% 0 0)"/></svg>`;
-const rating = (n) => (n == null ? `<div class="stars"><em>Not rated yet</em></div>` : `<div class="stars">${[0, 1, 2, 3, 4].map((i) => star(Math.max(0, Math.min(1, n - i)))).join("")}<span>${Number(n)}</span></div>`);
+const rating = (n) => (n == null ? `<div class="stars"><em>Not rated yet</em></div>` : `<div class="stars">${FBL.stars(n, hot)}<span>${Number(n)}</span></div>`);
 const nobody = `<svg viewBox="0 0 200 200"><path d="M30 200v-30q0-36 38-36h64q38 0 38 36v30zM64 34h72q10 0 10 10v66q0 10-10 10H64q-10 0-10-10V44q0-10 10-10z" fill="#8a8e95"/></svg>`;
 const say = d.note ? `<div class="say"><p>${E(d.note)}</p></div>` : `<div class="say"><p>${d.kind === "lfp" ? "Free agents, tell them you're interested" : "Open to offers from every team"}</p></div>`;
 const fitted = (s, cls) => `<div class="${cls}"><span data-fit>${E(s)}</span></div>`;
@@ -131,7 +130,7 @@ function player() {
     </div>${say}`;
 }
 function team() {
-  const folk = (p, boss) => `<div class="folk ${boss ? "boss" : ""}"><div>${p.face ? `<img src="${E(p.face)}">` : nobody}</div><p><b><span data-fit>${E(p.name)}</span></b><small>${boss ? E(p.role || "Owner") : p.stars == null ? "Player" : "★ " + p.stars}</small></p></div>`;
+  const folk = (p, boss) => `<div class="folk ${boss ? "boss" : ""}"><div>${p.face ? `<img src="${E(p.face)}">` : nobody}</div><p><b><span data-fit>${E(p.name)}</span></b><small>${boss ? E(p.role || "Owner") : p.stars == null ? "Player" : FBL.star(1, hot) + Number(p.stars)}</small></p></div>`;
   return `<div class="plate"></div>
     <div class="club"><div class="mark">${t.logoUrl ? `<img src="${E(t.logoUrl)}">` : `<b>${E(t.code)}</b>`}</div>
       <div class="city">${E(t.city || "")}</div>${fitted(t.name, "big")}

@@ -197,5 +197,11 @@ const FBL = (() => {
   }
   const _ready = () => document.fonts.ready.then(() => { window.__RENDERED__ = true; });
 
-  return { keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
+  // A rating star, drawn: the fonts here are Latin only and the server has no others, so a typed star comes out as an empty
+  // box. part is how much of it is filled, 0 to 1. Its size comes from the template's CSS.
+  const STAR = "M19 2l5.2 11.4 12.3 1.4-9.2 8.3 2.6 12.3L19 29.2 8.1 35.4l2.6-12.3-9.2-8.3 12.3-1.4z";
+  const star = (part = 1, on = "currentColor", off = "#4a4a4a") => `<svg viewBox="0 0 38 38">${part < 1 ? `<path d="${STAR}" fill="${off}"/>` : ""}<path d="${STAR}" fill="${on}" style="clip-path:inset(0 ${100 - part * 100}% 0 0)"/></svg>`;
+  const stars = (n, on, off) => [0, 1, 2, 3, 4].map((i) => star(Math.max(0, Math.min(1, n - i)), on, off)).join("");
+
+  return { star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
 })();

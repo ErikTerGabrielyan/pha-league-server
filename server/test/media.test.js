@@ -205,3 +205,11 @@ test('draft picks get a card with the team, owner and the player\'s profile, pos
     [config.mediaChannelId, config.mediaDraftChannelId, config.mediaDraftRounds] = old;
   }
 });
+
+test('the graphics never type a symbol their Latin-only fonts lack: the server would draw an empty box', () => {
+  const dir = new URL('../media/templates/', import.meta.url);
+  for (const f of fs.readdirSync(dir)) {
+    const odd = fs.readFileSync(new URL(f, dir), 'utf8').match(/[\u2190-\u2bff\u{1f000}-\u{1faff}]|&star|&#9733|\\u26/gu);
+    assert.equal(odd, null, `${f} types ${odd}. Draw it instead, like FBL.star()`);
+  }
+});
