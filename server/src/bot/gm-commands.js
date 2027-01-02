@@ -1,6 +1,7 @@
 // /gm: what a team's owner and coaches can do from Discord. Same rules and same offers as the Front Office place,
 // so an offer made here can be answered there and the other way round.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder } from 'discord.js';
+import { claimText } from '../free-agency.js';
 import { LeagueError } from '../league.js';
 import { theme } from './theme.js';
 import { startTrade, tradeStep } from './gm-pickers.js';
@@ -92,7 +93,7 @@ export async function handleGm(interaction, { office, league, linking, logos = n
       let id;
       if (typed) {
         // Picked from the list it's an ID. Typed by hand it's a name.
-        const free = (await office.freeAgents()).find((f) => f.robloxUserId === typed || f.name.toLowerCase() === typed.trim().toLowerCase());
+        const free = (await office.freeAgents({ viewer: actor.robloxUserId })).find((f) => f.robloxUserId === typed || f.name.toLowerCase() === typed.trim().toLowerCase());
         if (!free) throw new LeagueError('bad_player', `${typed} isn't a free agent with a linked Discord account.`);
         id = free.robloxUserId;
       } else if (member) {
@@ -103,6 +104,10 @@ export async function handleGm(interaction, { office, league, linking, logos = n
       const { content, components } = await offerOrAsk(office, { team, robloxUserId: id, role: opt('role') ?? 'P', actor });
       return say(content, { components });
     }
+    if (sub === 'claim') {
+      return say(claimText(await office.freeAgency.claim({ team, player: opt('player'), choice: interaction.options.getInteger('choice'), release: opt('release'), actor })));
+    }
+    if (sub === 'claims') return say('', await claimList(office, team, actor));
     if (sub === 'trade') {
       const pick = async (names) => Promise.all(names.map(opt).filter(Boolean).map((n) => rosterId(league, n)));
       const give = await pick(['give', 'give2', 'give3']);
@@ -144,6 +149,17 @@ export async function handleGm(interaction, { office, league, linking, logos = n
   }
 }
 
+/** A team's waiver claims, with a button to take each one back. */
+async function claimList(office, team, actor) {
+  const list = (await office.freeAgency.claims(team, actor)).slice(0, 25);
+  if (!list.length) return { content: 'You have no claims in. When waivers are open, use `/gm claim`.', embeds: [], components: [] };
+  const embed = new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  YOUR CLAIMS` }).setFooter({ text: 'Only your team sees this' })
+    .setDescription(list.map((c) => `**${c.choice}.** ${c.name} · ${starText(c.stars)} · ${c.position}${c.release ? ` · releases ${c.release} if you need the room` : ''} · settled <t:${Math.floor(c.closesAt / 1000)}:R>`).join('\n'));
+  const rows = [];
+  for (let i = 0; i < list.length; i += 5) rows.push(new ActionRowBuilder().addComponents(list.slice(i, i + 5).map((c) => new ButtonBuilder().setCustomId(`gm:unclaim:${c.id}:${team}`).setLabel(`Take back ${c.choice}`).setStyle(ButtonStyle.Secondary))));
+  return { content: '', embeds: [embed], components: rows };
+}
+
 function withdrawButton(id, prefix = '') {
   return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`gm:withdraw:${id}`).setLabel(`${prefix}Withdraw`).setStyle(ButtonStyle.Secondary));
 }
@@ -157,6 +173,10 @@ export async function handleGmButton(interaction, { office, linking, logos = nul
     if (what === 'release') {
       const r = await office.releasePlayer({ robloxUserId: id, actor });
       return interaction.update({ content: `**${r.transaction.player}** was released.`, components: [], embeds: [] });
+    }
+    if (what === 'unclaim') {
+      await office.freeAgency.unclaim({ team, player: id, actor });
+      return interaction.update(await claimList(office, team, actor));
     }
     if (what === 'drop') return interaction.update({ content: signed(await office.offerSign({ team, robloxUserId: id, role, release: interaction.values, actor })), components: [], allowedMentions: { parse: [] } });
     if (['trade', 'give', 'get', 'tsend'].includes(what)) return interaction.update({ ...(await tradeStep(office, interaction, actor)), allowedMentions: { parse: [] } });
@@ -188,11 +208,13 @@ export async function gmAutocomplete(interaction, { office, league, linking }) {
       .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.primetime ? ' · primetime' : ''}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
   } else if (focused.name === 'player' && interaction.commandName === 'gm' && interaction.options.getSubcommand() === 'sign') {
     const { number: season } = await league.currentSeason();
-    const found = (await office.freeAgents()).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 25);
+    const found = (await office.freeAgents({ viewer: (await whoIs(interaction, linking)).robloxUserId })).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 25);
     choices = await Promise.all(found.map(async (f) => ({ name: `${f.name} · ${starText(await league.lastStars(season, f.name))}`, value: f.robloxUserId })));
+  } else if (focused.name === 'player' && interaction.commandName === 'gm' && interaction.options.getSubcommand() === 'claim') {
+    choices = (await office.freeAgency.status()).players.filter((p) => p.closesAt).map((p) => ({ name: `${p.name} · ${starText(p.stars)} · ${p.position}`, value: p.id }));
   } else {
     const { number: season } = await league.currentSeason();
-    const own = /^give|^player$/.test(focused.name);
+    const own = /^give|^player$|^release$/.test(focused.name);
     choices = (await league.activeRoster(season))
       .filter((r) => mine.includes(r.team) === own && r.role !== 'OWN')
       .map((r) => ({ name: `${r.name} · ${r.team}${r.stars === null ? '' : ` · ${r.stars}★`}`, value: r.name }));

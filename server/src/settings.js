@@ -71,7 +71,11 @@ export function createSettings(db) {
   };
   const setMoveBars = async (patch) => set('move_bars', { ...(await moveBars()), ...patch });
 
-  return { teamLogos, setTeamLogos, writers, setWriters, moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  /** Our own verification (src/bot/verification.js). role and remove are role IDs. */
+  const verification = async () => ({ on: false, role: '', remove: '', nicknames: true, ...(await get('verification')) });
+  const setVerification = async (patch) => set('verification', { ...(await verification()), ...patch });
+
+  return { verification, setVerification, teamLogos, setTeamLogos, writers, setWriters, moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */

@@ -74,7 +74,7 @@ if (config.advancedStats) {
   // New games are also worked out when somebody looks. This saves them even if nobody does.
   setInterval(() => analytics.sync().catch((err) => console.error(`[analytics] ${err.message}`)), 10 * 60_000).unref();
 }
-const app = createApi({ analytics, testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media, featured });
+const app = createApi({ analytics, testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), signupStatus: signups.status, onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media, featured });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
@@ -82,6 +82,7 @@ app.listen(config.port, () => {
 });
 
 backups.startDaily();
+office.freeAgency.start();
 
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');

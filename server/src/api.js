@@ -37,12 +37,16 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, analytics = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, analytics = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), signupStatus = async () => null, onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
-  app.get('/health', (_req, res) => res.json({ ok: true, service: 'fbl-league-server', ...status() }));
+  // signups: so whoever updates the server can wait while people are signing up. A database problem must not fail the health check.
+  app.get('/health', async (_req, res) => {
+    const open = await signupStatus().catch(() => null);
+    res.json({ ok: true, service: 'fbl-league-server', ...status(), ...(open ? { signups: open } : {}) });
+  });
 
   const v1 = express.Router();
   v1.use((req, res, next) => {

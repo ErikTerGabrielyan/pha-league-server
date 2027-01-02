@@ -11,6 +11,7 @@ import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
 import { linkElsewhere } from './link-channel.js';
+import { handleMyRoles, handleVerification, nameMember, verifyMember } from './verification.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
 import { handleMoveBars, setUpBars } from './move-bars.js';
@@ -35,7 +36,8 @@ import { handleLogos } from './logo-commands.js';
 import { createReveals } from '../owner-reveal.js';
 import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.js';
 import { handleHistory } from './history-commands.js';
-import { handleSignups } from './signup-commands.js';
+import { freeAgencyAutocomplete, handleFreeAgency, handleFreeAgencyButton, handleWaivers, wireFreeAgency } from './free-agency-commands.js';
+import { handleSignups, handleSignupsButton } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
 import { handleGuides, refreshGuides } from './guides.js';
 import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
@@ -57,12 +59,11 @@ function errorEmbed(err) {
     .setFooter({ text: theme.footer });
 }
 
-async function applyMemberUpdates(interaction, link, league, logger) {
+async function applyMemberUpdates(interaction, link, league, logger, settings) {
   const notes = [];
   const member = interaction.member;
   if (!member || !interaction.guild) return notes;
   const guild = interaction.guild;
-  const me = guild.members.me;
 
   const roleNames = [config.linkedRoleName];
   if (link.linkType === 'main') {
@@ -86,20 +87,8 @@ async function applyMemberUpdates(interaction, link, league, logger) {
     }
   }
 
-  if (config.setNickname && link.linkType === 'main') {
-    if (member.id === guild.ownerId) {
-      notes.push("Discord doesn't let bots rename the server owner");
-    } else if (me && member.roles.highest.position >= me.roles.highest.position) {
-      notes.push("Couldn't set your nickname (your role is above the bot's)");
-    } else {
-      try {
-        await member.setNickname(link.robloxUsername, `${config.leagueShort} account link`);
-      } catch (e) {
-        logger.warn('[bot] could not set nickname:', e.message);
-        notes.push("Couldn't set your nickname");
-      }
-    }
-  }
+  if (config.setNickname && link.linkType === 'main') notes.push(...(await nameMember(guild, member, link, logger)));
+  notes.push(...(await verifyMember(guild, member, link, { settings, logger })));
   return notes;
 }
 
@@ -148,7 +137,7 @@ export async function handleLink(interaction, linking) {
   }
 }
 
-export async function handleLinkButton(interaction, linking, league, logger) {
+export async function handleLinkButton(interaction, linking, league, logger, settings = null) {
   if (interaction.customId === 'link:no') return interaction.update({ content: 'Nothing was linked.', embeds: [], components: [] });
   await interaction.deferUpdate();
   try {
@@ -158,7 +147,7 @@ export async function handleLinkButton(interaction, linking, league, logger) {
       code: interaction.customId.split(':')[2],
     });
     const [notes, headshot] = await Promise.all([
-      alreadyLinked ? [] : applyMemberUpdates(interaction, link, league, logger),
+      alreadyLinked ? [] : applyMemberUpdates(interaction, link, league, logger, settings),
       robloxHeadshot(link.robloxUserId),
     ]);
     const embed = new EmbedBuilder()
@@ -337,6 +326,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
         else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && interaction.commandName === 'reminders') await reminderAutocomplete(interaction, { office, league, db });
         else if (interaction.commandName === 'delete-season') await deleteSeasonAutocomplete(interaction, { seasonDelete });
+        else if (interaction.commandName === 'waivers' && office) await freeAgencyAutocomplete(interaction, { office });
         else if (interaction.commandName === 'portal') await portalBot?.autocomplete(interaction);
         else if (interaction.commandName === 'trade-block') await blockBot?.autocomplete(interaction);
         else if (office && (['gm', 'lfp'].includes(interaction.commandName) || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
@@ -363,7 +353,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       }
     }
     if (interaction.isButton() && interaction.customId.startsWith('link:')) {
-      return handleLinkButton(interaction, linking, league, logger).catch((err) => {
+      return handleLinkButton(interaction, linking, league, logger, settings).catch((err) => {
         logger.error('[bot] link button failed', err);
         return interaction.followUp({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       });
@@ -371,6 +361,16 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (interaction.isButton() && interaction.customId.startsWith('writer:') && writers) {
       return handleWriterButton(interaction, { writers }).catch((err) => {
         logger.error('[bot] writer button failed', err);
+        const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
+        return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
+      });
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('fa:') && office) {
+      return handleFreeAgencyButton(interaction, { office }).catch((err) => logger.error('[bot] free agency button failed', err));
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('signups:') && settings && league) {
+      return handleSignupsButton(interaction, { signups: createSignups({ db, settings }), settings, league }).catch((err) => {
+        logger.error('[bot] signups button failed', err);
         const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
         return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
       });
@@ -417,6 +417,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'link') return await handleLink(interaction, linking);
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
+      if (interaction.commandName === 'myroles') return await handleMyRoles(interaction, { linking, league, settings, logger });
+      if (interaction.commandName === 'verification' && settings) return await handleVerification(interaction, { settings, db, logger });
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
       if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league, linking });
       if (interaction.commandName === 'delete-season' && seasonDelete) return await handleDeleteSeason(interaction, { seasonDelete });
@@ -441,6 +443,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'writers' && settings) return await handleWriters(interaction, { writers, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
+      if (interaction.commandName === 'free-agency' && office) return await handleFreeAgency(interaction, { office });
+      if (interaction.commandName === 'waivers' && office) return await handleWaivers(interaction, { office, league });
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
       if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
       if (interaction.commandName === 'cap') {
@@ -454,7 +458,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
       if (leagueHandler) {
-        await leagueHandler(interaction, { linking, league, media, settings, guard });
+        await leagueHandler(interaction, { linking, league, media, settings, guard, office });
         office?.announce('transaction', { kind: 'staff' }); // posted already; the Transfer Portal and trade block still have to look
         return;
       }
@@ -480,6 +484,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     return startBot({ linking, league, db, office, backups, media, desk, writers, stars, portal, block, analytics, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, logos, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
+  if (office) wireFreeAgency(client, { office, league, linking, logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
   writers?.start(client, writerPosts(client, writers));

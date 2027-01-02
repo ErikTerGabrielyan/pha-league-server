@@ -72,7 +72,8 @@ export const commandDefinitions = [
         .addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' })
     )
     .addStringOption((o) => o.setName('release').setDescription('Who the team releases if this would put it over the star cap').setAutocomplete(true))
-    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
+    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap'))
+    .addBooleanOption((o) => o.setName('skip_waivers').setDescription('Sign somebody who joined after the draft and is on waivers')),
 
   new SlashCommandBuilder()
     .setName('release')
@@ -247,6 +248,16 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('role').setDescription('Default: player').addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' }))
         .addStringOption(myTeamOption)
     )
+    .addSubcommand((s) =>
+      s
+        .setName('claim')
+        .setDescription('Claim a player who is on waivers. Only your team sees it')
+        .addStringOption((o) => o.setName('player').setDescription('Who you want').setRequired(true).setAutocomplete(true))
+        .addIntegerOption((o) => o.setName('choice').setDescription('1 = the player you want most (default: after your other claims)').setMinValue(1).setMaxValue(25))
+        .addStringOption((o) => o.setName('release').setDescription('Who to release if you need the cap room').setAutocomplete(true))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) => s.setName('claims').setDescription('See your waiver claims, or take one back').addStringOption(myTeamOption))
     .addSubcommand((s) =>
       s
         .setName('trade')
@@ -538,6 +549,30 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' }, { name: 'Only players who signed up', value: 'signups' })),
 
   new SlashCommandBuilder()
+    .setName('free-agency')
+    .setDescription('Staff: release everyone who was not drafted into free agency')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('open').setDescription('After the draft: see who would be released, then press the button'))
+    .addSubcommand((s) => s.setName('status').setDescription('Is free agency open, and who is on waivers'))
+    .addSubcommand((s) => s.setName('close').setDescription('Undo it, if you opened it too early')),
+
+  new SlashCommandBuilder()
+    .setName('waivers')
+    .setDescription('Players who joined after the draft')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('list').setDescription('Who is on waivers, and the order teams pick in'))
+    .addSubcommand((s) => s.setName('open').setDescription('Staff: let teams put in claims now. It happens by itself in the waiver week'))
+    .addSubcommand((s) =>
+      s
+        .setName('settings')
+        .setDescription('Staff: change the week claims open and how long they stay open')
+        .addIntegerOption((o) => o.setName('week').setDescription('Week of the season').setMinValue(1).setMaxValue(52))
+        .addIntegerOption((o) => o.setName('hours').setDescription('How long teams have to claim a player').setMinValue(1).setMaxValue(336))
+    )
+    .addSubcommand((s) => s.setName('clear').setDescription('Staff: let a player skip waivers and sign anywhere').addStringOption((o) => o.setName('player').setDescription('Who').setRequired(true).setAutocomplete(true))),
+
+  new SlashCommandBuilder()
     .setName('history')
     .setDescription("Staff: count an old Roblox account's stats toward a player's new account")
     .setContexts(InteractionContextType.Guild)
@@ -572,7 +607,9 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
-    ),
+    )
+    .addSubcommand((s) => s.setName('clear').setDescription('Empty the whole list (asks first, and can be undone)'))
+    .addSubcommand((s) => s.setName('undo-clear').setDescription('Put back the list that was cleared last')),
 
   new SlashCommandBuilder()
     .setName('cap')
@@ -639,3 +676,25 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());
 if (config.advancedStats) commandDefinitions.push(...ANALYTICS_COMMANDS);
+if (config.leagueShort === 'FBL') {
+  commandDefinitions.push(
+    ...[
+      new SlashCommandBuilder()
+        .setName('myroles')
+        .setDescription('Already linked? Get your roles back, for example after you left and came back')
+        .setContexts(InteractionContextType.Guild),
+      new SlashCommandBuilder()
+        .setName('verification')
+        .setDescription('Staff: let /link give the verified role and nickname')
+        .setContexts(InteractionContextType.Guild)
+        .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+        .addSubcommand((s) => s.setName('status').setDescription('Is it on, and is anything in the way'))
+        .addSubcommand((s) => s.setName('on').setDescription('Start giving the role to everyone who links')
+          .addRoleOption((o) => o.setName('role').setDescription('The verified role').setRequired(true))
+          .addRoleOption((o) => o.setName('remove').setDescription('A role to take off, if new members get an unverified one'))
+          .addBooleanOption((o) => o.setName('nicknames').setDescription('Set nicknames to Roblox names. Default: yes')))
+        .addSubcommand((s) => s.setName('catch-up').setDescription('Give the role to everyone who linked before'))
+        .addSubcommand((s) => s.setName('off').setDescription('Stop. Nobody loses a role')),
+    ].map((c) => c.toJSON())
+  );
+}

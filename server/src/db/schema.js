@@ -601,6 +601,29 @@ export async function migrate(knex) {
     });
   }
 
+  // Free agency and waivers (src/free-agency.js): who may sign this season, and the claims on late joiners.
+  if (!(await s.hasTable('free_agency_pool'))) {
+    await s.createTable('free_agency_pool', (t) => {
+      t.integer('season').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('how', 10).notNullable(); // draft | waivers | staff
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'roblox_user_id']);
+    });
+  }
+  if (!(await s.hasTable('waiver_claims'))) {
+    await s.createTable('waiver_claims', (t) => {
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.integer('rank').notNullable(); // the team's first choice is 1
+      t.string('release_id', 20); // who the team releases if it needs the cap room
+      t.string('made_by', 40);
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'team', 'roblox_user_id']);
+    });
+  }
+
   // Logos owners picked (src/team-logos.js). A team wears the one in teams.logo_picture_id, set once staff approve it.
   if (!(await s.hasTable('team_logos'))) {
     await s.createTable('team_logos', (t) => {

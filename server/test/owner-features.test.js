@@ -152,6 +152,9 @@ test('game: asked for in the hub, accepted from /gm offers, then moved', async (
   const typing = slash(ERIK, 'move', { focused: { name: 'game', value: '' } });
   await gmAutocomplete(typing, { office, league, linking });
   assert.equal(typing.choices[0].value, game.id);
+  const signing = slash(ERIK, 'sign', { focused: { name: 'player', value: '' } });
+  await gmAutocomplete(signing, { office, league, linking });
+  assert.ok(Array.isArray(signing.choices), 'the free agents while typing in /gm sign');
   assert.match((await gm(ERIK, 'move', { game: game.id, when: `${day} 21:00` })).content, /Request sent/);
   const [o] = await offers('move');
   await act(phxOwner, 'answer', { offerId: String(o.id), accept: true });

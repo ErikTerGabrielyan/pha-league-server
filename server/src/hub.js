@@ -16,6 +16,7 @@ import { createStats } from './stats.js';
 import { createPortal } from './portal.js';
 import { createTradeBlock } from './trade-block.js';
 import { createSeasonSchedule } from './season-schedule.js';
+import { claimText } from './free-agency.js';
 
 export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), arenaGames = createArenaGames({ db, league, office, settings: createSettings(db) }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
@@ -86,7 +87,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
     const ownerNames = Object.fromEntries(await Promise.all(ownerIds.map(async (id) => [id, await office.nameOf(id)])));
 
     const starsOf = await league.lastStarsOf(season);
-    const freeAgents = (await office.freeAgents()).map((fa) => ({ id: fa.robloxUserId, name: fa.name, stars: starsOf(fa.name) }));
+    const freeAgents = (await office.freeAgents({ viewer: rid })).map((fa) => ({ id: fa.robloxUserId, name: fa.name, stars: starsOf(fa.name) }));
 
     // Only this season's games, so a new season doesn't open with the last one's results.
     const games = [...(await office.upcoming({ season, limit: 30 })), ...(await office.recentResults({ season, limit: 10 }))];
@@ -152,6 +153,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       ratings: await stars.view(rid), // the board's star vote, null for anyone who may not vote
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
+      freeAgency: await office.freeAgency.view(rid ? await office.teamsManagedBy({ robloxUserId: rid }) : []),
       portal: await portal.view(rid),
       tradeBlock: await block.view(),
       signRelease: true, // offer_sign takes releaseIds
@@ -218,8 +220,14 @@ export function createHub({ db, league, office, linking, signups = createSignups
           return [];
         });
         if (!r.changed) office.announce('transaction', { kind: 'signup', robloxUserId: String(user), player: String(body.name).trim(), season: r.season });
-        return `${r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`}${sent.length ? ` League staff will check that ${sent.join(' and ')} ${sent.length > 1 ? 'were' : 'was'} you.` : ''}`;
+        return `${r.changed ? 'Your signup is updated.' : `You're signed up for ${r.season}.`}${sent.length ? ` League staff will check that ${sent.join(' and ')} ${sent.length > 1 ? 'were' : 'was'} you.` : ''}${await office.freeAgency.lateNote(user, { fresh: !r.changed })}`;
       }
+      case 'waiver_claim': {
+        const r = await office.freeAgency.claim({ team: body.fromTeamId ?? (await myTeam()), player: body.playerId, choice: body.choice ?? null, release: body.releaseId ?? null, actor });
+        return claimText(r);
+      }
+      case 'waiver_unclaim':
+        return `Your claim on ${(await office.freeAgency.unclaim({ team: body.fromTeamId ?? (await myTeam()), player: body.playerId, actor })).name} is taken back.`;
       case 'owner_apply': {
         const r = await signups.apply({ user, name: body.name, picks: body.picks, owned: body.owned, where: body.where, why: body.why, roster: body.roster });
         return r.changed ? 'Your owner application is updated.' : `Sent. League staff will read your application for ${r.season}.`;

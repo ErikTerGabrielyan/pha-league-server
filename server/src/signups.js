@@ -16,6 +16,8 @@ const isName = (n) => /^[A-Za-z0-9_]{3,20}$/.test(n);
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 export const oldNamesOf = (row) => JSON.parse(row?.old_names ?? '[]');
 const LIST_MAX = 200;
+const CLEARED = 'signups_cleared'; // the last few cleared lists, newest last, so clearing can be undone
+const CLEARED_MAX = 5;
 
 export function createSignups({ db, settings = createSettings(db), now = () => Date.now() }) {
   /** The round people sign up for, and whether it's open. Closed until staff open it. */
@@ -29,6 +31,12 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     const next = { season: known ?? typed, open };
     await settings.set('signups', next);
     return next;
+  }
+
+  /** For /health: open or closed, and since when. */
+  async function status() {
+    const row = await db('bot_settings').where({ key: 'signups' }).first();
+    return { open: (await round()).open, since: row ? Number(row.updated_at) : null };
   }
 
   const rows = async (season) => db('signups').where({ round: season ?? (await round()).season }).orderBy('created_at', 'desc').orderBy('roblox_user_id');
@@ -158,5 +166,58 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     return { season, removed: (await db('owner_applications').where({ round: season, roblox_user_id: String(id) }).del()) > 0 };
   }
 
-  return { round, setOpen, rows, find, view, add, remove, apply, unapply, applications };
+  // ---------------------------------------------------------------- clearing the whole list
+  const saved = async (q, key) => JSON.parse((await q('bot_settings').where({ key }).first())?.value ?? 'null');
+  const count = async (q, table, season) => Number((await q(table).where({ round: season }).count({ c: '*' }).first()).c);
+  const sizes = async (q, season) => ({ signups: await count(q, 'signups', season), applications: await count(q, 'owner_applications', season) });
+
+  /** What clearing would cover. Changes nothing. */
+  async function clearable() {
+    const { season, open } = await round();
+    return { season, open, ...(await sizes(db, season)) };
+  }
+
+  /**
+   * Empty the current round's list. what: 'signups', 'owners' (applications only) or 'all'. seen is what staff were
+   * shown by clearable(): if the list isn't that any more, nothing is cleared. Star votes, positions and rosters stay.
+   */
+  async function clear({ what, seen, by = null }) {
+    if (!['signups', 'owners', 'all'].includes(what)) throw new LeagueError('bad_request', 'Choose what to clear.');
+    return db.transaction(async (trx) => {
+      const season = (await saved(trx, 'signups'))?.season ?? 'Season 1';
+      const here = await sizes(trx, season);
+      if (season !== seen.season || here.signups !== seen.signups || here.applications !== seen.applications) throw new LeagueError('changed', 'The list has changed since you opened this, so nothing was cleared.');
+      const taken = { season, at: now(), by, signups: [], applications: [] };
+      for (const [key, table, wanted] of [['signups', 'signups', what !== 'owners'], ['applications', 'owner_applications', what !== 'signups']]) {
+        if (!wanted) continue;
+        taken[key] = await trx(table).where({ round: season });
+        await trx(table).where({ round: season }).del();
+      }
+      if (!taken.signups.length && !taken.applications.length) throw new LeagueError('empty', 'There was nothing to clear.');
+      const kept = [...((await saved(trx, CLEARED)) ?? []), taken].slice(-CLEARED_MAX);
+      await trx('bot_settings').insert({ key: CLEARED, value: JSON.stringify(kept), updated_at: now() }).onConflict('key').merge();
+      return { season, signups: taken.signups.length, applications: taken.applications.length };
+    });
+  }
+
+  /** Put back what was cleared last. Whoever has signed up or applied again since keeps the newer one. */
+  async function undoClear() {
+    return db.transaction(async (trx) => {
+      const kept = (await saved(trx, CLEARED)) ?? [];
+      const last = kept.pop();
+      if (!last) throw new LeagueError('nothing_cleared', "There's no cleared list to put back.");
+      const back = { season: last.season, at: last.at, signups: 0, applications: 0, newer: 0 };
+      for (const [key, table] of [['signups', 'signups'], ['applications', 'owner_applications']]) {
+        for (const row of last[key]) {
+          if (await trx(table).where({ round: row.round, roblox_user_id: row.roblox_user_id }).first()) { back.newer++; continue; }
+          await trx(table).insert(row);
+          back[key]++;
+        }
+      }
+      await trx('bot_settings').where({ key: CLEARED }).update({ value: JSON.stringify(kept), updated_at: now() });
+      return back;
+    });
+  }
+
+  return { round, status, setOpen, rows, find, view, add, remove, apply, unapply, applications, clearable, clear, undoClear };
 }
