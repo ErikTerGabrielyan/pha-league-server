@@ -7,6 +7,7 @@ import { createOffice } from '../src/office.js';
 import { createHub } from '../src/hub.js';
 import { createVenues } from '../src/venues.js';
 import { createSignups } from '../src/signups.js';
+import { createSettings } from '../src/settings.js';
 import { createBoard } from '../src/board.js';
 import { createApi } from '../src/api.js';
 import { importLeague } from '../src/db/import-league.js';
@@ -88,6 +89,12 @@ test("two games at once each have their own server, without its job ID, and the 
   assert.deepEqual(b.games.slice(0, 2).map((g) => [g.id, g.homeScore, g.arena]), [['late', 1, { job: null, online: 1, max: 40 }], ['later', 4, { job: null, online: 1, max: 40 }]]);
   assert.deepEqual(b.arenas.map((a) => a.job), [null, null]);
   assert.deepEqual((await venues.view('5')).arenas, []);
+});
+
+test('staff can change when games open', async () => {
+  await createSettings(db).set('arena_games', { openMinutes: 15 });
+  const g = (await look()).games[0];
+  assert.equal(g.at - g.opensAt, HOUR / 4);
 });
 
 test('GET /public/board needs no key', async () => {

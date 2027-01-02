@@ -2,16 +2,17 @@
 // It needs no key, so a place without the league key can read it. That's why there are no player names in it: only what any visitor may see.
 // Full contract: docs/VENUES-API.md.
 import { notPlayedYet } from './league.js';
+import { createSettings } from './settings.js';
 
 const KEEP_MS = 5_000; // every menu reads the same copy
 const LATE_MS = 3 * 3600_000; // a game that should have started stays on the list this long
 const NEAR_MS = 12 * 3600_000; // without an ID, an arena with the right two teams only counts for a game this close
 const GAMES_MAX = 20;
-export const OPENS_MS = 3600_000; // how long before tip-off a game's server lets people in
+const OPEN_MINUTES = 60; // how long before tip-off a game's server lets people in, until staff change it (the "arena_games" setting, read by arena-games.js too)
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
-export function createBoard({ db, league, venues, signups, weeks, now = () => Date.now() }) {
+export function createBoard({ db, league, venues, signups, weeks, settings = createSettings(db), now = () => Date.now() }) {
   let copy = null; // { at, data: Promise }
 
   async function build() {
@@ -47,6 +48,8 @@ export function createBoard({ db, league, venues, signups, weeks, now = () => Da
       const pair = [teams[g.home]?.name, teams[g.away]?.name];
       give(g, official.find((a) => !taken.has(a.job) && !a.game.scheduleId && ((same(a.game.home, pair[0]) && same(a.game.away, pair[1])) || (same(a.game.home, pair[1]) && same(a.game.away, pair[0])))));
     }
+    const minutes = Number((await settings.get('arena_games'))?.openMinutes ?? OPEN_MINUTES);
+    const opensMs = (Number.isFinite(minutes) ? minutes : OPEN_MINUTES) * 60_000;
     const next = testing ? null : (await weeks.hidden()).find((w) => w.at);
 
     return {
@@ -66,7 +69,7 @@ export function createBoard({ db, league, venues, signups, weeks, now = () => Da
           homeScore: live ? (turned ? a.game.awayScore : a.game.homeScore) : null,
           awayScore: live ? (turned ? a.game.homeScore : a.game.awayScore) : null,
           clock: live ? a.game.clock : '',
-          opensAt: g.starts_at === null ? null : Number(g.starts_at) - OPENS_MS,
+          opensAt: g.starts_at === null ? null : Number(g.starts_at) - opensMs,
           arena: a ? { job: a.game.reserved ? null : a.job, online: a.people.length, max: a.max } : null,
         };
       }),

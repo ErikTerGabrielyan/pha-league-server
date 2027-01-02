@@ -1,0 +1,38 @@
+[
+ [
+  "\ttutorial = \"TUTORIAL\",\n",
+  "\ttutorial = \"TUTORIAL\",\n\thub = \"FBL HUB\",\n\tdraft = \"DRAFT HALL\",\n"
+ ],
+ [
+  "local function refit()\n\tlocal h = cam.ViewportSize.Y\n\tfit.Scale = math.clamp((h - 40) / 660, 0.5, 1.15)\nend\nrefit()\ncam:GetPropertyChangedSignal(\"ViewportSize\"):Connect(refit)\ncol.Position = UDim2.new(0.5, 0, 0, 20)\n",
+  "-- and the live schedule (RS.MatchCenter) goes beside it, as big as the room allows. Without room for it, the column stays in the middle\nlocal games, logo\nlocal function refit()\n\tlocal h, w = cam.ViewportSize.Y, gui.AbsoluteSize.X > 0 and gui.AbsoluteSize.X or cam.ViewportSize.X\n\tlocal short = h < 560\n\tif logo then logo.Size = short and UDim2.fromOffset(64, 64) or UDim2.fromOffset(150, 150) end\n\tfit.Scale = math.clamp((h - 40) / (short and 640 or 726), 0.5, 1.15)\n\tlocal colW, gap, edge = 420 * fit.Scale, short and 14 or 40, 16\n\tlocal room = w - colW - gap - edge * 2\n\tlocal size = math.min(short and 0.95 or fit.Scale, room / 440)\n\tlocal fits = games ~= nil and size >= 0.6\n\tif games then games.show(fits) end\n\tif not fits then col.Position = UDim2.new(0.5, 0, 0, 20) return end\n\tlocal left = (w - colW - gap - 440 * size) / 2\n\tcol.Position = UDim2.fromOffset(left + colW / 2, 20)\n\tgames.place(left + colW + gap, short and 12 or 48, math.min((h - (short and 24 or 96)) / size, 680), size)\nend\ncam:GetPropertyChangedSignal(\"ViewportSize\"):Connect(refit)\ngui:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(refit)\n"
+ ],
+ [
+  "local logo = Instance.new(\"ImageLabel\")\n",
+  "logo = Instance.new(\"ImageLabel\")\n"
+ ],
+ [
+  "local status = Instance.new(\"TextLabel\")\n",
+  "-- the other FBL games, side by side\nlocal pair = Instance.new(\"Frame\")\npair.Name = \"Places\" pair.LayoutOrder = 8 pair.Size = UDim2.fromOffset(360, 54) pair.BackgroundTransparency = 1 pair.Parent = col\nlocal hubBtn = button(\"HubButton\", 8, TEXT.hub, BTN_DARK)\nlocal draftBtn = button(\"DraftButton\", 8, TEXT.draft, BTN_DARK)\nfor k, b in ipairs({hubBtn, draftBtn}) do\n\tb.Size = UDim2.fromOffset(174, 54) b.TextSize = 22 b.Parent = pair\n\tb.AnchorPoint = Vector2.new(0.5, 0.5) b.Position = UDim2.fromOffset(k == 1 and 87 or 273, 27)\nend\n\nlocal status = Instance.new(\"TextLabel\")\n"
+ ],
+ [
+  "status.LayoutOrder = 8 status.Size",
+  "status.LayoutOrder = 9 status.Size"
+ ],
+ [
+  "status.Parent = col\n\n",
+  "status.Parent = col\n\n-- the live schedule. The menu works as before if it can't load\nlocal okGames, made = pcall(function()\n\treturn require(RS:WaitForChild(\"MatchCenter\", 10)).make(gui, function(ok, text)\n\t\tstatus.Text, status.TextColor3, status.Visible = text, ok and Color3.new(1, 1, 1) or YEL, true\n\tend)\nend)\nif okGames then games = made else warn(\"[JoinMenu] no schedule: \" .. tostring(made)) end\nrefit()\n\n"
+ ],
+ [
+  "\tmenuOpen = false\n\tRunService:Unbind",
+  "\tmenuOpen = false\n\tif games then games.close() games = nil end\n\tRunService:Unbind"
+ ],
+ [
+  "\tfor _, b in ipairs(buttons) do b.Visible = on end\n",
+  "\tfor _, b in ipairs(buttons) do b.Visible = on end\n\tif games then\n\t\tif on then refit() else games.show(false) end\n\tend\n"
+ ],
+ [
+  "tutBtn.Activated:Connect(function() onChoice(\"tutorial\") end)",
+  "tutBtn.Activated:Connect(function() onChoice(\"tutorial\") end)\nhubBtn.Activated:Connect(function() if not busy and games then games.go(\"hub\") end end)\ndraftBtn.Activated:Connect(function() if not busy and games then games.go(\"draft\") end end)"
+ ]
+]
