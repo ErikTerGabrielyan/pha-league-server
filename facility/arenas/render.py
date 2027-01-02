@@ -96,7 +96,7 @@ def mat(m,t):
         elif m=='Metal':val=rng(noise(.4,uv.outputs[0],st=(.2,3,1)),.88,1.08)
         elif m=='Grass':val=mul(rng(noise(1.6,det=6),.62,1.3),rng(noise(.05),.86,1.12));bump=.5
         elif m=='Snow':val=rng(noise(.1),.93,1.03);bump=.15
-        elif m=='Fabric':val=rng(noise(.14,st=(2.2,2.2,.35)),.66,1.25);bump=.35
+        elif m=='Fabric':val=rng(noise(.14,st=(2.2,2.2,.35)),.85,1.12);bump=.35
         elif m=='Basalt':val=rng(noise(.1,det=8,ro=.68),.45,1.5);bump=.9
         elif m=='ClayRoofTiles':val=mul(brick(2,2.2,.1,.5,.85,1.15,.5),rng(noise(.3),.9,1.1));bump=.6
         if val is not None:

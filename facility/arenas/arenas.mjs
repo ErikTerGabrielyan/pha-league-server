@@ -78,10 +78,11 @@ export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',B
    k.cone(s*188,142,z*112,25,70,4,B,{m:'Slate',a0:45,th:1});for(const a of sgn)for(const c of sgn)k.cone(s*188+a*18,142,z*112+c*16,4,26,4,IR,{m:'Slate',a0:45})}}
  // the Phantom: a colossal hooded figure holding the scoreboard
  k.g='Phantom';for(const s of[-1]){const x=s*204,fx=-s;const H=(y,rz,rx,dx=0)=>[...Array(12)].map((_,i)=>{const a=(i/12)*2*Math.PI;return[x+dx*fx+Math.cos(a)*rx,y,Math.sin(a)*rz]})
-  const shell=(rings,col)=>{for(let q=0;q<rings.length-1;q++)for(let i=0;i<12;i++){const j=(i+1)%12,A=rings[q],C=rings[q+1];const open=fx>0?(i===11||i===0):(i===5||i===6);if(q>=2&&q<=4&&open)continue;k.quad(A[i],A[j],C[j],C[i],(i+q)%2?'#4a3d38':'#3a302c',{m:'Fabric',th:1,nc:1})}}
+  const shell=(rings,col)=>{for(let q=0;q<rings.length-1;q++)for(let i=0;i<12;i++){const j=(i+1)%12,A=rings[q],C=rings[q+1];const open=fx>0?(i===11||i===0):(i===5||i===6);if(q>=2&&q<=4&&open)continue;k.quad(A[i],A[j],C[j],C[i],(i+q)%2?'#2b2631':'#1f1b25',{m:'Fabric',th:1,nc:1})}}
   shell([H(126,92,20,2),H(150,66,23,4),H(168,31,22,10),H(190,30,26,14),H(212,25,25,12),H(228,13,17,4),H(238,3,5,-6)],B)
-  k.ell(x+14*fx,191,0,30,44,40,'#050302',{nc:1});for(const z of sgn){k.ell(x+31*fx,195,z*9.5,4,8,14,O,{m:'Neon',nc:1,r:[z*-22,0,0]});k.ell(x+33*fx,194.6,z*8.5,2,4,5,'#ffe08a',{m:'Neon',nc:1})}
-  for(let i=-3;i<=3;i++)k.box(x+30*fx,178-Math.abs(i)*.9,i*3.2,1,5,2,'#ff9a3c',{m:'Neon',nc:1})
+  k.ell(x+8*fx,192,0,30,46,42,'#050302',{nc:1});
+  {const BN='#f1e8da',q=(d,y,z,sx,sy,sz,c,o={})=>k.ell(x+d*fx,y,z,sx,sy,sz,c,{nc:1,...o});q(20,200,0,26,30,31,BN);q(25,188,0,18,16,20,BN);for(const z of sgn){q(26,191,z*9.5,11,7,8,BN);q(31,199,z*6.8,8,9.5,9.5,'#080403');q(33.5,198.4,z*6.4,4,4.6,4.6,O,{m:'Neon'});k.beam([x+33*fx,203,z*2],[x+27*fx,209,z*14],3,2.6,BN,{nc:1})}
+   for(const z of sgn)k.ellb([x+33.6*fx,193,z*.6],[x+33*fx,188.6,z*2.2],2,2.4,'#080403',{nc:1});k.box(x+27*fx,182,0,13,3.4,13,'#080403',{nc:1});q(24,176.5,0,18,9,17,BN);for(let t=-3;t<=3;t++){k.box(x+33.2*fx,183.6-Math.abs(t)*.15,t*2,1.6,3.4,1.5,BN,{nc:1});k.box(x+32.4*fx,179.6,t*2,1.6,2.8,1.5,BN,{nc:1})}}
   // flames over the hood
   for(let i=0;i<15;i++){const a=(i-7)/7*1.45,y=196+Math.cos(a)*40,z=Math.sin(a)*40,h=16+k.rnd(18);k.ellb([x-4*fx,y-8,z],[x-10*fx,y+h,z*1.12],7,7,i%2?O:'#ffae2b',{m:'Neon',nc:1,t:.12})}
   // skeletal hands gripping the board
