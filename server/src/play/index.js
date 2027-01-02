@@ -14,7 +14,7 @@ const AHEAD = 14 * 86_400_000;
 const TOP = 50;
 const fail = (code, message) => { throw new LeagueError(code, message); };
 
-export function createPlay({ db, league, linking, random = Math.random, now = () => Date.now() }) {
+export function createPlay({ db, league, linking, stats = null, random = Math.random, now = () => Date.now() }) {
   const midnight = (day) => parseLeagueTime(`${day} 00:00`);
 
   /** Dates are league days. The regular season's last week is the one its last day is in. */
@@ -69,7 +69,7 @@ export function createPlay({ db, league, linking, random = Math.random, now = ()
     });
   }
 
-  const fantasy = createFantasy({ db, league, setup, book, random, now });
+  const fantasy = createFantasy({ db, league, setup, book, stats, random, now });
 
   // ---------------------------------------------------------------- people
   /** The main account behind a Roblox user, or null when it isn't linked. An alt plays as its main. */
@@ -212,6 +212,12 @@ export function createPlay({ db, league, linking, random = Math.random, now = ()
     };
   }
 
+  /** The draft room's table. Too long to send with every view, and it only changes when a game or a draft ends. */
+  async function players(user, stage) {
+    if (!(await setup()).on) return { on: false };
+    return { on: true, ...(await fantasy.players((await person(user))?.id, stage || 'season', await glance())) };
+  }
+
   /** For the website: names, points and games. Nobody's own picks. */
   async function publicView() {
     const s = await setup();
@@ -276,5 +282,5 @@ export function createPlay({ db, league, linking, random = Math.random, now = ()
     const b = await glance();
     return board(which, b, await ledgerNow(b));
   };
-  return { setup, configure, person, pick, view, publicView, act, board: boardNow, book, fantasy, start, stop: () => clearInterval(timer), today: () => dayText(leagueDay(now())) };
+  return { setup, configure, person, pick, view, players, publicView, act, board: boardNow, book, fantasy, start, stop: () => clearInterval(timer), today: () => dayText(leagueDay(now())) };
 }

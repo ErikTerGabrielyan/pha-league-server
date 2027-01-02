@@ -196,6 +196,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       }
     };
     v1.get('/play', answer((req) => play.view(String(req.query.user ?? ''))));
+    v1.get('/play/players', answer((req) => play.players(String(req.query.user ?? ''), String(req.query.stage ?? ''))));
     v1.post('/play/action', answer(async (req) => ({ ok: true, message: await play.act(req.body ?? {}) })));
   }
 

@@ -66,7 +66,7 @@ if (config.playGames) {
   const { migratePlay } = await import('./db/play-schema.js');
   const { createPlay } = await import('./play/index.js');
   await migratePlay(db);
-  play = createPlay({ db, league, linking });
+  play = createPlay({ db, league, linking, stats });
   play.start();
 }
 const app = createApi({ play, testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media, featured });

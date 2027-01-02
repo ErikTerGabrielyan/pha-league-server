@@ -17,6 +17,7 @@ Both calls need `X-FBL-Game-Key`, like the rest of the hub (see HUB-API.md). `us
 | Call | Gives |
 |---|---|
 | `GET /v1/play?user=` | everything the screen shows for one player |
+| `GET /v1/play/players?user=&stage=` | the draft room's table: stats, awards and ADP. Ask when the room opens, not on every refresh |
 | `POST /v1/play/action` | `{ user, action, ... }` → `{ ok, message }`. Show `message` as it is |
 
 `GET` answers `{ on: false }` while the games are closed. Otherwise:
@@ -30,6 +31,16 @@ Both calls need `X-FBL-Game-Key`, like the rest of the hub (see HUB-API.md). `us
 - `rules`: the numbers, and the two word lists a league name is made of
 
 A `ref` is a fielder's player ref or `t:CODE` for a team's goalkeeping.
+
+### The draft room's table
+
+`{ on, drafts, managers, players[] }`, in ADP order. Everybody: `{ ref, kind, name, team, stars, projected, games, average, adp, rank }` (`games` and `average` are this season's). Fielders also have `seasons`, `last` and `career` (per game: `gp pts ast tka int to shp fantasy`, `last` with its `season`), `awards [{ award, count }]`, `titles`, `allStar` and `hof`. A goalkeeping has `keepers [{ ref, name, season, gp, sv, ga, svp }]`: who on that team has stood in goal in the last few seasons.
+
+The full page behind a name is the Stats tab's own `GET /v1/stats/player?id=&name=`.
+
+**ADP** is the average pick a player goes at. Before anybody has drafted it comes from 300 practice drafts of the same size, run from the projections. Each finished draft of that kind this season then counts toward it, with the practice drafts worth three real ones.
+
+**Projections** start from the star rating and the player's last two seasons (of the league's last five), and move with this season's games. Test seasons don't count, and neither do a goalkeeper's field stats from seasons mostly spent in goal. Turnovers weren't tracked before Season 29, so older seasons get the usual 5.5 a game.
 
 ### Actions
 

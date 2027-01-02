@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { LeagueError } from '../league.js';
 import { linesOf } from './book.js';
+import { blendAdp, createScout, practiceAdp } from './scout.js';
 import { BENCH, FIELD, PICK_SECONDS, POINTS, REWARD_MIN_MANAGERS, ROUNDS, SIZES, onTheClock, rounds, weekName, weekOf, weekStart } from './rules.js';
 
 // League names come from these lists, so nobody can type something that Roblox would have to filter.
@@ -13,14 +14,15 @@ export const NAME_A = ['Golden', 'Midnight', 'Flying', 'Frozen', 'Electric', 'Ir
 export const NAME_B = ['Flickers', 'Keepers', 'Strikers', 'Snipers', 'Wizards', 'Comets', 'Titans', 'Vipers', 'Rockets', 'Wolves', 'Legends', 'Bandits'];
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MOVES_A_WEEK = 2; // free agents a manager can add
-const PRIOR_GAMES = 3; // how many games the star rating is worth in a player's projection
+const PRIOR_GAMES = 3; // how many games past seasons and the star rating are worth in a player's projection
 
 const round1 = (x) => Math.round(x * 10) / 10;
 const sum = (list, fn) => round1(list.reduce((s, x) => s + fn(x), 0));
 const json = (v, d) => (v ? JSON.parse(v) : d);
 const fail = (code, message) => { throw new LeagueError(code, message); };
 
-export function createFantasy({ db, league, setup, book, random = Math.random, now = () => Date.now() }) {
+export function createFantasy({ db, league, setup, book, stats = null, random = Math.random, now = () => Date.now() }) {
+  const scout = createScout({ stats, now });
   const code = () => Array.from({ length: 6 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
   const row = (l) => l && {
     id: Number(l.id), code: l.code, season: Number(l.season), stage: l.stage, name: l.name, ownerId: l.owner_id, size: Number(l.size), open: !!l.open,
@@ -58,13 +60,45 @@ export function createFantasy({ db, league, setup, book, random = Math.random, n
       const total = mineLines.reduce((x, l) => x + l.points, 0);
       return { ...a, games: mineLines.length, average: mineLines.length ? round1(total / mineLines.length) : null, projected: round1((prior * PRIOR_GAMES + total) / (PRIOR_GAMES + mineLines.length)) };
     };
+    const people = new Map();
     for (const r of await league.activeRoster(s.season)) {
       if (!codes.has(r.team)) continue;
       const ref = r.robloxUserId ? String(r.robloxUserId) : `n:${r.name.toLowerCase()}`;
-      if (!out.has(ref)) out.set(ref, project({ kind: 'F', ref, name: r.name, team: r.team, stars: r.stars }, r.stars === null ? 11 : 6 + 3 * r.stars));
+      if (!people.has(ref)) people.set(ref, { kind: 'F', ref, name: r.name, team: r.team, stars: r.stars });
     }
-    for (const t of teams) out.set(`t:${t.code}`, project({ kind: 'GK', ref: `t:${t.code}`, name: `${t.name} goalkeeping`, team: t.code, stars: null }, 15));
+    const past = await scout.pages([...people.values()]);
+    for (const p of people.values()) out.set(p.ref, project(p, scout.prior(p, past)));
+    for (const t of teams) out.set(`t:${t.code}`, project({ kind: 'GK', ref: `t:${t.code}`, name: `${t.name} goalkeeping`, team: t.code, stars: null }, scout.unitPrior([...people.values()].filter((p) => p.team === t.code), past)));
     return [...out.values()].sort((x, y) => y.projected - x.projected || (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1));
+  }
+
+  let practised = null; // the last practice drafts: they only change when the players or their projections do
+  /** The draft room's table: past seasons, awards and ADP of everyone who can be picked. */
+  async function players(user, stage, b) {
+    if (!['season', 'playoffs'].includes(stage)) fail('bad_request', 'Pick a season league or a playoffs league.');
+    const s = await setup();
+    const l = user ? await mine(user, stage, s.season) : null;
+    const list = await pool(stage, b);
+    const size = l ? l.order.length || l.size : SIZES.max;
+    const key = JSON.stringify([size, list.map((p) => [p.ref, p.projected])]);
+    if (practised?.key !== key) practised = { key, adp: practiceAdp(list, size) };
+    const practice = practised.adp;
+    const drafts = new Map();
+    const made = await db('play_roster as r').join('play_leagues as l', 'l.id', 'r.league_id').where({ 'l.season': s.season, 'l.stage': stage, 'l.status': 'active', 'r.via': 'draft' }).select('r.league_id', 'r.ref', 'r.overall');
+    for (const r of made) {
+      if (!drafts.has(r.league_id)) drafts.set(r.league_id, Object.assign(new Map(), { picks: 0 }));
+      const d = drafts.get(r.league_id);
+      d.set(r.ref, Number(r.overall));
+      d.picks++;
+    }
+    const adp = blendAdp(practice, [...drafts.values()]);
+    const field = list.filter((p) => p.kind === 'F');
+    const past = await scout.pages(field);
+    const rank = new Map([...adp].sort((x, y) => x[1] - y[1]).map(([ref], i) => [ref, i + 1]));
+    return {
+      drafts: drafts.size, managers: size,
+      players: list.map((p) => ({ ...scout.line(p, field.filter((x) => x.team === p.team), past), kind: p.kind, name: p.name, team: p.team, stars: p.stars, projected: p.projected, games: p.games, average: p.average, adp: adp.get(p.ref), rank: rank.get(p.ref) })).sort((x, y) => x.rank - y.rank),
+    };
   }
 
   /** Every team with a game under way or over this week: its players can't be moved until Monday. */
@@ -584,5 +618,5 @@ export function createFantasy({ db, league, setup, book, random = Math.random, n
     return out.slice(0, 20);
   }
 
-  return { create, join, leave, startDraft, pick, queue, lineup, add, offerTrade, answerTrade, tick, view, openLeagues, rewards, followDates, standing, find, pool };
+  return { create, join, leave, startDraft, pick, queue, lineup, add, offerTrade, answerTrade, tick, view, openLeagues, rewards, followDates, standing, find, pool, players };
 }
