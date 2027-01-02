@@ -28,7 +28,7 @@ export const commandDefinitions = [
     .setDescription(`Link your Roblox account using the code shown in the ${config.leagueShort} game`)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((o) =>
-      o.setName('code').setDescription('The 6-character code from the game, e.g. K7QX2M').setRequired(true).setMinLength(4).setMaxLength(16)
+      o.setName('code').setDescription('Your 6-character code from the game, e.g. K7QX2M. Never share it with anyone').setRequired(true).setMinLength(4).setMaxLength(16)
     ),
 
   new SlashCommandBuilder()

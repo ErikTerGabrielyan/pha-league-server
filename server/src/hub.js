@@ -85,10 +85,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
     const ownerIds = teams.map((t) => t.ownerRobloxId).filter(Boolean);
     const ownerNames = Object.fromEntries(await Promise.all(ownerIds.map(async (id) => [id, await office.nameOf(id)])));
 
-    const freeAgents = [];
-    for (const fa of await office.freeAgents()) {
-      freeAgents.push({ id: fa.robloxUserId, name: fa.name, stars: await league.lastStars(season, fa.name) });
-    }
+    const starsOf = await league.lastStarsOf(season);
+    const freeAgents = (await office.freeAgents()).map((fa) => ({ id: fa.robloxUserId, name: fa.name, stars: starsOf(fa.name) }));
 
     // Only this season's games, so a new season doesn't open with the last one's results.
     const games = [...(await office.upcoming({ season, limit: 30 })), ...(await office.recentResults({ season, limit: 10 }))];

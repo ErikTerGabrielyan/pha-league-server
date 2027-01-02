@@ -114,7 +114,7 @@ export async function handleLink(interaction, linking) {
   const go = linkElsewhere(interaction);
   if (go) {
     return interaction.reply({
-      content: `Use \`/link\` in <#${go.id}>. Your code still works there.`,
+      content: `Use \`/link\` in <#${go.id}>. Your code still works there. Never share it with anyone.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -129,7 +129,7 @@ export async function handleLink(interaction, linking) {
       .setDescription(
         `**[${who.robloxUsername}](${profileUrl(who.robloxUserId)})**\n` +
           (who.linkType === 'alt' ? 'It will be linked as your **alt**.\n' : '') +
-          'Only say yes if you got this code yourself, in the game. Never use a code someone sent you.'
+          'Only say yes if you got this code yourself, in the game. Never use a code someone sent you, and never give out or share yours.'
       )
       .setFooter({ text: theme.footer });
     if (headshot) embed.setThumbnail(headshot);
