@@ -6,7 +6,7 @@ import { leagueDay, parseDay, dayText } from '../season-plan.js';
 import { parseLeagueTime } from '../office.js';
 import { readBook } from './book.js';
 import { createFantasy, NAME_A, NAME_B } from './fantasy.js';
-import { BENCH, FIELD, PICK_SECONDS, POINTS, REWARD_MIN_MANAGERS, SCORING, SIZES, gradePicks, perfectWeeks, weekName, weekOf, weekStart } from './rules.js';
+import { BENCH, FIELD, PICK_SECONDS, POINTS, REWARD_MIN_MANAGERS, SCORING, gradePicks, perfectWeeks, weekName, weekOf, weekStart } from './rules.js';
 
 const KEY = 'play';
 const TTL = 15_000;
@@ -25,12 +25,17 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
     // Set up for another season = closed until staff give this one's dates.
     const s = saved.season === number ? saved : {};
     return {
-      on: !!s.on, season: number, regularEnd: s.regularEnd ?? null, playoffsFirst: s.playoffsFirst ?? null, playoffsEnd: s.playoffsEnd ?? null, playoffTeams: s.playoffTeams ?? [],
+      on: !!s.on, closedAt: s.closedAt ?? null, season: number, regularEnd: s.regularEnd ?? null, playoffsFirst: s.playoffsFirst ?? null, playoffsEnd: s.playoffsEnd ?? null, playoffTeams: s.playoffTeams ?? [],
       regularLastWeek: s.regularEnd ? weekOf(midnight(s.regularEnd)) : null,
       playoffsStart: s.playoffsFirst ? midnight(s.playoffsFirst) : null,
       playoffsLastWeek: s.playoffsEnd ? weekOf(midnight(s.playoffsEnd)) : null,
     };
   }
+
+  const seasonName = async () => {
+    const { number } = await league.currentSeason();
+    return (await db('seasons').where({ number }).first())?.name ?? `Season ${number}`;
+  };
 
   /** Staff: { on, regularEnd, playoffsFirst, playoffsEnd, playoffTeams }. Only what's given changes. */
   async function configure(patch) {
@@ -44,12 +49,15 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
       if (s.playoffTeams.length < 2) fail('bad_request', 'Give at least two playoff teams.');
     }
     if (patch.on !== undefined) s.on = !!patch.on;
+    const closedAt = was.on ? now() : was.closedAt;
+    if (!s.on && closedAt) s.closedAt = closedAt;
     if (s.on && !s.regularEnd) fail('bad_request', 'Give the last day of the regular season first.');
     if (!!s.playoffsFirst !== !!s.playoffsEnd) fail('bad_request', 'Give both the first and the last day of the playoffs.');
     if (s.playoffsFirst && (s.playoffsFirst <= (s.regularEnd ?? '') || s.playoffsEnd < s.playoffsFirst)) fail('bad_request', 'The playoffs start after the regular season and end after they start.');
     await db('bot_settings').insert({ key: KEY, value: JSON.stringify(s), updated_at: now() }).onConflict('key').merge();
     cached = null;
     const next = await setup();
+    if (next.on && !was.on && was.closedAt) await fantasy.resume(next, was.closedAt);
     await fantasy.followDates(next);
     return next;
   }
@@ -183,7 +191,7 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
       };
     });
 
-  const RULES = { points: POINTS, scoring: SCORING, field: FIELD, bench: BENCH, sizes: SIZES, pickSeconds: PICK_SECONDS, rewardManagers: REWARD_MIN_MANAGERS, leagueNames: [NAME_A, NAME_B] };
+  const RULES = { points: POINTS, scoring: SCORING, field: FIELD, bench: BENCH, pickSeconds: PICK_SECONDS, rewardManagers: REWARD_MIN_MANAGERS, leagueNames: [NAME_A, NAME_B] };
 
   /** Everything the Hub's screen needs for one player. */
   async function view(user) {
@@ -208,9 +216,9 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
       boards,
       fantasy: p ? { season: await fantasy.view(p.id, 'season', { b, names }), playoffs: await fantasy.view(p.id, 'playoffs', { b, names }) } : { season: null, playoffs: null },
       openLeagues: await fantasy.openLeagues(),
-      // Where a season league drafted now would start, and the game its draft has to beat.
-      nextStart: await fantasy.starts('season', s).then((x) => ({ week: x.week, from: weekName(x.week), firstGameAt: x.firstGameAt, tooLate: x.week > s.regularLastWeek })),
-      rules: RULES,
+      // Where a season league drafted now would start, and the game its draft has to beat. No week until its games are released.
+      nextStart: await fantasy.starts('season', s).then((x) => ({ week: x.released ? x.week : null, from: x.released ? weekName(x.week) : null, firstGameAt: x.firstGameAt, tooLate: x.week > s.regularLastWeek })),
+      rules: { ...RULES, sizes: await fantasy.sizes(s) },
     };
   }
 
@@ -284,5 +292,5 @@ export function createPlay({ db, league, linking, stats = null, random = Math.ra
     const b = await glance();
     return board(which, b, await ledgerNow(b));
   };
-  return { setup, configure, person, pick, view, players, publicView, act, board: boardNow, book, fantasy, start, stop: () => clearInterval(timer), today: () => dayText(leagueDay(now())) };
+  return { setup, seasonName, configure, person, pick, view, players, publicView, act, board: boardNow, book, fantasy, start, stop: () => clearInterval(timer), today: () => dayText(leagueDay(now())) };
 }

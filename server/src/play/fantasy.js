@@ -79,7 +79,8 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     const s = await setup();
     const l = user ? await mine(user, stage, s.season) : null;
     const list = await pool(stage, b);
-    const size = l ? l.order.length || l.size : SIZES.max;
+    const most = await sizes(s);
+    const size = l ? l.order.length || l.size : (stage === 'playoffs' && most.playoffs) || most.max;
     const key = JSON.stringify([size, list.map((p) => [p.ref, p.projected])]);
     if (practised?.key !== key) practised = { key, adp: practiceAdp(list, size) };
     const practice = practised.adp;
@@ -112,7 +113,8 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     const s = await setup();
     checkStage(s, stage);
     size = Number(size);
-    if (!Number.isInteger(size) || size < SIZES.min || size > SIZES.max) fail('bad_request', `A league has ${SIZES.min} to ${SIZES.max} managers.`);
+    const most = (await sizes(s))[stage === 'season' ? 'max' : 'playoffs'];
+    if (!Number.isInteger(size) || size < SIZES.min || size > most) fail('bad_request', `A league has ${SIZES.min} to ${most} managers.`);
     if (!PICK_SECONDS.includes(Number(pickSeconds))) fail('bad_request', 'Pick a live draft or a slow draft.');
     const [a, c] = Array.isArray(name) ? name : [Math.floor(random() * NAME_A.length), Math.floor(random() * NAME_B.length)];
     if (!NAME_A[a] || !NAME_B[c]) fail('bad_request', 'Pick a league name from the lists.');
@@ -133,8 +135,12 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
   }
   function checkStage(s, stage) {
     if (!['season', 'playoffs'].includes(stage)) fail('bad_request', 'Pick a season league or a playoffs league.');
-    if (stage === 'playoffs' && !s.playoffsStart) fail('not_open', "Playoff leagues open once the playoff dates are set.");
+    if (stage === 'playoffs' && !(s.playoffsStart && s.playoffTeams.length)) fail('not_open', 'Playoffs leagues open once the playoff dates and teams are set.');
     if (lastWeek(s, stage) < weekOf(now())) fail('not_open', stage === 'season' ? 'The regular season is over.' : 'The playoffs are over.');
+  }
+  /** Every manager needs a team's goalkeeping, so a league can't have more managers than there are teams to draft from. */
+  async function sizes(s) {
+    return { min: SIZES.min, max: Math.min(SIZES.max, (await league.listTeams()).length), playoffs: s.playoffsStart && s.playoffTeams.length ? Math.min(SIZES.max, s.playoffTeams.length) : null };
   }
   const lastWeek = (s, stage) => (stage === 'season' ? s.regularLastWeek : s.playoffsLastWeek);
 
@@ -156,6 +162,7 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     return l;
   }
   async function leave({ user, leagueId, kick = null }) {
+    if (kick !== null && !/^\d+$/.test(String(kick ?? ''))) fail('bad_request', 'Say who to remove.');
     return change(Number(leagueId), async (trx, l) => {
       if (l.status !== 'open') fail('too_late', "The draft has started, so the managers can't change any more.");
       if (kick && l.ownerId !== user) fail('forbidden', "Only the league's owner can remove somebody.");
@@ -191,13 +198,14 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
    */
   async function starts(stage, s, q = db) {
     const t = weekOf(now());
-    if (stage !== 'season') return { week: Math.max(t, weekOf(s.playoffsStart)), firstGameAt: null };
+    if (stage !== 'season') return { week: Math.max(t, weekOf(s.playoffsStart)), firstGameAt: null, released: true };
     const games = (await book(q)).games.filter((g) => g.stage === 'season' && !g.postponed && g.week >= t);
     const begun = games.some((g) => g.week === t && g.started);
     const secret = (await q('games').where({ season: s.season, status: 'planned' }).where('starts_at', '>', now()).select('starts_at')).map((g) => weekOf(Number(g.starts_at)));
     const weeks = [...games.map((g) => g.week), ...secret].filter((w) => w > t || !begun);
     const week = weeks.length ? Math.min(...weeks) : t + 1;
-    return { week, firstGameAt: games.find((g) => g.week === week)?.lockAt ?? null };
+    const game = games.find((g) => g.week === week);
+    return { week, firstGameAt: game?.lockAt ?? null, released: !!game };
   }
 
   async function startDraft({ user, leagueId, draftAt }) {
@@ -574,6 +582,12 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     }
   }
 
+  /** The games were closed for a while: nobody's draft clock ran, and a draft time that passed has to be picked again. */
+  async function resume(s, closedAt) {
+    await db('play_leagues').where({ season: s.season, status: 'drafting' }).increment('turn_at', now() - closedAt);
+    await db('play_leagues').where({ season: s.season, status: 'open' }).where('draft_at', '<=', now()).update({ draft_at: null });
+  }
+
   // ---------------------------------------------------------------- what a screen shows
   async function view(user, stage, { b, names }) {
     const s = await setup();
@@ -632,5 +646,5 @@ export function createFantasy({ db, league, setup, book, stats = null, random = 
     return out.slice(0, 20);
   }
 
-  return { starts, create, join, leave, startDraft, pick, queue, lineup, add, offerTrade, answerTrade, tick, view, openLeagues, rewards, followDates, standing, find, pool, players };
+  return { starts, sizes, resume, create, join, leave, startDraft, pick, queue, lineup, add, offerTrade, answerTrade, tick, view, openLeagues, rewards, followDates, standing, find, pool, players };
 }

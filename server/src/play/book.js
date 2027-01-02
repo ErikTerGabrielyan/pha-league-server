@@ -61,6 +61,7 @@ export async function readBook(db, { season, now, stageOf }) {
   const finals = [...resultIds].filter(([, g]) => g.final);
   const stats = finals.length ? await db('stat_lines').whereIn('game_id', db('games').where({ season, status: 'final' }).select('id')) : [];
   const keeping = new Map();
+  const people = await accounts(db);
   for (const l of stats) {
     const g = resultIds.get(l.game_id);
     if (!g) continue;
@@ -72,7 +73,7 @@ export async function readBook(db, { season, now, stageOf }) {
     }
     const did = ['pts', 'ast', 'sa', 'tka', 'int', 'to'].some((c) => Number(l[c]) > 0);
     if (!Number(l.min) && !did) continue; // on the bench all game
-    lines.push({ game: g.id, week: g.week, stage: g.stage, start: g.lockAt, kind: 'F', id: l.roblox_user_id ? String(l.roblox_user_id) : null, name: String(l.player_name).toLowerCase(), points: fielderPoints(l) });
+    lines.push({ game: g.id, week: g.week, stage: g.stage, start: g.lockAt, kind: 'F', ...people(l), points: fielderPoints(l) });
   }
   for (const { g, team, rows: gk } of keeping.values()) {
     if (!gk.some((l) => Number(l.sv) + Number(l.ga) + Number(l.min) > 0)) continue;
@@ -81,10 +82,29 @@ export async function readBook(db, { season, now, stageOf }) {
   return { at: now, season, games, lines, byId: new Map(games.map((g) => [g.id, g])) };
 }
 
+/** Everybody's linked accounts: a game played on an alt counts for the main, and the other way round. */
+async function accounts(db) {
+  const groups = new Map();
+  for (const r of await db('account_links').select('roblox_user_id', 'roblox_username', 'discord_user_id')) {
+    const g = groups.get(r.discord_user_id) ?? { ids: [], names: [] };
+    g.ids.push(String(r.roblox_user_id));
+    g.names.push(String(r.roblox_username).toLowerCase());
+    groups.set(r.discord_user_id, g);
+  }
+  const byId = new Map([...groups.values()].flatMap((g) => g.ids.map((id) => [id, g])));
+  const byName = new Map([...groups.values()].flatMap((g) => g.names.map((n) => [n, g])));
+  return (l) => {
+    const id = l.roblox_user_id ? String(l.roblox_user_id) : null;
+    const name = String(l.player_name).toLowerCase();
+    const g = id ? byId.get(id) : byName.get(name);
+    return { ids: g?.ids ?? (id ? [id] : null), names: [name, ...(g?.names ?? [])] };
+  };
+}
+
 /** The lines of one fantasy pick: { kind, ref, name }. */
 export function linesOf(lines, a) {
   if (a.kind === 'GK') return lines.filter((l) => l.kind === 'GK' && l.ref === a.ref);
   const name = a.name.toLowerCase();
   const id = a.ref.startsWith('n:') ? null : a.ref;
-  return lines.filter((l) => l.kind === 'F' && (id && l.id ? l.id === id : l.name === name));
+  return lines.filter((l) => l.kind === 'F' && (id && l.ids ? l.ids.includes(id) : l.names.includes(name)));
 }
