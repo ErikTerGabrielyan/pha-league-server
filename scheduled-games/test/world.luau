@@ -2,7 +2,10 @@
 local process = require("@lune/process")
 local A = require("../../game-saves/test/arena")
 local M = A.M
-local SETUP, MODULE, LINK, REPORT = M.read(process.args[2] .. "/LeagueSetup.luau"), M.read("ScheduledGames.luau"), M.read("../facility/roblox/VenueLink.luau"), M.read("../facility/roblox/ArenaReport.server.luau")
+local fs = require("@lune/fs")
+local function built(name) local path = process.args[2] .. "/" .. name .. ".luau" return fs.isFile(path) and M.read(path) or nil end -- (../jerseys changes these two)
+local MAIN = built("Main")
+local SETUP, MODULE, LINK, REPORT = M.read(process.args[2] .. "/LeagueSetup.luau"), built("ScheduledGames") or M.read("ScheduledGames.luau"), M.read("../facility/roblox/VenueLink.luau"), M.read("../facility/roblox/ArenaReport.server.luau")
 local PLACE = 81668714713302
 local function eq(got, want, what) if got ~= want then error(string.format("%s: got %s, wanted %s", what, tostring(got), tostring(want)), 2) end end
 local function yes(v, what) if not v then error(what, 2) end end
@@ -29,6 +32,7 @@ local function one(id)
 end
 local function answer(path, b)
 	if L.down then return nil end
+	if L.code then return L.code, L.text and {error = "x", message = L.text} or {} end
 	table.insert(L.seen, {path = path, body = b})
 	local function no(code, text) return code, {error = "x", message = text} end
 	if path == "/v1/venues/beat" then table.insert(L.beats, b) return 200, {ok = true} end
@@ -70,6 +74,7 @@ local function server(id, psid, opts)
 	opts.jobId, opts.psid, opts.placeId, opts.plain, opts.league = id, psid, PLACE, true, answer
 	opts.build = function(sv, setup, module)
 		setup._p.Source = SETUP
+		if MAIN then sv.service("ServerScriptService").GameDirector.Main._p.Source = MAIN end
 		module("ScheduledGames", setup, MODULE)
 		local report = M.new("Script", "ArenaReport", sv.service("ServerScriptService"), {Source = REPORT})
 		module("VenueLink", report, LINK)

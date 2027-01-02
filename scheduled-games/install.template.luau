@@ -1,5 +1,6 @@
 -- Adds scheduled games to a TEST COPY of the League Server: the SCHEDULE tab, the headline, each game's own server and the
--- report to the league hub. Run once in Studio's Edit mode (command bar). It checks everything first and changes nothing if
+-- report to the league hub. Run once in Studio's Edit mode (command bar);
+-- a copy that already has an earlier version is updated. It checks everything first and changes nothing if
 -- a script isn't what it expects. Originals go in ServerStorage.GameDirectorBackups.
 local LIVE = {[81668714713302] = true}
 assert(not LIVE[game.PlaceId], "this is the live League Server: not here")
@@ -10,7 +11,12 @@ local P = (function()
 end)()
 local SRC = {--SOURCES--}
 local setup, ui = assert(SSS:FindFirstChild("LeagueSetup"), "LeagueSetup is missing"), assert(SG:FindFirstChild("LeagueSetupUI"), "LeagueSetupUI is missing")
-assert(not setup:FindFirstChild("ScheduledGames"), "already installed")
+local mod = setup:FindFirstChild("ScheduledGames")
+if mod then -- an earlier version is in this copy: only the module and the headline changed since
+	local headline = assert(SG:FindFirstChild("ScheduleBannerUI") and SG.ScheduleBannerUI:FindFirstChild("Client"), "ScheduleBannerUI is missing")
+	mod.Source, headline.Source = SRC.Module, SRC.Banner
+	return "updated: ScheduledGames " .. #SRC.Module .. ", ScheduleBannerUI " .. #SRC.Banner
+end
 local where = {LeagueSetup = setup, Client = ui.Client}
 local new = {}
 for name, list in P do

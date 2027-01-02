@@ -111,7 +111,7 @@ local Node, meta = {}, {}
 local CLASSES = {Part = {"BasePart", "PVInstance"}, MeshPart = {"BasePart", "PVInstance"}, Model = {"PVInstance"}, Script = {"BaseScript", "LuaSourceContainer"}}
 local DEFAULT = {IntValue = 0, NumberValue = 0, StringValue = "", BoolValue = false, ObjectValue = nil}
 local EVENTS = {Changed = 1, ChildAdded = 1, ChildRemoved = 1, AncestryChanged = 1, DescendantAdded = 1, Touched = 1, OnServerEvent = 1, Event = 1, Chatted = 1, CharacterAdded = 1,
-	CharacterRemoving = 1, CharacterAppearanceLoaded = 1, TeleportInitFailed = 1, OnClientEvent = 1, Activated = 1, PlayerAdded = 1, PlayerRemoving = 1, Heartbeat = 1, Stepped = 1, Triggered = 1, Died = 1, StateChanged = 1, FreeFalling = 1, Jumping = 1}
+	CharacterRemoving = 1, MouseButton1Down = 1, CharacterAppearanceLoaded = 1, TeleportInitFailed = 1, OnClientEvent = 1, Activated = 1, PlayerAdded = 1, PlayerRemoving = 1, Heartbeat = 1, Stepped = 1, Triggered = 1, Died = 1, StateChanged = 1, FreeFalling = 1, Jumping = 1}
 local function new(class, name, parent, props)
 	local n = setmetatable({_c = class, _p = {Name = name or class}, _k = {}, _a = {}, _e = {}, _open = false, _sent = false}, meta)
 	if class:find("Value$") then n._p.Value = DEFAULT[class] end
@@ -294,7 +294,7 @@ function M.server(opts)
 	service("HttpService")._p.JSONEncode = function(_, v) return serde.encode("json", v) end
 	services.HttpService._p.JSONDecode = function(_, v) return serde.decode("json", v) end
 	services.HttpService._p.GenerateGUID = function() seq += 1 return string.format("%08x-guid", seq * 7919) end
-	services.HttpService._p.GetSecret = function() if opts.league then return "key" end error("no secret", 0) end
+	services.HttpService._p.GetSecret = function() if opts.league and not opts.noKey then return "key" end error("no secret", 0) end
 	services.HttpService._p.RequestAsync = function(_, req) -- opts.league(path, body, server) answers as the league server: status, table
 		wait_(0.2)
 		local status, body = opts.league(req.Url:match("^https://[^/]+(.*)$"), serde.decode("json", req.Body), sv)

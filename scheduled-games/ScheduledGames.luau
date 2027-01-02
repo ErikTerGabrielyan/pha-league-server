@@ -32,11 +32,23 @@ function S.start(ctx)
 	local joinedAt, autoStart, played, fullSince, lastLook = {}, true, false, nil, 0
 	local busy = {}
 
+	-- The answer, or nil with a sentence and the status code. offline = the league server itself is the problem, so nothing
+	-- about this game: the panel then says what's wrong, for whoever can fix it, and players get the short version.
+	local OFFLINE = "The league server can't be reached right now."
 	local function post(path, body)
+		local has = {games = "games", game = "game", claim = "game", enter = "serverId", time = "game"}
 		local data, code, why = Link.post("/v1/arena/" .. path, body)
-		if data then return data end
-		if code == 0 then why = "The league server can't be reached. Set the game up on the other tabs." end
-		return nil, why or "The league server didn't answer. Try again.", code
+		if data and data[has[path]] then return data end
+		local problem
+		if data then problem = "The league server sent an answer this game can't read."
+		elseif code == 0 and not Link.ready() then
+			problem = RunService:IsStudio() and "Studio isn't connected to the league server, so the schedule only works in the published game."
+				or "This game has no key for the league server. The game's owner adds the secret \"fbl_game_key\" on Roblox."
+		elseif code == 0 then problem = "The league server didn't answer. Try again in a minute."
+		elseif code == 401 then problem = "The league server didn't accept this game's key. The game's owner checks the secret \"fbl_game_key\"."
+		elseif code == 429 or code >= 500 then problem = "The league server has a problem right now (" .. code .. "). Try again in a minute." end
+		if problem then return nil, problem .. " You can set games up on the other tabs.", code, true end
+		return nil, why or ("The league server said no (" .. code .. ")."), code
 	end
 
 	-- ===== what the screens show =====
@@ -282,9 +294,9 @@ function S.start(ctx)
 		if trips[p] then return nil, "You're already on your way" end
 		if RunService:IsStudio() then return nil, "Studio can't change servers. This works in the published arena." end
 		trips[p] = {tries = 0}
-		local data, why = post("enter", {gameId = id, place = tostring(game.PlaceId), staff = Link.isStaff(p) or ctx.teamOf(p) == "Refs"})
+		local data, why, _, offline = post("enter", {gameId = id, place = tostring(game.PlaceId), staff = Link.isStaff(p) or ctx.teamOf(p) == "Refs"})
 		if not p.Parent then trips[p] = nil return nil end
-		if not data then trips[p] = nil return nil, why end
+		if not data then trips[p] = nil return nil, why, offline end
 		if data.serverId == game.PrivateServerId then trips[p] = nil return nil, "You're already in that game's server" end
 		local opts = Instance.new("TeleportOptions")
 		opts.ReservedServerId = data.serverId
@@ -318,7 +330,8 @@ function S.start(ctx)
 		local id = ok and type(join) == "table" and type(join.TeleportData) == "table" and join.TeleportData.fblGame
 		if type(id) ~= "string" or #id > 32 or not string.match(id, "^[%w%-]+$") then return end
 		notice(p, "Taking you to your game's server...")
-		local _, why = go(p, id)
+		local _, why, offline = go(p, id)
+		if offline then why = OFFLINE end
 		if p.Parent and why and trips[p] == nil then notice(p, why .. " You can wait here.") end
 	end
 	Players.PlayerAdded:Connect(joined)
@@ -350,8 +363,8 @@ function S.start(ctx)
 	function ACTIONS.schedList(p, acc)
 		if not acc then return {ok = false, err = "You don't have access to League Game Setup"} end
 		if not list or os.clock() - listAt > 10 then
-			local data, why = post("games", {})
-			if not data then return {ok = false, err = why, offline = true} end
+			local data, why, _, offline = post("games", {})
+			if not data then return {ok = false, err = why, offline = offline} end
 			list, listAt = data, os.clock()
 		end
 		return {ok = true, games = list.games, season = list.season.name, own = OWN_SERVER}

@@ -44,6 +44,7 @@ local function html(n, listed)
 	if list then
 		local row = last(list.FillDirection) == "Horizontal"
 		add("display:flex;flex-direction:" .. (row and "row" or "column") .. ";gap:" .. (list.Padding and list.Padding.Offset or 0) .. "px")
+		if last(list.HorizontalAlignment) == "Center" and row then add("justify-content:center") end
 		if last(list.HorizontalAlignment) == "Right" then add(row and "justify-content:flex-end" or "align-items:flex-end") end
 	end
 	local inner = ""
@@ -60,7 +61,7 @@ local function html(n, listed)
 end
 
 -- one person's screen
-local function screen(sv, p, w, h, phone)
+local function screen(sv, p, w, h, phone) -- (a phone also gets Roblox's own jump button and thumbstick, drawn in)
 	local me = {}
 	M.as(sv, function()
 		local function enumFont(f, weight, style) return {family = f, weight = last(weight), style = last(style)} end
@@ -99,7 +100,7 @@ local function screen(sv, p, w, h, phone)
 	function me.pressText(text) for _, d in p.PlayerGui:GetDescendants() do if d._c == "TextButton" and d._p.Text == text and d._p.Visible ~= false then M.as(sv, function() d._e.Activated:Fire() end) M.run(1.5) return end end error("no button " .. text) end
 	function me.says(name) return me.find(name)._p.Text end
 	function me.shot(file)
-		local s = ""
+		local s = phone and '<div style="position:absolute;right:96px;bottom:110px;width:117px;height:117px;border-radius:50%;background:#fff5"></div><div style="position:absolute;left:105px;bottom:56px;width:148px;height:148px;border-radius:50%;background:#fff3"></div>' or ""
 		for _, g in p.PlayerGui:GetChildren() do for _, k in g:GetChildren() do s ..= html(k) end end
 		fs.writeFile(DIR .. "/" .. file .. ".html", string.format('<!doctype html><meta charset="utf-8"><meta name="size" content="%d %d"><link rel="stylesheet" href="base.css"><body style="width:%dpx;height:%dpx">%s<script src="fit.js"></script>', w, h, w, h, s))
 	end
@@ -123,8 +124,10 @@ local fan = screen(sv, sv.join("Watcher", 777, "Fans"), 812, 375, true)
 boss.shot("3-headline")
 W.lineup(sv, "Home", "PhiOwner") M.run(1)
 boss.pressText("DELAY THE GAME") boss.shot("4-delay")
+local other = screen(sv, sv.p.EdmOwner, 775, 299, true) -- a small phone, below Roblox's top bar: the buttons must stay clear of the jump button
+other.shot("4a-phone")
+other.pressText("DELAY THE GAME") other.shot("4b-phone-delay")
 boss.pressText("+10 MIN")
-local other = screen(sv, sv.p.EdmOwner, 1280, 720)
 other.shot("5-asked")
 other.pressText("ACCEPT")
 if W.at(sv, "ScheduleMove") ~= "" then error("ACCEPT did nothing") end

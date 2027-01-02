@@ -62,7 +62,7 @@ corner(small, 6)
 -- ===== the buttons above it: DELAY, and the answer to a request =====
 local bar = new("Frame", {Name = "Buttons", Size = UDim2.fromOffset(W, 30), BackgroundTransparency = 1, Visible = false}, gui)
 local barFit = new("UIScale", {Scale = 1}, bar)
-new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right}, bar)
+local barList = new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right}, bar)
 local toast = new("TextLabel", {Name = "Notice", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 120), Size = UDim2.fromOffset(440, 44), BackgroundColor3 = BLK, BackgroundTransparency = 0.1, TextColor3 = WHT,
 	FontFace = BOLD, TextSize = 14, TextWrapped = true, Text = "", Visible = false}, gui)
 corner(toast, 8)
@@ -177,14 +177,16 @@ draw = function()
 	local phone = UIS.TouchEnabled or vp.X < 900
 	local k = math.min(1, (vp.X - 20) / W, phone and 0.72 or (vp.X - 380) / W)
 	fit.Scale, barFit.Scale = k, k
-	local x, y = (vp.X - W * k) / 2, phone and 8 or vp.Y - H * k - 24
+	barList.HorizontalAlignment = phone and Enum.HorizontalAlignment.Center or Enum.HorizontalAlignment.Right
+	bar.Size = UDim2.fromOffset(phone and 560 or W, 30) -- (a phone's jump button is under the right end of the headline)
+	local x, y = (vp.X - W * k) / 2, phone and 8 or vp.Y - H * k - 76
 	local setup = player.PlayerGui:FindFirstChild("LeagueSetupUI")
 	if not phone and setup and setup:FindFirstChild("Panel") and setup.Panel.Visible then -- next to the League Setup panel, or above it
-		if vp.X >= 590 + W * k + 10 then x = math.max(x, 590) else y = 66 end
+		if vp.X >= 590 + W * k + 190 then x = math.max(x, 590) else y = 66 end
 	end
 	root.Position = UDim2.fromOffset(x, y)
 	bar.Position = UDim2.fromOffset(x, y < 100 and y + H * k + 6 or y - 30 * k - 6)
-	small.Position = UDim2.fromOffset((vp.X - 170) / 2, phone and 8 or vp.Y - 52)
+	small.Position = UDim2.fromOffset((vp.X - 170) / 2, phone and 8 or vp.Y - 104)
 
 	local left = (at("ScheduleAt") or 0) - workspace:GetServerTimeNow()
 	local owing = not (clip:GetAttribute("HomeLineupFull") and clip:GetAttribute("AwayLineupFull"))
