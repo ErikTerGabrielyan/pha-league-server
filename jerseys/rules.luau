@@ -10,6 +10,18 @@ return {
 local JERSEY_STYLE = {home = "home", away = "away", alternate = "nightlights", color_rush = "colorrush"}
 for _, side in ipairs(SIDES) do folder:SetAttribute("Jersey" .. side, "") end
 folder:SetAttribute("Primetime", false)
+folder:SetAttribute("JerseysAlike", "") -- pairs of this game that are too hard to tell apart, home first: "alternate/away,home/home"
+local function lookAlike(pick) -- pick = {Home = {key, kit}, Away = ...}, a side that isn't in it keeps what it has
+	local words = {}
+	for _, side in ipairs(SIDES) do
+		local key, kit = folder:GetAttribute(side .. "Team"), folder:GetAttribute(side .. "Kit")
+		if pick[side] then key, kit = pick[side].key, pick[side].kit end
+		local t = teamEntry(key)
+		local style = t and t.kits and t.kits[kit] and t.kits[kit][4]
+		for word, s in pairs(JERSEY_STYLE) do if s == style then words[side] = word end end
+	end
+	return table.find(string.split(folder:GetAttribute("JerseysAlike"), ","), tostring(words.Home) .. "/" .. tostring(words.Away)) ~= nil
+end
 local function leagueKits(side, t) -- the uniforms this side may wear, its own one first. nil = any
 	if folder:GetAttribute("Season") == "Scrimmage" then return nil end
 	local normal = math.max(1, t.default and t.default[side] or 1)
@@ -88,6 +100,12 @@ local function canStart()
 				end
 				pick[side] = {key = key, kit = kit, name = t.name}
 ]]},
+		{[[		if hKey ~= "" and hKey == aKey then return {ok = false, err = "Home and Away can't be the same team"} end
+]], [[		if hKey ~= "" and hKey == aKey then return {ok = false, err = "Home and Away can't be the same team"} end
+		if folder:GetAttribute("Season") ~= "Scrimmage" and folder:GetAttribute("Primetime") and lookAlike(pick) then
+			return {ok = false, err = "That looks too much like the other team's jersey. Pick another one"}
+		end
+]]},
 		{[[			addLog(p.Name .. " set the season: " .. a .. " (was " .. tostring(old) .. ")")
 ]], [[			addLog(p.Name .. " set the season: " .. a .. " (was " .. tostring(old) .. ")")
 			dressTeams(false)
@@ -110,6 +128,9 @@ local function canStart()
 			if folder:GetAttribute("Jersey" .. side) ~= want then folder:SetAttribute("Jersey" .. side, want) fresh = true end
 		end
 		folder:SetAttribute("Primetime", cur ~= nil and cur.primetime == true)
+		local alike = {}
+		for _, pair in cur and type(cur.alike) == "table" and cur.alike or {} do table.insert(alike, tostring(pair[1]) .. "/" .. tostring(pair[2])) end
+		folder:SetAttribute("JerseysAlike", table.concat(alike, ","))
 		ctx.dressTeams(fresh)
 	end
 	local function publish()
