@@ -43,9 +43,9 @@ def warp(iz,R,p,kR,kp,kiz,kim,kw,W,H,SS,foc):
     K=len(kw);out=np.zeros((H*SS,W*SS,3),np.float32);miss=np.zeros((H*SS,W*SS),np.uint8)
     for y in prange(H*SS):
         for x in range(W*SS):
-            dx=((x+.5)/SS-W/2)/foc;dy=-((y+.5)/SS-H/2)/foc;q=iz[y,x]
+            dx=((x+.5)/SS-W/2)/(foc*1.025);dy=-((y+.5)/SS-H/2)/(foc*1.025);q=iz[y,x]
             wx=R[0,0]*dx+R[1,0]*dy-R[2,0];wy=R[0,1]*dx+R[1,1]*dy-R[2,1];wz=R[0,2]*dx+R[1,2]*dy-R[2,2]
-            s0=0.;s1=0.;s2=0.;sw=0.;be=-1.;b0=0.;b1=0.;b2=0.
+            s0=0.;s1=0.;s2=0.;sw=0.;be=-9.;b0=0.;b1=0.;b2=0.
             for k in range(K):
                 if q>0:
                     ax=p[0]+wx/q-kp[k,0];ay=p[1]+wy/q-kp[k,1];az=p[2]+wz/q-kp[k,2]
@@ -64,15 +64,15 @@ def warp(iz,R,p,kR,kp,kiz,kim,kw,W,H,SS,foc):
                             good+=1;sb+=bw;c0+=bw*kim[k,iv+j,iu+i,0];c1+=bw*kim[k,iv+j,iu+i,1];c2+=bw*kim[k,iv+j,iu+i,2]
                 if good:
                     w=kw[k]*(1. if good==4 else .12*sb);s0+=w*c0/sb;s1+=w*c1/sb;s2+=w*c2/sb;sw+=w
-                elif kw[k]>be:
-                    be=kw[k];b0=kim[k,iv,iu,0];b1=kim[k,iv,iu,1];b2=kim[k,iv,iu,2]
+                elif (kw[k] if q>0 else -(kim[k,iv,iu,0]+kim[k,iv,iu,1]+kim[k,iv,iu,2]))>be: # never seen: the nearest view, or for sky the darkest
+                    be=(kw[k] if q>0 else -(kim[k,iv,iu,0]+kim[k,iv,iu,1]+kim[k,iv,iu,2]));b0=kim[k,iv,iu,0];b1=kim[k,iv,iu,1];b2=kim[k,iv,iu,2]
             if sw>1e-7:out[y,x,0]=s0/sw;out[y,x,1]=s1/sw;out[y,x,2]=s2/sw
             else:miss[y,x]=1;out[y,x,0]=b0;out[y,x,1]=b1;out[y,x,2]=b2
     return out,miss
 kd={}
 def key(k):
     if k not in kd:
-        c,R,p=proj(k,1);z=raster(c,F,W,H,foc);im=cv2.imread(f'{d}/k{k:03d}.png')[:,:,:3].astype('f4')/255;kd[k]=(R,p,z,im)
+        c,R,p=proj(k,1);z=raster(c,F,W,H,foc);hard=cv2.dilate((z>0).astype('u1'),np.ones((5,5),'u1'));z[(z==0)&(hard>0)]=-1;im=cv2.imread(f'{d}/k{k:03d}.png')[:,:,:3].astype('f4')/255;kd[k]=(R,p,z,im)
     return kd[k]
 def bloom(a):
     s=cv2.resize(a,(W//4,H//4),interpolation=cv2.INTER_AREA);l=s.max(2,keepdims=True);b=s*np.clip((l-.72)/.28,0,1);acc=sum(cv2.GaussianBlur(b,(0,0),W/1600*r/4)*k for r,k in((6,.3),(18,.28),(50,.25)));return 1-(1-a)*(1-np.clip(cv2.resize(acc,(W,H),interpolation=cv2.INTER_LINEAR),0,1))
@@ -85,7 +85,7 @@ if __name__=='__main__':
         near=sorted(keys,key=lambda k:abs(k-f))[:5];
         for k in [k for k in kd if k not in near]:del kd[k]
         L=[key(k) for k in near];step=20.;kw=np.array([max(1-abs(k-f)/step,0)+1e-3/(1+abs(k-f)/step)**2 for k in near],'f4')
-        c,R,p=proj(f,SS);z=raster(c,F,W*SS,H*SS,foc*SS)
+        c,R,p=proj(f,SS);z=raster(c,F,W*SS,H*SS,foc*SS*1.025)
         o,mi=warp(z,R,p,np.stack([l[0] for l in L]),np.stack([l[1] for l in L]),np.stack([l[2] for l in L]),np.stack([l[3] for l in L]),kw,W,H,SS,foc)
         ms=max(ms,mi.mean());a=cv2.resize(o,(W,H),interpolation=cv2.INTER_AREA);a=(np.clip(bloom(a),0,1)*255+np.random.default_rng(f).random((H,W,1))).astype('u1').clip(0,255)
         if only:cv2.imwrite(f'{d}/w{f:03d}.png',a)

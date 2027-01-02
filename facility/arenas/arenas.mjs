@@ -1,5 +1,8 @@
 import {Kit,V,side,end,arc} from './kit.mjs'
 import fs from 'fs'
+import {gate,fill,ladders,carve} from './floors.mjs'
+let OBJ=0
+const obj=(k,f)=>{k.obj=++OBJ;f();k.obj=undefined}
 const sgn=[-1,1]
 // ---- shared plain pieces -------------------------------------------------------------------------------------------
 function plaza(k,c,m,c2){ // everyone walks in from here: fans spawn at 0,59,-280, referees and media at -5,59,-147
@@ -8,55 +11,89 @@ function faceWalls(k,c,m,trim,glow){ // thin skins over the field walls, no coll
  k.g='WallSkin';for(const s of sgn){ // flush with the real faces (z 94.0, x 119.95): the walls stay where they are and as high as they are
   k.box(0,10.2,s*93.97,238,20.4,.05,c,{m,nc:1});k.box(0,19.6,s*93.95,238,1.2,.05,trim,{nc:1,m:glow?'Neon':'SmoothPlastic'})
   for(const z of sgn)k.box(s*119.92,10.2,z*54,.05,20.4,77,c,{m,nc:1}),k.box(s*119.9,19.6,z*54,.05,1.2,77,trim,{nc:1,m:glow?'Neon':'SmoothPlastic'})}k.g='Shell'}
+// walkways round the corners and behind the ends, the same plan as Toronto's
+function walks(k,c,d,m,{back=1,cx=[115,149]}={}){k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*140.8,28,z*115,38.4,6,42,c,{m});k.bb(x*119.9,28,z*116,3.8,6,40,c,{m});k.bb(x*178,20,z*140,62,36.6,94,d,{m});if(cx)k.bb(x*(cx[0]+cx[1])/2,28,z*147,cx[1]-cx[0],28.6,42,d,{m})}
+ for(const s of sgn){if(back)k.bb(0,54,s*173,304,2.7,16,d,{m});k.bb(s*196,40,0,24,16.6,192,d,{m});k.bb(s*150.5,16,0,17,4.4,74,d,{m});k.bb(s*157.7,18,0,1.6,20.8,190,d,{m})}k.g='Shell'}
 const lanternRow=(k,a,b,n,sag,f)=>{let pr=a;for(let i=1;i<=n;i++){const t=i/n,p=V.lerp(a,b,t);p[1]-=Math.sin(Math.PI*t)*sag;k.beam(pr,p,.15,.15,'#20180f',{nc:1});if(i<n)f(p,i);pr=p}}
-// ======================= TORONTO WIZARDS : THE GRAND OBSERVATORY =====================================================
-export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W='#f4f1ff',G='#e0b45a',ST='#6d6391',DK='#3b3361'
- const fanC=[S,S,P,P,W,'#7fd0ff'];faceWalls(k,'#33186b','Slate',S,true)
- // octagon bowl: lower terraces, arcaded balcony, steep upper bank
+// ======================= TORONTO WIZARDS : THE SPIRE =================================================================
+// Toronto at night: the CN Tower as a wizard's staff behind the scoreboard, the downtown skyline all round, the clock tower of Old
+// City Hall (its roof bent like a hat) at the other end, white roof ribs like the dome's, the city hall arches at the gate.
+export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W='#f4f7ff',NV='#101b45',N2='#1c2b66',CON='#aab4cc',C2='#7f8bab',GL='#2f5f9e',WM='#ffc35c',LG='#56b0ff'
+ const fanC=[S,S,P,P,W,'#7fd0ff'];faceWalls(k,'#14215a','SmoothPlastic',S,true)
+ const PX={T:['111','010','010','010','010'],O:['111','101','101','101','111'],R:['111','101','110','101','101'],N:['1001','1101','1011','1001','1001']}
+ // big letters made of blocks, standing on a wall; dir: which way they read along x
+ const word=(txt,x0,y,z,u,dir,cols,d)=>{let w=0;for(const c of txt)w+=PX[c][0].length+1;w=(w-1)*u;let a=-w/2;[...txt].forEach((c,ci)=>{const g=PX[c];for(let q=0;q<g[0].length;q++){let r=0;while(r<5){if(g[r][q]!=='1'){r++;continue}let e=r;while(e<4&&g[e+1][q]==='1')e++;const h=(e-r+1)*u,yy=y+(5-e-1)*u+h/2,xx=x0+dir*(a+(q+.5)*u);k.box(xx,yy,z,u*1.02,h,d,'#e9eefb',{m:'Metal'});k.box(xx,yy,z-Math.sign(z)*(d/2+.15),u*.78,h-u*.22,.3,cols[ci%cols.length],{m:'Neon',nc:1});r=e+1}}a+=(g[0].length+1)*u})}
+ // a skyscraper: dark glass, thin lit floors, and a top of its own
+ const tower=(x,z,w,d,h,o={})=>{const y0=o.y0??40,c=o.c||k.pick([NV,N2,'#22306e','#2b2560','#191f4a']);k.bb(x,y0,z,w,h,d,c,{m:o.m||'SmoothPlastic',nc:o.nc??1,g:'Skyline'});const n=Math.round(h/13);for(let i=1;i<n;i++){if(k.rnd()<.2)continue;const y=y0+i*h/n,f=k.rnd(.35,1),c2=k.pick([WM,WM,'#ffd88a',LG]);for(const q of[0,1]){const L=(q?d:w)*f*.9,sh=((q?d:w)*.9-L)*k.rnd(-.5,.5);if(q)k.box(x,y,z+sh,w+.5,1.5,L,c2,{m:'Neon',nc:1,g:'Skyline'});else k.box(x+sh,y,z,L,1.5,d+.5,c2,{m:'Neon',nc:1,g:'Skyline'})}}
+  const t=y0+h;if(o.top==='mast'){k.bb(x,t,z,w*.5,8,d*.5,c,{nc:1,g:'Skyline'});k.bb(x-w*.12,t+8,z,1.2,46,1.2,W,{nc:1,g:'Skyline'});k.bb(x+w*.12,t+8,z,1.2,36,1.2,W,{nc:1,g:'Skyline'});k.ball(x-w*.12,t+55,z,1.6,'#ff4d5e',{m:'Neon',nc:1,g:'Skyline'})}
+  else if(o.top==='step'){k.bb(x,t,z,w*.72,16,d*.72,c,{nc:1,g:'Skyline'});k.bb(x,t+16,z,w*.44,13,d*.44,c,{nc:1,g:'Skyline'})}
+  else if(o.top==='slope')k.wedge(x,t+w*.3,z,d,w*.6,w,c,{nc:1,g:'Skyline',r:[0,90,0]})
+  else k.bb(x,t,z,w+1,1.6,d+1,o.band||S,{m:'Neon',nc:1,g:'Skyline'})}
  for(const s of sgn){
-  k.tier({segs:side(s,-118,118,96),rows:9,y0:20.5,seat:(r,si,c)=>(r===4?W:S),step:ST,stepM:'Slate',secs:()=>7,fanC,skirt:3,fans:.62})
-  // arcade wall with lit windows
-  k.bb(0,34,s*125,238,17,3,DK,{m:'Brick'});for(let i=-9;i<=9;i++){if(i%1===0){const x=i*12.4;k.box(x,41,s*123.3,5.2,8,.5,'#ffd27a',{m:'Neon',nc:1});k.wedgePeak?.();k.arch([x,36.4,s*123.1],[1,0,0],6.4,12,1,1.2,G,{m:'Metal',nc:1,n:3})}}
-  k.bb(0,50.2,s*124,240,1.6,7,G,{m:'Metal'})
-  const up={rows:13,y0:50,rise:2,seat:(r,si,c)=>(c+r)%7===0?W:P,step:ST,stepM:'Slate',fanC,skirt:2,fans:.5}
-  if(s>0){k.tier({segs:side(s,-116,116,126),secs:()=>7,...up});k.bb(0,58,s*167,250,26,4,DK,{m:'Brick'})}
+  k.tier({segs:side(s,-118,118,96),rows:9,y0:20.5,seat:(r,si,c)=>(r===4?W:S),step:CON,stepM:'Concrete',secs:()=>7,fanC,skirt:3,fans:.62})
+  // glass suites with warm light behind, like a row of downtown lobbies
+  k.bb(0,34,s*125,238,17,3,NV,{m:'Metal'});for(let i=-9;i<=9;i++){const x=i*12.4;k.box(x,41.4,s*123.3,10.6,9.6,.5,i%3?WM:LG,{m:'Neon',nc:1});k.box(x,41.4,s*122.95,.5,9.6,.5,NV,{m:'Metal',nc:1});k.box(x,44,s*122.95,10.6,.5,.5,NV,{m:'Metal',nc:1});k.bb(x+6.2,34,s*122.9,1.5,17,1.6,CON,{m:'Concrete'})}
+  k.bb(0,50.2,s*124,240,1.6,7,CON,{m:'Concrete'});k.bb(0,50.5,s*120.3,240,1,.5,S,{m:'Neon',nc:1})
+  const up={rows:13,y0:50,rise:2,seat:(r,si,c)=>(c+r)%7===0?W:P,step:C2,stepM:'Concrete',fanC,skirt:2,fans:.5}
+  if(s>0){k.tier({segs:side(s,-116,116,126),secs:()=>7,...up});k.bb(0,58,s*167,250,26,4,NV,{m:'Metal'})}
   else{ // entrance side: the gate opens into a gallery at ground level, where referees and media also arrive
-   for(const q of sgn){k.tier({segs:side(s,Math.min(q*34,q*116),Math.max(q*34,q*116),126),secs:()=>2,...up});k.bb(q*71,58,s*167,108,26,4,DK,{m:'Brick'});k.bb(q*33,58.6,s*141,1.4,20,30,DK,{m:'Brick'});for(const z of[128,146])k.cyl(q*29,58.6,s*z,1.5,18,G,{m:'Metal'})}
-   k.g='Ground';k.bb(0,50,s*147.5,68,8.6,45,ST,{m:'Slate'});k.g='Shell';k.bb(0,58.6,s*126.2,66,3.2,.5,S,{m:'Glass',t:.6});k.bb(0,61.8,s*126.2,66,.5,.9,G,{m:'Metal'});k.bb(0,76.6,s*140,70,2,32,DK,{m:'Slate'});k.bb(0,78.6,s*140,72,1,34,G,{m:'Metal'});k.sign(0,82,s*131,22,7,s>0?180:0,'word',{th:1})
-   for(const q of sgn){k.bb(q*18,58.6,s*131,16,3,3,'#4a2f20',{m:'Wood'});for(let i=0;i<3;i++)k.bb(q*(13+i*5),58.6,s*135,2,2.2,2,P,{m:'Fabric'})}}
-  // library ladders between the two levels
-  for(const q of[-93,-43,43,93])k.put('Truss',[q,42,s*122.4],[2,18,2],[1,0,0,0,1,0,0,0,1],G,{m:'Metal'})
-  for(let i=-10;i<=10;i++)if(i%2)k.bb(i*11.8,84,s*167,6,5,4.4,DK,{m:'Brick'})
-  // telescopes and long banners on the back wall
-  for(const x of[-96,-48,0,48,96]){if(s<0&&!x)continue;k.sign(x,72,s*164.6,17,23,s>0?180:0,'banner')}
+   for(const q of sgn){k.tier({segs:side(s,Math.min(q*34,q*116),Math.max(q*34,q*116),126),secs:()=>2,...up});k.bb(q*71,58,s*167,108,26,4,NV,{m:'Metal'});k.bb(q*33,58.6,s*141,1.4,20,30,NV,{m:'Metal'});for(const z of[128,146])k.cyl(q*29,58.6,s*z,1.5,18,W,{m:'Concrete'})}
+   k.g='Ground';k.bb(0,50,s*147.5,68,8.6,45,CON,{m:'Concrete'});k.g='Shell';k.bb(0,58.6,s*126.2,66,3.2,.5,S,{m:'Glass',t:.85});k.bb(0,61.8,s*126.2,66,.5,.9,W,{m:'Metal'});k.bb(0,76.6,s*140,70,2,32,NV,{m:'Metal'});k.bb(0,78.6,s*140,72,1,34,S,{m:'Neon'});k.sign(0,82,s*131,22,7,180,'word',{th:1})
+   for(const q of sgn)k.bb(q*18,58.6,s*131,16,3,3,'#4a2f20',{m:'Wood'})}
+  for(const q of[-93,-43,43,93])k.put('Truss',[q,42,s*122.4],[2,18,2],[1,0,0,0,1,0,0,0,1],CON,{m:'Metal'})
+  for(const x of[-97,97]){k.bb(x,85,s*164.4,1.6,27,1.6,CON,{m:'Metal'});k.sign(x,99,s*163,19,25,s>0?180:0,'banner')}if(s<0)for(const x of[-76,76])k.sign(x,71,-169.5,17,23,180,'outbanner')
+  // the letters from the city hall square, on the back wall of both sides
+  if(s>0)word('TORONTO',0,86,s*167,4.6,-s,[S,W,'#9a6bff',S,W,'#9a6bff',S],3)
+  k.bb(0,84,s*167,250,1.6,8,CON,{m:'Concrete'});k.bb(0,84.3,s*162.9,250,1,.4,S,{m:'Neon',nc:1})
+  // white roof, pulled open: three ribbed shells each side, the glowing edge nearest the sky
+  k.g='Roof';const RP=(t,x)=>[x,92+58*Math.sin(t*1.42),s*(176-92*(1-Math.cos(t*1.42)))];
+  for(let b=-3;b<=3;b++){const x=b*38;for(let i=0;i<7;i++){const a=RP(i/7,x),e=RP((i+1)/7,x),up=[0,Math.abs(e[2]-a[2]),s*(e[1]-a[1])];k.beam(a,e,3,4,W,{m:'Metal',nc:1,up});if(b<3&&i<6){const A=RP(i/7,x+1.4),B=RP((i+1)/7,x+1.4);const q=[...A],r=[...B];k.beam([x+19,A[1]+1.6,A[2]],[x+19,B[1]+1.6,B[2]],35,.8,i%2?'#dfe6f6':'#cfd9ee',{m:'SmoothPlastic',nc:1,up})}}}
+  const ed=RP(6/7,0);k.box(0,ed[1]+1.4,ed[2],232,2.6,2.6,S,{m:'Neon',nc:1});const e2=RP(1,0);k.box(0,e2[1],e2[2],232,2.2,2.2,W,{m:'Metal',nc:1});k.g='Shell'
  }
- // end terraces beside the team boxes
- for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%4===3?W:S,step:ST,stepM:'Slate',secs:()=>2,fanC,skirt:3})
-  k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?P:S,step:ST,stepM:'Slate',secs:()=>6,fanC,skirt:20,fans:.5})
-  // board niche: two pillars, a stone frame and the crest star
-  for(const z of sgn){k.bb(s*193,50,z*83,16,92,14,DK,{m:'Brick'});k.bb(s*193,142,z*83,19,3,17,G,{m:'Metal'});k.cone(s*193,145,z*83,9,26,8,P,{m:'ClayRoofTiles'});k.ball(s*193,172,z*83,1.8,G,{m:'Neon'})}
-  k.bb(s*196,131,0,10,6,152,DK,{m:'Brick'});k.bb(s*195,137,0,13,1.5,156,G,{m:'Metal'})
-  // four point star
-  const c=[s*190,156,0],u=22,v=8;for(const q of[0,1,2,3]){const a=q*Math.PI/2,b=a+Math.PI/4,d=a-Math.PI/4;const pt=(an,r)=>[c[0],c[1]+Math.sin(an)*r,Math.cos(an)*r];k.tri(pt(a,u),pt(b,6),pt(d,6),W,{m:'Neon',th:1.6});k.tri(c,pt(b,6),pt(d,6),W,{m:'Neon',th:1.6})}
- }
- // walkways round the towers, so you can walk the whole bowl
- k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*140.8,28,z*115,38.4,6,42,ST,{m:'Slate'});k.bb(x*119.9,28,z*116,3.8,6,40,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'});k.bb(s*150.5,16,0,17,4.4,74,DK,{m:'Slate'});k.bb(s*157.7,18,0,1.6,20.8,190,DK,{m:'Slate'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,DK,{m:'Brick'})}k.g='Shell'
- // four wizard towers with bent pointed hats
- for(const sx of sgn)for(const sz of sgn){const x=sx*152,z=sz*134;k.cyl(x,18,z,27,92,'#8d7fb0',{m:'Brick'});for(const y of[36,62,92])k.cyl(x,y,z,28.2,2.2,G,{m:'Metal'})
-  for(let i=0;i<10;i++){const a=i/10*6.283;k.box(x+Math.cos(a)*27,76,z+Math.sin(a)*27,5,13,1.4,'#ffcf70',{m:'Neon',nc:1,r:[0,90-a*57.2958,0]});k.bb(x+Math.cos(a)*27.5,110,z+Math.sin(a)*27.5,7,6,4,ST,{m:'Brick',r:[0,90-a*57.2958,0]})}
-  const R=(y,r,lx)=>k.ring([x+lx*sx,y,z+lx*sz*.4],r,10);k.loft([R(112,37,0),R(116,25,0),R(140,17,2),R(160,9.5,7),R(174,4.5,15),[[x+sx*25,178,z+sz*10]]],['#3b1a80','#6a2fc4','#6a2fc4','#7a3ad6','#7a3ad6'],{m:'Fabric',th:.6});k.loft([R(115.5,26,0),R(121,23.4,.3)],S,{m:'Neon',th:.6})
-  k.ball(x+sx*26,177,z+sz*10.4,2.4,G,{m:'Neon'});for(let i=0;i<7;i++){const a=i*2.3,h=126+i*5,r=21-(h-116)*.33;k.sign(x+Math.cos(a)*(r+1)+sx*(h-116)*.05,h,z+Math.sin(a)*(r+1),4,4,90-a*57.2958,'star',{th:.3})}
-  k.light(x-sx*30,80,z-sz*30,'#ffb860',.8,90)}
- // the great armillary sphere turning above the field (everything over y 108, above the invisible roof)
- k.g='Sky';const C=[0,168,0];for(const[i,[ax,c,r,w]]of[[[[1,0,0],[0,0,1]],G,96,3.4],[[[1,0,0],[0,.5,.866]],G,88,2.6],[[[0,0,1],[.5,.5,.707]],'#c9a0ff',80,2.2],[[[.8,.35,.48],[-.6,.3,.74]],S,72,1.8]].entries()){k.hoop([0,C[1]+[0,0,0,0][i],0],r,40,w,w*1.3,c,{axes:ax.map(V.unit),m:i>2?'Neon':'Metal',nc:1})}
- k.ball(0,168,0,13,'#ffe7a8',{m:'Neon',nc:1});for(const[r,a,s,c]of[[30,.7,3.6,'#ff9a5c'],[42,2.5,5,S],[55,4.3,7,'#b27bff'],[67,5.6,4.4,W],[66,1.3,3,'#8affd6']])k.ball(Math.cos(a)*r,168+Math.sin(a*2)*9,Math.sin(a)*r,s,c,{nc:1,m:'Marble'})
- k.hoop([52.0*Math.cos(4.3)*1.06,166,Math.sin(4.3)*55],11,16,.5,2.4,G,{axes:[[1,.2,0],[0,.3,1]].map(V.unit),nc:1,m:'Metal'})
- for(const sx of sgn)for(const sz of sgn)k.beam([sx*131,110,sz*117],[sx*72,166,sz*64],2.2,2.2,G,{m:'Metal',nc:1})
- // floating candles
- for(let i=0;i<90;i++){const x=k.rnd(-150,150),z=k.rnd(-120,120),y=k.rnd(110,150);k.cyl(x,y,z,.7,3.6,W,{nc:1});k.ell(x,y+4.8,z,.9,2.2,.9,'#ffc861',{m:'Neon',nc:1})}
- k.light(0,150,0,'#ffe3a8',1.6,260);k.g='Shell';plaza(k,ST,'Slate',G)
- k.arch([0,58.6,-176],[1,0,0],34,46,5,6,ST,{m:'Brick'});for(const s of sgn){k.cyl(s*26,58,-178,7,48,ST,{m:'Brick'});k.cone(s*26,106,-178,9.5,24,8,P,{m:'Fabric'})}
- return{k,name:'Toronto Wizards',code:'TOR',title:'THE GRAND OBSERVATORY',env:{top:'#0b0830',mid:'#3a1f78',hor:'#a055b8',stars:1,sun:'#b9a8ff',sunI:1.15,sunP:[90,240,110],hemiS:'#8f7cff',hemiG:'#3b2a55',hemiI:1.25,ground:'#2a2347',gm:'Slate',fog:'#3a2470',flood:1.5},colors:{post:'#55aaff',a:'#55aaff',b:'#aa55ff',wall:'#4a3a86',box:'#33186b'},cams:{seat:[[-104,64,-128],[38,62,30],66],field:[[62,7,52],[-140,66,-34],76]}}}
+ for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%4===3?W:S,step:CON,stepM:'Concrete',secs:()=>2,fanC,skirt:3})
+  k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?P:S,step:C2,stepM:'Concrete',secs:()=>6,fanC,skirt:20,fans:.5})
+  for(const z of sgn){k.bb(s*193,50,z*83,10,84,12,CON,{m:'Concrete'});k.box(s*187.6,92,z*83,.6,80,3,S,{m:'Neon',nc:1})}
+  k.bb(s*196,131,0,9,4,178,CON,{m:'Concrete'});k.box(s*191.2,133,0,.6,1.4,178,S,{m:'Neon',nc:1})}
+ k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*140.8,28,z*115,38.4,6,42,CON,{m:'Concrete'});k.bb(x*119.9,28,z*116,3.8,6,40,CON,{m:'Concrete'});k.bb(x*178,20,z*140,62,36.6,94,C2,{m:'Concrete'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,C2,{m:'Concrete'});k.bb(s*196,40,0,24,16.6,192,C2,{m:'Concrete'});k.bb(s*150.5,16,0,17,4.4,74,C2,{m:'Concrete'});k.bb(s*157.7,18,0,1.6,20.8,190,C2,{m:'Concrete'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,C2,{m:'Concrete'})}k.g='Shell'
+ // four downtown towers on the corners, each one different
+ const corner=(x,z,c,h,kind)=>{k.g='Corner';const w=36;k.bb(x,18,z,w,h,w,c,{m:'Metal'});for(const q of sgn){for(let i=-2;i<=2;i++){k.bb(x+i*7.6,20,z+q*(w/2+.4),.9,h-4,1,kind===1?W:CON,{m:'Metal',nc:1});k.bb(x+q*(w/2+.4),20,z+i*7.6,1,h-4,.9,kind===1?W:CON,{m:'Metal',nc:1})}for(let y=66;y<h+10;y+=8.4)for(let i=-2;i<2;i++){if(k.rnd()<.28)continue;const cc=k.pick([WM,WM,'#ffd88a',LG]);k.box(x+i*7.6+3.8,y,z+q*(w/2+.15),6,5,.4,cc,{m:'Neon',nc:1});if(k.rnd()<.75)k.box(x+q*(w/2+.15),y,z+i*7.6+3.8,.4,5,6,cc,{m:'Neon',nc:1})}}
+  const t=18+h;if(kind===0){k.bb(x,t,z,26,14,26,c,{m:'Metal'});k.bb(x-4,t+14,z,1.6,52,1.6,W,{nc:1});k.bb(x+4,t+14,z,1.6,42,1.6,W,{nc:1});k.ball(x-4,t+67,z,2,'#ff4d5e',{m:'Neon',nc:1});k.box(x,t+14.4,z,27,.9,27,S,{m:'Neon',nc:1})}
+  else if(kind===1){for(let i=0;i<4;i++)k.bb(x,t+i*9,z,w-6-i*7,9,w-6-i*7,c,{m:'Metal'});k.box(x,t+36.6,z,10,1,10,S,{m:'Neon',nc:1})}
+  else if(kind===2){k.wedge(x,t+13,z,w,26,w,c,{m:'Metal',r:[0,x>0?-90:90,0]});}
+  else{k.bb(x,t,z,w+2,3,w+2,CON,{m:'Metal'});k.box(x,t+3.6,z,w+2.6,1.2,w+2.6,S,{m:'Neon',nc:1})}k.g='Shell'}
+ corner(168,-134,NV,150,0);corner(168,134,'#1b2760',124,1);corner(-168,-134,'#2b2468',116,2);corner(-168,134,NV,138,3)
+ // THE SPIRE: the CN Tower as a wizard's staff, standing behind the board everyone looks at from the seats
+ k.g='Spire';{const X=252,Zc=0,Y=(y)=>y;const Rg=(y,r,n=12,a=0)=>k.ring([X,y,Zc],r,n,a)
+  // shaft with its three fins
+  k.loft([Rg(40,27),Rg(90,19),Rg(140,13.6),Rg(188,10.4)],['#c3cde4','#b6c2de','#c3cde4'],{m:'Concrete',nc:1,th:1})
+  for(let i=0;i<3;i++){const a=i/3*6.283+3.1416,c=Math.cos(a),n=Math.sin(a);const q=(r,y)=>[X+c*r,y,Zc+n*r];k.beam(q(38,40),q(23,110),6,16,'#c9d4ec',{m:'Concrete',nc:1});k.beam(q(23,110),q(13,186),5,10,'#dbe4f6',{m:'Concrete',nc:1});k.beam(q(46.4,40),q(28.4,110),1.4,1,S,{m:'Neon',nc:1});k.beam(q(28.4,110),q(18.4,184),1.4,1,S,{m:'Neon',nc:1})}
+  // the pod: white ring, purple lights, windows, upper deck
+  k.loft([Rg(182,10,20),Rg(189,29,20),Rg(196,34,20)],['#cfd8ec','#e6ecfa'],{m:'SmoothPlastic',nc:1,th:1});k.loft([Rg(196,33.4,20),Rg(200,33.4,20)],'#a64bff',{m:'Neon',nc:1,th:1});k.loft([Rg(200,34,20),Rg(203,34,20)],W,{nc:1,th:1});k.loft([Rg(203,32,20),Rg(209,30,20)],WM,{m:'Neon',nc:1,th:1});k.loft([Rg(209,31.6,20),Rg(212,31,20)],S,{m:'Neon',nc:1,th:1});k.loft([Rg(212,30,20),Rg(218,22,20),Rg(223,12,20)],[W,'#dfe7f8'],{nc:1,th:1})
+  k.loft([Rg(222,9.6),Rg(262,6.6)],W,{m:'Concrete',nc:1,th:1});k.loft([Rg(262,7,12),Rg(266,12.6,12),Rg(272,12.6,12),Rg(276,6,12)],[W,S,W],{m:'Neon',nc:1,th:1});k.loft([Rg(276,4.6,8),Rg(318,2.2,8)],W,{nc:1,th:.8})
+  for(const y of[288,300,312])k.cyl(X,y,Zc,3.8,2,'#a64bff',{m:'Neon',nc:1})
+  // the staff's star and orb
+  const c=[X,338,Zc];k.ball(c[0]-3,c[1],c[2],10,S,{m:'Neon',nc:1});k.ball(c[0]-11,c[1]+4,c[2]-3.5,3,W,{m:'Neon',nc:1});
+  const pt=(a,r,dx)=>[X+dx,c[1]+Math.sin(a)*r,c[2]+Math.cos(a)*r];for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/2,r=i===0?60:i%4===0?34:i%2===0?42:25,w=.34;k.tri(pt(a,r,2),pt(a+w,11,2),pt(a-w,11,2),W,{m:'Neon',th:3,nc:1});k.tri(pt(a,r+7,5),pt(a+w*1.5,11,5),pt(a-w*1.5,11,5),D,{th:2,nc:1})}
+  // magic winding up the staff
+  for(const[ph,cl]of[[0,S],[3.1416,'#a64bff']]){let pr=null;for(let i=0;i<=64;i++){const t=i/64,a=ph+t*6.283*3.2,r=(1-t)*34+16-(t>.55&&t<.8?0:0),y=128+t*190;const rr=y>178&&y<226?42:r*.9;const q=[X+Math.cos(a)*rr,y,Zc+Math.sin(a)*rr];if(pr)k.beam(pr,q,1.6+2*Math.sin(t*3.14),1.6,cl,{m:'Neon',nc:1,t:.15});pr=q}}
+  for(let i=0;i<46;i++){const a=k.rnd(6.283),r=k.rnd(34,92),y=k.rnd(190,372);k.ball(X+Math.cos(a)*r*.4-6,y,Math.sin(a)*r,k.rnd(.7,1.8),k.pick([W,S,'#d9b3ff']),{m:'Neon',nc:1})}
+  k.light(X-70,215,0,'#dfeaff',1.3,220);k.light(X-50,330,0,S,2,180)}
+ // the other end: Old City Hall's clock tower, with a roof that leans like a wizard's hat
+ k.g='ClockTower';{const X=-236,BR='#b98d74',B2='#8f6654',CU='#4f8f86';k.bb(X,40,0,46,122,46,BR,{m:'Brick',nc:1});for(const y of[100,136,160])k.bb(X,y,0,50,3,50,'#d9c3ae',{m:'Concrete',nc:1});for(const q of[-12,0,12]){k.box(X+23.3,116,q,.6,26,6,WM,{m:'Neon',nc:1});k.arch([X+23.6,102,q],[0,0,1],8,30,1.2,1.2,B2,{m:'Brick',nc:1,round:true,n:4})}
+  k.bb(X,163,0,42,36,42,BR,{m:'Brick',nc:1});for(const sx of sgn)for(const z of sgn){k.cyl(X+sx*22,150,z*22,5.4,52,B2,{m:'Brick',nc:1});k.cone(X+sx*22,202,z*22,6.6,20,8,CU,{m:'Metal',nc:1})}
+  k.put('Cylinder',[X+21.6,181,0],[1.4,31,31],[1,0,0,0,1,0,0,0,1],CU,{m:'Metal',nc:1});k.put('Cylinder',[X+22.4,181,0],[1.2,27,27],[1,0,0,0,1,0,0,0,1],'#fff1c9',{m:'Neon',nc:1});for(let i=0;i<12;i++){const a=i/12*6.283;k.box(X+23.3,181+Math.cos(a)*11,Math.sin(a)*11,.5,2.6,1,NV,{nc:1,r:[a*57.2958,0,0]})}k.beam([X+23.6,181,0],[X+23.6,189,-5],.5,1.3,NV,{nc:1});k.beam([X+23.6,181,0],[X+23.6,183,11],.5,1,NV,{nc:1})
+  const R=(y,r,lz)=>k.ring([X,y,lz],r,10);k.loft([R(199,31,0),R(202,30,0)],P,{m:'Fabric',nc:1,th:1});k.loft([R(202,24,0),R(224,16.5,1),R(242,10,5),R(256,5.4,13),[[X,262,26]]],['#6a35d0','#7a45e6','#7a45e6','#8a58f2'],{m:'SmoothPlastic',nc:1,th:1});k.loft([R(201.5,24.8,0),R(207,23,.2)],S,{m:'Neon',nc:1,th:.8});k.ball(X,261,27,2.8,W,{m:'Neon',nc:1});k.light(X+50,190,0,WM,1.6,140)}
+ // downtown, all the way round
+ k.g='Skyline';const SK=[[300,-96,44,44,180,'mast'],[306,92,40,46,160,'step'],[352,-40,50,40,214,'band'],[358,48,42,42,196,'slope'],[330,170,48,48,148,'band'],[330,-176,52,46,200,'step'],[402,-118,56,52,246,'mast'],[410,110,52,52,230,'band'],[-310,-92,46,46,150,'band'],[-312,96,44,44,176,'step'],[-356,0,52,52,126,'slope'],[-388,-150,54,50,210,'mast'],[-390,160,50,50,190,'band']];for(const[x,z,w,d,h,t]of SK)tower(x,z,w,d,h,{top:t})
+ for(const s of sgn)for(let i=-5;i<=5;i++){if(s<0&&Math.abs(i)<2)continue;tower(i*58+k.rnd(-9,9),s*(s<0?330:262+k.rnd(0,22)),k.rnd(30,46),k.rnd(30,46),k.rnd(88,186),{top:k.pick(['band','step','slope','mast','band'])});if(i%2)tower(i*58+30,s*(360+k.rnd(0,30)),k.rnd(34,50),40,k.rnd(150,236),{top:k.pick(['band','step','mast'])})}
+ // a few floating candles, and stars drawn as lines in the sky above the field
+ k.g='Sky';for(let i=0;i<34;i++){const x=k.rnd(-140,140),z=k.rnd(-110,110),y=k.rnd(112,146);k.cyl(x,y,z,.7,3.6,W,{nc:1});k.ell(x,y+4.8,z,.9,2.2,.9,'#ffc861',{m:'Neon',nc:1})}
+ const con=[[-120,-30],[-84,-6],[-50,-22],[-18,6],[20,-4],[30,34],[-8,44],[-18,6]].map(([x,z],i)=>[x+20,172+(i%3)*7,z]);con.forEach((p,i)=>{k.ball(...p,1.7,W,{m:'Neon',nc:1});if(i)k.beam(con[i-1],p,.35,.35,LG,{m:'Neon',nc:1,t:.25})})
+ k.g='Shell';plaza(k,CON,'Concrete',S)
+ // the gate: three white arches and a streetcar waiting beside them
+ for(const[i,z]of[-180,-192,-204].entries())k.arch([0,58.6,z],[1,0,0],44+i*3,40+i*3,3,3,W,{m:'Concrete',round:true,n:8,spring:.18})
+ {const x=40,z=-232,RD='#c8202c';k.g='Streetcar';k.bb(x,61,z,9,11,46,RD,{m:'SmoothPlastic'});k.bb(x,65.2,z,9.3,4.6,42,'#1a2238',{m:'Glass'});k.box(x,67.4,z,9.5,.5,42,W,{nc:1});for(let i=-4;i<=4;i++)k.bb(x,65.2,z+i*5.2,9.5,4.6,.8,RD,{nc:1});k.bb(x,72,z,8,1.4,44,W,{});for(const q of[-16,0,16])k.bb(x,58.6,z+q,7.6,2.6,7,'#23283a',{m:'Metal'});for(const q of sgn){k.ball(x-3,62.6,z+q*23,.7,WM,{m:'Neon',nc:1});k.ball(x+3,62.6,z+q*23,.7,WM,{m:'Neon',nc:1});k.box(x,70.4,z+q*23.1,6,1.5,.3,WM,{m:'Neon',nc:1})}k.beam([x,73.4,z+6],[x,82,z-4],.4,.4,NV,{nc:1});for(const q of[-2,2])k.bb(x+q,58.6,z,.5,.2,128,'#7a8296',{m:'Metal',nc:1});k.g='Shell'}
+ return{k,name:'Toronto Wizards',code:'TOR',title:'THE SPIRE',env:{top:'#0a0d33',mid:'#2b2a78',hor:'#8a5cc4',stars:1,sun:'#c9d4ff',sunI:1.25,sunP:[-120,240,-110],hemiS:'#93a4ff',hemiG:'#38406a',hemiI:1.25,ground:'#232a45',gm:'Concrete',fog:'#2c2f78',flood:1.5},colors:{post:'#55aaff',a:'#55aaff',b:'#aa55ff',wall:'#3d4a8c',box:'#14215a'},cams:{seat:[[-112,58,-108],[60,96,16],74],field:[[-62,6,40],[150,110,-10],80]}}}
 // ======================= PHILADELPHIA PHANTOMS : THE HAUNTED OPERA HOUSE =============================================
 export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',BR='#5a2c1e',W='#f3ece2',CR='#7a1f12',G='#b8863b';const fanC=[O,O,O,B,B,W]
  faceWalls(k,'#1e1815','Brick',O,true)
@@ -71,7 +108,7 @@ export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',B
     k.ell(x,y+6.6,s*(z0-1),1.5,3.2,1.5,O,{m:'Neon',nc:1});k.bb(x,y+3.8,s*(z0-1),.8,1.6,.8,G,{m:'Metal',nc:1})}}
   // tall windows and roof line with pinnacles
   for(let i=-4;i<=4;i++){const x=i*26;k.box(x,98,s*149,11,22,.8,'#ff8b2a',{m:'Neon',nc:1});k.arch([x,86,s*148.6],[1,0,0],13,32,1.6,1.6,IR,{m:'Slate',nc:1,n:4});k.beam([x,86,s*148.3],[x,117,s*148.3],.8,.8,B,{nc:1});for(const q of[94,102])k.beam([x-6,q,s*148.3],[x+6,q,s*148.3],.8,.8,B,{nc:1})}
-  k.bb(0,112,s*152,264,5,8,IR,{m:'Slate'});for(let i=-5;i<=5;i++){const x=i*26;k.bb(x,112,s*152,6,20,8,BR,{m:'Brick'});k.cone(x,132,s*152,5,24,4,B,{m:'Slate',a0:45})}
+  for(const x of[-65,-13,13,65])k.sign(x,99,s*149.2,10,15,s>0?180:0,'banner');k.bb(0,112,s*152,264,5,8,IR,{m:'Slate'});for(let i=-5;i<=5;i++){const x=i*26;k.bb(x,112,s*152,6,20,8,BR,{m:'Brick'});k.cone(x,132,s*152,5,24,4,B,{m:'Slate',a0:45})}
  }
  for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%3?O:W,step:IR,stepM:'Cobblestone',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?B:O,step:IR,stepM:'Cobblestone',secs:()=>6,fanC,skirt:20,fans:.55})
@@ -85,7 +122,7 @@ export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',B
   {const BN='#f1e8da',q=(d,y,z,sx,sy,sz,c,o={})=>k.ell(x+d*fx,y,z,sx,sy,sz,c,{nc:1,...o});q(20,200,0,26,30,31,BN);q(25,188,0,18,16,20,BN);for(const z of sgn){q(26,191,z*9.5,11,7,8,BN);q(31,199,z*6.8,8,9.5,9.5,'#080403');q(33.5,198.4,z*6.4,4,4.6,4.6,O,{m:'Neon'});k.beam([x+33*fx,203,z*2],[x+27*fx,209,z*14],3,2.6,BN,{nc:1})}
    for(const z of sgn)k.ellb([x+33.6*fx,193,z*.6],[x+33*fx,188.6,z*2.2],2,2.4,'#080403',{nc:1});k.box(x+27*fx,182,0,13,3.4,13,'#080403',{nc:1});q(24,176.5,0,18,9,17,BN);for(let t=-3;t<=3;t++){k.box(x+33.2*fx,183.6-Math.abs(t)*.15,t*2,1.6,3.4,1.5,BN,{nc:1});k.box(x+32.4*fx,179.6,t*2,1.6,2.8,1.5,BN,{nc:1})}}
   // flames over the hood
-  for(let i=0;i<15;i++){const a=(i-7)/7*1.45,y=196+Math.cos(a)*40,z=Math.sin(a)*40,h=16+k.rnd(18);k.ellb([x-4*fx,y-8,z],[x-10*fx,y+h,z*1.12],7,7,i%2?O:'#ffae2b',{m:'Neon',nc:1,t:.12})}
+  for(let i=0;i<15;i++){const a=(i-7)/7*1.45,y=196+Math.cos(a)*40,z=Math.sin(a)*40,h=16+k.rnd(18);k.ellb([x-4*fx,y-8,z],[x-10*fx,y+h,z*1.12],7,7,i%2?'#e04c00':'#ff7a10',{m:'Neon',nc:1,t:.12})}
   // skeletal hands gripping the board
   for(const z of sgn)for(let f=0;f<4;f++){const zz=z*(58+f*5.6);k.ellb([x+6*fx,141,zz],[x+17*fx,137,zz],3.6,3.6,W,{nc:1});k.ellb([x+16*fx,138,zz],[x+18.6*fx,126,zz],3.2,3.2,W,{nc:1});k.ellb([x+18.4*fx,127,zz],[x+17*fx,118-f%2*2,zz],2.6,2.6,W,{nc:1})}
   for(const z of sgn)k.loft([k.ring([x,118,z*84],9,8),k.ring([x+2*fx,140,z*72],12,8),k.ring([x,156,z*48],16,8)],'#1c1713',{m:'Fabric',nc:1,th:.8});k.light(x+95*fx,165,-50,'#ffb27a',2.6,170);k.light(x+95*fx,165,50,'#ffb27a',2.6,170)}
@@ -94,7 +131,7 @@ export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',B
  // chandeliers and ghosts over the field
  k.g='Sky';for(const[x,y,r]of[[-58,138,24],[58,138,24],[0,152,32]]){k.hoop([x,y,0],r,18,1.6,2.6,G,{m:'Metal',nc:1});k.hoop([x,y+12,0],r*.55,14,1.3,2,G,{m:'Metal',nc:1});for(let i=0;i<18;i++){const a=i/18*6.283;k.cyl(x+Math.cos(a)*r,y+1.5,Math.sin(a)*r,.8,4,W,{nc:1});k.ell(x+Math.cos(a)*r,y+7.5,Math.sin(a)*r,1.7,4.4,1.7,O,{m:'Neon',nc:1});if(i%3===0){k.rod([x+Math.cos(a)*r,y,Math.sin(a)*r],[x+Math.cos(a)*r*.55,y+12,Math.sin(a)*r*.55],.3,IR,{nc:1})}}k.rod([x,y+12,0],[x,230,0],.5,IR,{nc:1});for(let i=0;i<4;i++){const a=i*1.57;k.rod([x+Math.cos(a)*r*.55,y+12,Math.sin(a)*r*.55],[x,y+40,0],.3,IR,{nc:1})}k.light(x,y-8,0,'#ffa04d',1.3,150)}
  for(let i=0;i<9;i++){const x=k.rnd(-110,110),z=k.pick(sgn)*k.rnd(45,88),y=k.rnd(117,140);k.ell(x,y,z,7,9,6,'#ffe3c4',{t:.35,nc:1,m:'Neon'});for(let j=0;j<3;j++)k.ell(x-2-j*2.2,y-4-j*3,z,5-j,6,4-j,'#ffcf9e',{t:.5+j*.1,nc:1,m:'Neon'});for(const q of sgn)k.ell(x+q*1.5,y+1,z-Math.sign(z)*2.9,1.4,2.2,.8,'#1a0d05',{nc:1})}
- k.g='Shell';plaza(k,IR,'Cobblestone',O);k.arch([0,58.6,-176],[1,0,0],34,50,5,6,IR,{m:'Slate'});for(const s of sgn){k.bb(s*26,58,-178,11,46,11,BR,{m:'Brick'});k.cone(s*26,104,-178,8,30,4,B,{m:'Slate',a0:45})}
+ k.g='Shell';for(const x of[-78,78])k.sign(x,86,-155,15,21,180,'outbanner');walks(k,IR,BR,'Cobblestone');gate(k,{back:156,top:75.4,c:IR,m:'Cobblestone',wall:BR,wm:'Brick',rail:G,glass:O});plaza(k,IR,'Cobblestone',O);k.arch([0,58.6,-176],[1,0,0],34,50,5,6,IR,{m:'Slate'});for(const s of sgn){k.bb(s*26,58,-178,11,46,11,BR,{m:'Brick'});k.cone(s*26,104,-178,8,30,4,B,{m:'Slate',a0:45})}
  return{k,name:'Philadelphia Phantoms',code:'PHI',title:'THE HAUNTED OPERA HOUSE',env:{top:'#07060c',mid:'#2a1420',hor:'#a2431a',stars:.35,sun:'#ffc9a0',sunI:1.0,sunP:[110,230,-60],hemiS:'#b98a78',hemiG:'#4a2c1c',hemiI:1.1,ground:'#1d1814',gm:'Cobblestone',fog:'#3a1b14',flood:1.5},colors:{post:'#1e1e1e',a:'#1e1e1e',b:'#ff8c00',wall:'#3a2a24',box:'#1e1815'},cams:{seat:[[112,66,118],[-60,76,-20],68],field:[[70,6,-30],[-150,92,8],72]}}}
 // ======================= EDMONTON ELDERS : THE HALL OF KINGS ========================================================
 export function EDM(){const k=new Kit(37),B='#1f4fb8',N='#14306f',G='#f0b429',ST='#8d99ad',DS='#5b6780',W='#f5f8ff',SN='#eef5ff',T='#6b4527',GM='#38b6ff';const fanC=[B,B,N,G,G,W]
@@ -113,7 +150,7 @@ export function EDM(){const k=new Kit(37),B='#1f4fb8',N='#14306f',G='#f0b429',ST
   k.tier({segs:side(s,-119,119,96),rows:13,y0:20.5,seat:(r,si,c)=>r%5===4?G:B,step:ST,stepM:'Marble',secs:()=>7,fanC,skirt:3,fans:.62})
   k.bb(0,34,s*140,250,10,8,DS,{m:'Brick'});k.bb(0,44,s*137,250,1.2,3,G,{m:'Metal'})
   for(let b=0;b<4;b++){const x0=-119+b*61.5;k.tier({segs:side(s,x0+14,x0+53-.5,143),rows:9,y0:44,rise:2.2,seat:(r,si,c)=>b%2?G:B,step:ST,stepM:'Marble',secs:()=>2,fanC,fans:.55})}
-  for(let i=0;i<5;i++){const x=-119+i*59.5;colossus(x,s*150,42,s>0?Math.PI:0,1.12)}
+  for(let i=0;i<5;i++){const x=-119+i*59.5;obj(k,()=>colossus(x,s*150,42,s>0?Math.PI:0,1.12))}
   // back wall of the hall, stained glass, snow on the ledges
   k.bb(0,42,s*172,268,82,5,DS,{m:'Brick'});for(let i=0;i<4;i++){const x=-89+i*59.5;k.sign(x,94,s*169,26,40,s>0?180:0,'glassEDM',{th:.5});k.arch([x,72,s*168.6],[1,0,0],29,46,2,2,G,{m:'Metal',nc:1,round:true,n:5})}
   k.bb(0,124,s*172,272,4,10,ST,{m:'Marble'});k.bb(0,128,s*172,272,1.6,11,SN,{m:'Snow'})}
@@ -129,10 +166,10 @@ export function EDM(){const k=new Kit(37),B='#1f4fb8',N='#14306f',G='#f0b429',ST
  const cr=30;k.hoop([0,122,0],cr,24,2.4,9,G,{m:'Metal',nc:1});k.hoop([0,117,0],cr+1,24,3,2,G,{m:'Metal',nc:1});k.hoop([0,127,0],cr+1,24,3,2,G,{m:'Metal',nc:1});for(let i=0;i<12;i++){const a=i/12*6.283,x=Math.cos(a)*cr,z=Math.sin(a)*cr;k.cone(x,128,z,5,i%2?13:22,4,G,{m:'Metal',nc:1});k.ball(x,128+(i%2?14:23),z,2.1,i%2?W:GM,{m:'Neon',nc:1});k.ell(x*1.05,122,z*1.05,5,5,5,i%2?'#ff4d5e':GM,{m:'Neon',nc:1});if(i%3===0)k.rod([x,128,z],[0,196,0],.45,G,{m:'Metal',nc:1})}k.light(0,112,0,'#ffd27a',1.5,200)
  for(let i=0;i<260;i++)k.ball(k.rnd(-150,150),k.rnd(108,190),k.rnd(-150,150),.35,W,{nc:1,g:'Snowfall'})
  k.g='Shell';for(let i=0;i<9;i++){const a=i*.7,x=Math.cos(a)*560,z=Math.sin(a)*560;k.cone(x,40,z,150+i*8,150+k.rnd(120),6,i%2?'#dfe9f7':'#c3d2e8',{m:'Snow',nc:1,g:'Backdrop'})}
- plaza(k,ST,'Marble',G);k.arch([0,58.6,-182],[1,0,0],36,48,6,6,ST,{m:'Marble',round:true});
+ for(const x of[-76,76])k.sign(x,90,-175,24,34,180,'outbanner');walks(k,ST,DS,'Marble',{cx:[133,149]});gate(k,{back:176,top:70,c:ST,m:'Marble',wall:DS,wm:'Brick',rail:G,glass:GM});plaza(k,ST,'Marble',G);k.arch([0,58.6,-182],[1,0,0],36,48,6,6,ST,{m:'Marble',round:true});
  return{k,name:'Edmonton Elders',code:'EDM',title:'THE HALL OF KINGS',env:{top:'#2c5d9e',mid:'#8db7df',hor:'#f0e2cf',stars:0,sun:'#fff0d2',sunI:2.3,sunP:[-150,230,120],hemiS:'#cfe3ff',hemiG:'#6d7690',hemiI:1.15,ground:'#e8f0fa',gm:'Snow',fog:'#b9cfe8',flood:.35},colors:{post:'#e5ac00',a:'#e5ac00',b:'#38599c',wall:'#7f8ca4',box:'#1c3f8e'},cams:{seat:[[-108,58,-122],[46,80,44],70],field:[[-64,6,40],[130,76,-62],78]}}}
 // ======================= KYOTO KITSUNE : THE NINE TAILS SHRINE ======================================================
-export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',CM='#f8ead2',WD='#8a5a35',DW='#4a2d1c',TL='#3c4653',GD='#e7b54a',GR='#6ba04c';const fanC=[PK,PK,CM,CM,R,'#ffffff']
+export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',CM='#f8ead2',WD='#8a5a35',DW='#4a2d1c',TL='#55616f',GD='#e7b54a',GR='#6ba04c';const fanC=[PK,PK,CM,CM,R,'#ffffff']
  faceWalls(k,'#f3e2c6','WoodPlanks',R)
  k.g='WallSkin';for(const s of sgn)for(let i=-9;i<=9;i++)k.box(i*13,10,s*93.94,1.2,20,.05,DW,{m:'Wood',nc:1});k.g='Shell'
  const cherry=(x,y,z,s=1)=>{k.g='Trees';const t=[x+k.rnd(-2,2)*s,y+11*s,z+k.rnd(-2,2)*s];k.rod([x,y-1,z],t,1.7*s,'#4d3326',{m:'Wood'});for(let i=0;i<5;i++){const a=i*1.257+k.rnd(.5),r=k.rnd(7,10)*s,q=[t[0]+Math.cos(a)*r,t[1]+k.rnd(3,7)*s,t[2]+Math.sin(a)*r];k.rod(t,q,.7*s,'#4d3326',{m:'Wood',nc:1});for(let b=0;b<4;b++)k.ell(q[0]+k.rnd(-5,5)*s,q[1]+k.rnd(-2,4)*s,q[2]+k.rnd(-5,5)*s,k.rnd(7,11)*s,k.rnd(5,8)*s,k.rnd(7,11)*s,k.pick([PK,LP,'#ffb6d3','#f7a3c6']),{m:'Grass',nc:1})}k.ell(t[0],t[1]+10*s,t[2],17*s,11*s,17*s,LP,{m:'Grass',nc:1});k.g='Shell'}
@@ -149,7 +186,7 @@ export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',
  for(const s of sgn){ // two long timber grandstands under swept roofs
   k.tier({segs:side(s,-119,119,96),rows:15,y0:20.5,seat:(r,si,c)=>[PK,CM,R,CM][ (c+Math.floor(r/5))%4],step:WD,stepM:'WoodPlanks',secs:()=>8,fanC,skirt:3,fans:.66,bench:true})
   k.bb(0,38,s*143,262,20.6,8,DW,{m:'WoodPlanks'});k.bb(0,56.4,s*156,268,2.2,34,WD,{m:'WoodPlanks'})
-  for(let i=-5;i<=5;i++){const x=i*25;k.bb(x,42,s*141,2.6,53,2.6,R,{m:'Wood'});k.bb(x,58,s*167,2.6,37,2.6,R,{m:'Wood'});k.beam([x,92,s*141],[x,92,s*167],2,2.6,DW,{m:'Wood'});if(i<5){k.sign(x+12.5,74,s*168,23,27,s>0?180:0,i%2?'noren':'shoji',{th:.5});lantern(x+12.5,86,s*139.5,1.25,i%2?'w':R)}k.beam([x,88,s*141],[x,95,s*121],1.6,2,DW,{m:'Wood'})}
+  for(let i=-5;i<=5;i++){const x=i*25;k.bb(x,42,s*141,2.6,53,2.6,R,{m:'Wood'});k.bb(x,58,s*167,2.6,37,2.6,R,{m:'Wood'});k.beam([x,92,s*141],[x,92,s*167],2,2.6,DW,{m:'Wood'});if(i<5){k.sign(x+12.5,74,s*168,23,27,s>0?180:0,'shoji',{th:.5});if(i%2)k.sign(x+12.5,82.4,s*139.4,20,19,s>0?180:0,'noren',{th:.4});else lantern(x+12.5,86,s*139.5,1.25,i%4?'w':R)}k.beam([x,88,s*141],[x,95,s*121],1.6,2,DW,{m:'Wood'})}
   k.beam([-128,94,s*141],[128,94,s*141],2.6,3.4,R,{m:'Wood'});k.beam([-128,95.6,s*121],[128,95.6,s*121],2,2.4,R,{m:'Wood'})
   // main roof in three stepped pavilions
   roof(-88,96,s*146,92,66,20);roof(88,96,s*146,92,66,20);roof(0,104,s*146,104,70,26)
@@ -173,7 +210,7 @@ export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',
  k.g='Sky';for(const x of[-75,0,75])lanternRow(k,[x,128,-122],[x*.9,128,122],13,16,(p,i)=>lantern(p[0],p[1]-3.4,p[2],1.15,i%2?'w':R));for(let i=0;i<230;i++)k.box(k.rnd(-170,170),k.rnd(30,150),k.pick(sgn)*k.rnd(98,170),.9,.12,.7,k.pick([PK,LP]),{nc:1,g:'Petals',r:[k.rnd(360),k.rnd(360),k.rnd(360)]})
  k.g='Shell';for(let i=0;i<7;i++){const a=.45+i*.9;k.cone(Math.cos(a)*620,30,Math.sin(a)*620,210,120+k.rnd(70),7,i%2?'#7f9bb0':'#6b8a86',{m:'Grass',nc:1,g:'Backdrop'})}
  {const f=[-760,20,-330];k.loft([k.ring(f,330,10),k.ring([f[0],160,f[2]],150,10)],'#8ea3bd',{nc:1,g:'Backdrop',m:'Slate',th:2});k.loft([k.ring([f[0],160,f[2]],150,10),k.ring([f[0],250,f[2]],52,10),k.ring([f[0],258,f[2]],8,10)],'#f4f4f8',{nc:1,g:'Backdrop',m:'Snow',th:2})}
- plaza(k,'#b9ab98','Slate',R);for(let i=0;i<7;i++)torii(0,58.6,-178-i*17,34,34,false);for(const s of sgn)for(let i=0;i<3;i++)cherry(s*40,58,-195-i*38,1.5)
+ carve(k,[[-20,20],[58.7,76],[-171,-165.5]]);plaza(k,'#b9ab98','Slate',R);for(let i=0;i<7;i++)torii(0,58.6,-178-i*17,34,34,false);for(const s of sgn)for(let i=0;i<3;i++)cherry(s*40,58,-195-i*38,1.5)
  return{k,name:'Kyoto Kitsune',code:'KYO',title:'THE NINE TAILS SHRINE',env:{top:'#5b86c9',mid:'#f3b6b4',hor:'#ffe0b8',stars:0,sun:'#ffdcb0',sunI:2.6,sunP:[190,170,60],hemiS:'#ffe2ea',hemiG:'#9a8060',hemiI:1.15,ground:'#7fae5c',gm:'Grass',fog:'#f6cdbf',flood:.3},colors:{post:'#c80a0f',a:'#c80a0f',b:'#f878a8',wall:'#d9c3a0',box:'#7a1216'},cams:{seat:[[98,72,-116],[-70,78,20],70],field:[[66,6,34],[-150,84,-16],74]}}}
 // ======================= NORTHERN NIGHTMARES : THE BLACK HOLLOW =====================================================
 export function NOR(){const k=new Kit(53),GN='#5cff00',LG='#b6ff6a',BK='#15161a',RK='#2a2c33',R2='#3a3d47',W='#e8f0e4',PU='#47306b';const fanC=[BK,BK,'#2b2d34',GN,W,W,PU]
@@ -186,12 +223,12 @@ export function NOR(){const k=new Kit(53),GN='#5cff00',LG='#b6ff6a',BK='#15161a'
   ledge(s,-40,38,126,42,9,0,2.1,1);ledge(s,-124,-46,137,48,9,-s*.1,2.2,1);ledge(s,46,124,143,52,8,s*.1,2.2,1)
   k.bb(0,18,s*178,300,58,44,BK,{m:'Basalt'})
   // canyon wall of leaning fangs with glowing veins
-  for(let i=0;i<13;i++){const x=-150+i*25+k.rnd(-5,5),h=k.rnd(58,110);spike(x,58,s*(178+k.rnd(-4,10)),k.rnd(14,21),h,k.rnd(-14,14),-s*k.rnd(8,30));if(i%2){let p=[x,58,s*160];for(let j=0;j<4;j++){const q=[p[0]+k.rnd(-7,7),p[1]+k.rnd(8,15),p[2]+s*k.rnd(0,1.5)];k.beam(p,q,.9,.9,GN,{m:'Neon',nc:1});p=q}}}
+  for(let i=0;i<13;i++)obj(k,()=>{const x=-150+i*25+k.rnd(-5,5),h=k.rnd(58,110);spike(x,58,s*(178+k.rnd(-4,10)),k.rnd(14,21),h,k.rnd(-14,14),-s*k.rnd(8,30));if(i%2){let p=[x,58,s*160];for(let j=0;j<4;j++){const q=[p[0]+k.rnd(-7,7),p[1]+k.rnd(8,15),p[2]+s*k.rnd(0,1.5)];k.beam(p,q,.9,.9,GN,{m:'Neon',nc:1});p=q}}})
   for(const x of[-122,-41,39,122]){spike(x,20,s*(118+ (Math.abs(x)>60?4:0)),8,42,k.rnd(-4,4),0);k.cyl(x+(x<0?7:-7),42,s*116,2.4,2,BK,{m:'Metal'});for(let j=0;j<3;j++)k.ell(x+(x<0?7:-7)+k.rnd(-1,1),47+j*2.6,s*116,4.4-j,7,4.4-j,j?LG:GN,{m:'Neon',nc:1})}
-  for(let i=0;i<5;i++)dead(-130+i*65+k.rnd(-10,10),58,s*(168+k.rnd(8)),1.25);k.light(-60,60,s*110,GN,.45,110);k.light(70,60,s*110,GN,.45,110)}
+  for(let i=0;i<5;i++)obj(k,()=>dead(-130+i*65+k.rnd(-10,10),58,s*(168+k.rnd(8)),1.25));k.light(-60,60,s*110,GN,.45,110);k.light(70,60,s*110,GN,.45,110)}
  for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:z*s>0?13:10,y0:20.5,seat:(r)=>r%4===3?GN:'#2b2d34',step:RK,stepM:'Basalt',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?'#23252b':(r%3?'#303239':GN),step:RK,stepM:'Basalt',secs:()=>6,fanC,skirt:20,fans:.6})
-  for(const z of sgn){k.bb(s*156,16,z*134,66,40,66,BK,{m:'Basalt'});for(let j=0;j<5;j++)spike(s*(150+k.rnd(-18,26)),50,z*(122+k.rnd(0,26)),k.rnd(12,20),k.rnd(50,100),-s*k.rnd(0,18),-z*k.rnd(0,18));dead(s*146,54,z*124,1.3);k.bb(s*200,20,z*96,40,60,60,BK,{m:'Basalt'});spike(s*196,78,z*92,24,80,0,-z*10);k.light(s*130,64,z*104,GN,.3,80)}}
+  for(const z of sgn){k.bb(s*156,16,z*134,66,40,66,BK,{m:'Basalt'});for(let j=0;j<5;j++)spike(s*(150+k.rnd(-18,26)),50,z*(122+k.rnd(0,26)),k.rnd(12,20),k.rnd(50,100),-s*k.rnd(0,18),-z*k.rnd(0,18));dead(s*146,54,z*124,1.3);k.bb(s*200,20,z*96,40,60,60,BK,{m:'Basalt'});spike(s*196,78,z*92,24,80,0,-z*10);k.sign(s*179.4,69,z*109,15,21,s>0?-90:90,'banner');k.light(s*130,64,z*104,GN,.3,80)}}
  // the Nightmare: a horse's head of black rock rising over the board, burning mane, eyes from the jersey
  k.g='Nightmare';{const X=200,f=-1;const H=(y,rx,rz,dx)=>[...Array(10)].map((_,i)=>{const t=(i+.5)/10*6.283;return[X+dx*f+Math.cos(t)*rx,y,Math.sin(t)*rz]}),HC='#3d414c',H2='#2c2f38'
   k.loft([H(128,15,17,22),H(137,19,23,22),H(150,17,20,18),H(168,19,25,12),H(186,24,37,8),H(202,22,34,2),H(214,13,21,-4),H(219,5,10,-8)],[HC,H2,HC,H2,HC,H2,HC],{m:'Basalt',th:1.4,nc:1})
@@ -209,7 +246,7 @@ export function NOR(){const k=new Kit(53),GN='#5cff00',LG='#b6ff6a',BK='#15161a'
  k.g='Shell';k.ball(-330,250,-40,46,'#eaffd8',{m:'Neon',nc:1,g:'Backdrop'});for(let i=0;i<9;i++){const z=-84+i*21;spike(-202,128,z,11,46+ (i%2)*26-Math.abs(i-4)*3,8,0)}k.bb(-200,124,0,14,6,190,BK,{m:'Basalt'})
  // hanging thorns and lamps above the field
  k.g='Sky';for(const z of sgn){let p=[-150,140,z*70];for(let i=1;i<=7;i++){const q=[-150+i*25,128+Math.sin(i*1.3)*12+Math.abs(i-6)*2,z*(66+Math.cos(i*1.7)*14)];k.rod(p,q,2.2,'#17130f',{m:'Wood',nc:1});const e=[q[0]+k.rnd(-4,4),q[1]-11,q[2]+k.rnd(-4,4)];k.rod(q,e,.8,'#17130f',{m:'Wood',nc:1});if(i%2){k.rod(q,[q[0],q[1]-9,q[2]],.15,BK,{nc:1});k.ell(q[0],q[1]-12,q[2],4,6,4,GN,{m:'Neon',nc:1})}p=q}}
- k.g='Shell';plaza(k,RK,'Basalt',GN);for(const s of sgn){spike(s*24,58,-178,10,62,-s*18,0);spike(s*40,58,-184,9,44,-s*6,0)}
+ k.g='Shell';walks(k,RK,BK,'Basalt',{back:0,cx:null});gate(k,{back:201,top:76,c:RK,m:'Basalt',wall:BK,wm:'Basalt',rail:GN,glass:GN,cols:0});for(const z of[130,150,170,190])for(const q of sgn)k.box(q*33.4,67,-z,.5,16,1,GN,{m:'Neon',nc:1});plaza(k,RK,'Basalt',GN);for(const s of sgn){spike(s*24,58,-178,10,62,-s*18,0);spike(s*40,58,-184,9,44,-s*6,0)}
  return{k,name:'Northern Nightmares',code:'NOR',title:'THE BLACK HOLLOW',env:{top:'#020406',mid:'#0c1f1a',hor:'#245c2a',stars:.9,sun:'#cfe8d8',sunI:1.25,sunP:[-170,230,-60],hemiS:'#86a894',hemiG:'#26382a',hemiI:1.15,ground:'#111316',gm:'Basalt',fog:'#10261c',flood:1.5},colors:{post:'#1a1a1a',a:'#1a1a1a',b:'#07ff07',wall:'#2b2d34',box:'#16171b'},cams:{seat:[[-112,64,112],[70,84,-22],70],field:[[-66,6,-34],[150,88,10],72]}}}
 // ======================= PHOENIX PROPHECY : THE TEMPLE OF THE ORACLE =================================================
 export function PHX(){const k=new Kit(67),P='#6a1fd0',D='#33106e',C='#19d3ff',LC='#a6f3ff',SS='#d9b48c',S2='#c0946c',MB='#efe3d6',W='#ffffff',G='#e2b04a';const fanC=[P,P,P,C,C,W]
@@ -248,8 +285,8 @@ export function PHX(){const k=new Kit(67),P='#6a1fd0',D='#33106e',C='#19d3ff',LC
  k.g='Sky';for(let i=0;i<15;i++){const a=i/15*6.283,r=72+k.rnd(-10,16);crystal(Math.cos(a)*r*1.35,k.rnd(116,142),Math.sin(a)*r,k.rnd(2.4,4.6),k.rnd(13,24),i%2?C:'#9a55ff',0,0,{m:'Neon'})}
  // desert mesas
  k.g='Shell';for(let i=0;i<8;i++){const a=i*.82+.2,x=Math.cos(a)*600,z=Math.sin(a)*600,r=70+k.rnd(70),h=90+k.rnd(110);k.loft([k.ring([x,30,z],r*1.5,8),k.ring([x,h*.5,z],r*1.1,8),k.ring([x,h*.55,z],r,8),k.ring([x,h,z],r*.92,8),[[x,h+2,z]]],['#8a4a6a','#a55a62','#b8656a','#9c5068'],{m:'Sandstone',th:2,nc:1,g:'Backdrop'})}
- plaza(k,SS,'Sandstone',P);for(const s of sgn){for(let i=0;i<5;i++)col(s*22,58.6,-182-i*22,2.6,32);k.bb(s*22,90.6,-226,8,4,100,MB,{m:'Marble'})}
+ walks(k,SS,S2,'Sandstone',{back:0,cx:null});gate(k,{w:16,back:170,front:140,top:75,c:SS,m:'Sandstone',wall:S2,wm:'Sandstone',rail:G,glass:C,roof:0});plaza(k,SS,'Sandstone',P);for(const s of sgn){for(let i=0;i<5;i++)col(s*22,58.6,-182-i*22,2.6,32);k.bb(s*22,90.6,-226,8,4,100,MB,{m:'Marble'})}
  return{k,name:'Phoenix Prophecy',code:'PHX',title:'THE TEMPLE OF THE ORACLE',env:{top:'#2b1766',mid:'#a8479a',hor:'#ffae6e',stars:.25,sun:'#ffc48e',sunI:2.3,sunP:[170,120,120],hemiS:'#c9a8ff',hemiG:'#7d5a5a',hemiI:1.1,ground:'#a9745a',gm:'Sandstone',fog:'#c26a8c',flood:.5},colors:{post:'#7700ff',a:'#7700ff',b:'#00aeff',wall:'#8a6a86',box:'#43188c'},cams:{seat:[[112,68,126],[-70,86,-18],70],field:[[66,6,-34],[-150,92,12],74]}}}
 function goalRoom(k,c,m){k.g='GoalRoom';for(const s of sgn){k.box(s*146,10,0,1.5,24,30,c,{m,nc:1});for(const z of sgn)k.box(s*134,10,z*14.6,24,24,1.5,c,{m,nc:1});k.box(s*134,20.2,0,24,.6,30,c,{m,nc:1})}}
 const all={TOR,PHI,EDM,KYO,NOR,PHX};const want=process.argv[2]?.split(',')||Object.keys(all)
-for(const c of want){const a=all[c]();goalRoom(a.k,a.colors.box,'SmoothPlastic');const p=a.k.p.filter(q=>q.pos.every(Number.isFinite)&&q.size.every(Number.isFinite)&&q.R.every(Number.isFinite));const by={};p.forEach(q=>by[q.g]=(by[q.g]||0)+1);console.log(c,p.length,'bad',a.k.p.length-p.length,JSON.stringify(by));const{k,...rest}=a;fs.writeFileSync(`out/${c}.json`,JSON.stringify({...rest,parts:p,lights:k.L}))}
+for(const c of want){const a=all[c]();const F={TOR:['#aab4cc','Concrete','#7f8bab'],PHI:['#2b2622','Cobblestone','#b8863b'],EDM:['#8d99ad','Marble','#f0b429'],KYO:['#8a5a35','WoodPlanks','#4a2d1c'],NOR:['#2a2c33','Basalt','#3a3d47'],PHX:['#d9b48c','Sandstone','#e2b04a']}[c];const nf=fill(a.k,F[0],F[1]);console.log(c,'holes filled with',nf,'slabs; ladders added, spots still stuck:',ladders(a.k,F[2]));goalRoom(a.k,a.colors.box,'SmoothPlastic');const p=a.k.p.filter(q=>q.pos.every(Number.isFinite)&&q.size.every(Number.isFinite)&&q.R.every(Number.isFinite));const by={};p.forEach(q=>by[q.g]=(by[q.g]||0)+1);console.log(c,p.length,'bad',a.k.p.length-p.length,JSON.stringify(by));const{k,...rest}=a;fs.writeFileSync(`out/${c}.json`,JSON.stringify({...rest,parts:p,lights:k.L}))}

@@ -13,7 +13,7 @@ export class Kit{
  constructor(seed=1){this.p=[];this.L=[];this.g='Shell';this.s=seed}
  rnd(a=1,b){this.s=(this.s*16807)%2147483647;const v=(this.s-1)/2147483646;return b===undefined?v*a:a+v*(b-a)}
  pick(a){return a[Math.floor(this.rnd(a.length))%a.length]}
- put(sh,pos,size,R,c,o={}){this.p.push({sh,pos,size:size.map(v=>Math.max(.05,Math.abs(v))),R,c,m:o.m||'SmoothPlastic',t:o.t||0,nc:o.nc?1:0,g:o.g||this.g,sign:o.sign});return this.p.at(-1)}
+ put(sh,pos,size,R,c,o={}){this.p.push({sh,pos,size:size.map(v=>Math.max(.05,Math.abs(v))),R,c,m:o.m||'SmoothPlastic',t:o.t||0,nc:o.nc?1:0,g:o.g||this.g,sign:o.sign,obj:this.obj});return this.p.at(-1)}
  box(x,y,z,sx,sy,sz,c,o={}){return this.put('Block',[x,y,z],[sx,sy,sz],o.r?eul(...o.r):(o.R||I),c,o)}
  // bottom-based box
  bb(x,y,z,sx,sy,sz,c,o={}){return this.box(x,y+sy/2,z,sx,sy,sz,c,o)}
@@ -41,7 +41,7 @@ export class Kit{
  arch(c,u,w,h,t,d,col,o={}){ // pointed (gothic) or round arch, opening centre-bottom c, along unit dir u
   const n=o.n||5,pt=[],H=h*(o.spring??.5);const A=s=>V.add(c,V.add(V.mul(u,s*w/2),[0,0,0]));
   for(const s of[-1,1]){this.beam(A(s),V.add(A(s),[0,H,0]),d,t,col,{...o,up:u});let prev=V.add(A(s),[0,H,0]);for(let i=1;i<=n;i++){const q=i/n;let px,py;if(o.round){px=Math.cos(q*Math.PI/2);py=Math.sin(q*Math.PI/2)}else{const R=1.25,a=q*Math.acos((R-1)/R);px=Math.cos(a)*R-(R-1);py=Math.sin(a)*R/Math.sqrt(R*R-(R-1)**2)}
-    const p=V.add(c,V.add(V.mul(u,s*px*w/2),[0,H+py*(h-H),0]));const e=V.unit(V.sub(p,prev));this.beam(V.sub(prev,V.mul(e,t*.2)),V.add(p,V.mul(e,t*.2)),d,t,col,{...o,up:u});prev=p}}}
+    const p=V.add(c,V.add(V.mul(u,s*px*w/2),[0,H+py*(h-H),0]));const e=V.unit(V.sub(p,prev));this.beam(V.sub(prev,V.mul(e,t*.42)),V.add(p,V.mul(e,t*.42)),d,t,col,{...o,up:u});prev=p}}}
  sign(x,y,z,w,h,ry,sign,o={}){return this.put('Block',[x,y,z],[w,h,o.th||.4],eul(o.rx||0,ry,0),o.c||'#111111',{...o,nc:1,sign})}
  light(x,y,z,c,i=1,d=90){this.L.push({p:[x,y,z],c,i,d})}
  // seating: segs = d -> [[P,Q],...] inner edge of the row at distance d outward (x,z pairs)

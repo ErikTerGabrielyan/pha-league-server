@@ -24,7 +24,7 @@ Answers `{ "serverId": "<guid>", "team": "DCP", "name": "DC Phantoms" }`. Put `s
 
 ## POST /v1/venues/claim
 A facility server, when its first player arrives. Body `{ "psid": game.PrivateServerId, "user" }`.
-Answers `{ "id", "name", "color", "color2" }`, the team it belongs to. The server must not take this from teleport data, which a player can fake. `403 forbidden` when that player didn't come from the hub.
+Answers `{ "id", "name", "color", "color2", "logo" }`, the team it belongs to (`logo`: its Roblox image ID or null, shown in its arena). The server must not take this from teleport data, which a player can fake. `403 forbidden` when that player didn't come from the hub.
 
 ## POST /v1/venues/beat
 Every arena and facility server, every 20 seconds, and at once when someone joins or leaves. A server that is silent for 65 seconds drops off the list.

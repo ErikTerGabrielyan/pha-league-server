@@ -154,7 +154,7 @@ cam=bpy.data.objects.new('c',bpy.data.cameras.new('c'));S.collection.objects.lin
 S.render.engine='CYCLES';cy=S.cycles;cy.device='CPU';cy.samples=SPP;cy.use_denoising=True;cy.denoiser='OPENIMAGEDENOISE';cy.use_adaptive_sampling=True;cy.adaptive_threshold=.03;cy.max_bounces=4;cy.diffuse_bounces=2;cy.glossy_bounces=2;cy.transparent_max_bounces=10;cy.sample_clamp_indirect=4;cy.caustics_reflective=False;cy.caustics_refractive=False;S.render.use_persistent_data=True
 S.render.resolution_x=W;S.render.resolution_y=H;S.view_settings.view_transform='AgX';S.view_settings.look='AgX - Medium High Contrast';S.view_settings.exposure=float(E.get('exp',.35))
 
-P0,P1,T0,T1,FOV=json.load(open('/tmp/ar/paths.json'))[code];NF=300 if code in('TOR','PHX') or tag else 180;STEP=20 if tag!='prev' else 299
+P0,P1,T0,T1,FOV=json.load(open('/tmp/ar/paths.json'))[code];NF=420 if code=='TOR' else 300 if code=='PHX' or tag else 180;STEP=20 if tag!='prev' else 299
 def cams_at(f):
     s=f/(NF-1);s=s*.72+.28*(s*s*(3-2*s));return [a+(b-a)*s for a,b in zip(P0,P1)],[a+(b-a)*s for a,b in zip(T0,T1)]
 od=f'/tmp/ar/film/{code}{tag}';os.makedirs(od,exist_ok=True)
