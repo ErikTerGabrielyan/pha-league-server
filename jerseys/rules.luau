@@ -20,6 +20,7 @@ local function lookAlike(pick) -- pick = {Home = {key, kit}, Away = ...}, a side
 		local style = t and t.kits and t.kits[kit] and t.kits[kit][4]
 		for word, s in pairs(JERSEY_STYLE) do if s == style then words[side] = word end end
 	end
+	if (words.Home == "home" or words.Home == "away") and (words.Away == "home" or words.Away == "away") then return false end -- (the league's own pair always goes)
 	return table.find(string.split(folder:GetAttribute("JerseysAlike"), ","), tostring(words.Home) .. "/" .. tostring(words.Away)) ~= nil
 end
 local function leagueKits(side, t) -- the uniforms this side may wear, its own one first. nil = any

@@ -46,6 +46,9 @@ do
 	L.games.g2.alike = {{"alternate", "away"}, {"home", "home"}} M.run(25) both(sv, "nightlights", "away", "what they have on stays")
 	ok(wear(sv, boss, "Home", "home"), "clear of the other team")
 	yes(wear(sv, boss, "Home", "nightlights").err:find("looks too much like"), "looks like the other team") both(sv, "home", "away", "refused")
+	-- Kyoto at home: the league's own pair is on the list, and stays allowed
+	L.games.g2.alike = {{"home", "away"}} M.run(25) both(sv, "home", "away", "assigned")
+	ok(wear(sv, boss, "Home", "nightlights"), "its alternate is clear") ok(wear(sv, boss, "Home", "home"), "and back to home")
 	L.games.g2.alike = nil M.run(25) ok(wear(sv, boss, "Home", "nightlights"), "allowed again")
 	L.games.g2.primetime = false M.run(25) both(sv, "home", "away", "no longer primetime")
 	L.games.g2.primetime, L.games.g2.jerseys = true, {home = "alternate", away = "away"} M.run(25) both(sv, "nightlights", "away", "picked beforehand")
@@ -118,5 +121,7 @@ local sv, SSS, SG = place(5)
 eq(#sv.errors, 0, "installer " .. tostring(sv.errors[1]))
 yes(SSS.LeagueSetup.Source == read("LeagueSetup.luau") and SSS.LeagueSetup.ScheduledGames.Source == read("ScheduledGames.luau") and SSS.GameDirector.Main.Source == read("Main.luau") and SSS.GameDirector.TeamManager.Source == read("TeamManager.luau") and SG.LeagueSetupUI.Client.Source == read("Client.luau"), "installed source differs")
 sv.exec(M.new("Script", "install", nil, {Source = read("install.lua")})) eq(#sv.errors, 0, "twice")
+SSS.LeagueSetup.Source = read("LeagueSetup.luau"):gsub("[^\n]*the league's own pair[^\n]*\n", "") -- a copy that has v2
+sv.exec(M.new("Script", "install", nil, {Source = read("install.lua")})) yes(#sv.errors == 0 and SSS.LeagueSetup.Source == read("LeagueSetup.luau"), "update from v2")
 local live, s2 = place(81668714713302) yes(#live.errors == 1 and s2.LeagueSetup.Source == M.read(ON .. "/LeagueSetup.luau"), "the live place")
 print("ok   installer (the error above is wanted)")
