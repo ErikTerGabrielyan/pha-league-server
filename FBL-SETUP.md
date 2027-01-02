@@ -152,11 +152,12 @@ Games go into the current season, so run `/new-season` first. Built games are or
 
 ## Game times and tip-off posts
 Off until `/game-times on channel:#game-times`. The bot needs to see, post, embed and attach files there, and to be allowed to mention roles for the ping. That channel then gets:
-- new times, postponements and cancelled games, which go to #schedule while this is off
+- new times, postponements, cancelled games and extra games two teams agree on, which go to #schedule while this is off
 - the day's games at 10 AM Eastern
-- a tip-off graphic 15 minutes before each game, pinging the two teams. `minutes` changes the time and `ping:False` turns the ping off
+- a graphic 15 minutes before each game, pinging the two teams. `minutes` changes the time and `ping:False` turns the ping off
+- a second graphic when the game starts, without a ping. `at_tipoff:False` turns it off
 
-The daily list and tip-off posts stay quiet in a test season. `/game-times preview` shows the next one only to you. With `/reminders` on too, teams also get its check-in and last call, so raise or turn off the last call if that's too many pings.
+The daily list and tip-off posts stay quiet in a test season. `/game-times preview` shows the next one only to you, and `at_tipoff:True` shows the second one. #schedule keeps the season, the weekly releases and games staff add. With `/reminders` on too, teams also get its check-in and last call, so raise or turn off the last call if that's too many pings.
 
 ## Game reminders
 Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` gets one message that pings both teams, with **I'm in** and **Can't make it** buttons, 6 hours before. 30 minutes before, players who haven't answered get a last call. Both times can be changed.

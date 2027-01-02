@@ -173,11 +173,12 @@ export const commandDefinitions = [
         .setName('on')
         .setDescription('Pick the channel, and whether tip-off posts ping')
         .addChannelOption((o) => o.setName('channel').setDescription('Where').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
-        .addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before a game for the tip-off post, 0 for none (default: 15)').setMinValue(0).setMaxValue(60))
-        .addBooleanOption((o) => o.setName('ping').setDescription('Ping the two teams in the tip-off post (default: yes)'))
+        .addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before a game for the first graphic, 0 for none (default: 15)').setMinValue(0).setMaxValue(60))
+        .addBooleanOption((o) => o.setName('ping').setDescription('Ping the two teams in the first graphic (default: yes)'))
+        .addBooleanOption((o) => o.setName('at_tipoff').setDescription('Post a second graphic when the game starts (default: yes)'))
     )
     .addSubcommand((s) => s.setName('off').setDescription('Stop posting game times there'))
-    .addSubcommand((s) => s.setName('preview').setDescription('See the next tip-off post without sending it')),
+    .addSubcommand((s) => s.setName('preview').setDescription('See the next game post without sending it').addBooleanOption((o) => o.setName('at_tipoff').setDescription('Show the one for when the game starts'))),
 
   new SlashCommandBuilder()
     .setName('reminders')

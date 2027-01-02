@@ -76,6 +76,7 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   if (pings?.on) channels.push(['Reminders', pings.channel, CHANNEL_NEEDS]);
   const times = settings ? await settings.gameTimes() : null;
   if (times?.channel) channels.push(['Game times', times.channel, FILE_NEEDS]);
+  else if (times) add(false, `No game times channel yet, so new times and postponed games go to ${cfg.scheduleChannelId ? `<#${cfg.scheduleChannelId}>` : 'nobody'} and no game graphics are posted. Use /game-times on`);
   for (const [label, id, needs] of channels) {
     const ch = await guild.channels.fetch(id).catch(() => null);
     if (!ch) {

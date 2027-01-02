@@ -49,8 +49,8 @@ export function createSettings(db) {
   const reminders = async () => ({ on: false, channel: '', hours: 6, lastCall: 30, players: 4, ...(await get('reminders')) });
   const setReminders = async (patch) => set('reminders', { ...(await reminders()), ...patch });
 
-  /** #game-times: changed times, each day's games, and a tip-off post minutes before a game. Off until staff pick a channel. */
-  const gameTimes = async () => ({ channel: '', minutes: 15, ping: true, ...(await get('game_times')) });
+  /** #game-times: changed times, each day's games, a post minutes before a game and one at tip-off. Off until staff pick a channel. */
+  const gameTimes = async () => ({ channel: '', minutes: 15, tipoff: true, ping: true, ...(await get('game_times')) });
   const setGameTimes = async (patch) => set('game_times', { ...(await gameTimes()), ...patch });
 
   /** Image bars on #transactions posts. groups: { [kind of move]: [backgrounds] }, only for the kinds staff changed. */

@@ -1,4 +1,4 @@
-// #game-times: changed times, the day's games, and the tip-off post with its ping.
+// #game-times: changed times, the day's games, the post before a game with its ping, and the one at tip-off.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb } from './helpers.js';
@@ -6,7 +6,7 @@ import { createLeague } from '../src/league.js';
 import { createLinking } from '../src/linking.js';
 import { createOffice } from '../src/office.js';
 import { createSettings } from '../src/settings.js';
-import { createReminders } from '../src/reminders.js';
+import { createReminders, gameTimesOn } from '../src/reminders.js';
 import { config } from '../src/config.js';
 import { wireOfficeEvents } from '../src/bot/office-bot.js';
 import { handleGameTimes } from '../src/bot/reminder-commands.js';
@@ -15,6 +15,7 @@ const MIN = 60_000, HOUR = 60 * MIN;
 const T0 = Date.parse('2027-02-05T14:00:00Z'); // Friday 9 AM in league time
 const staff = { staff: true };
 const saved = {};
+const drawn = [];
 let db, league, office, settings, reminders, posts, edits, clock, broken;
 const channel = (id) => ({
   id, isTextBased: () => true, guild: { roles: { cache: [] }, members: { me: {} } }, permissionsFor: () => ({ has: () => true }),
@@ -48,7 +49,7 @@ beforeEach(async () => {
   const linking = createLinking(db, { now });
   office = createOffice(db, league, linking, { now });
   settings = createSettings(db);
-  const media = { storylines: { matchup: async (g) => g }, renderMatchup: async (_m, t) => { if (broken) throw new Error('no browser'); return `/tmp/${t}.png`; } };
+  const media = { storylines: { matchup: async (g) => g }, renderMatchup: async (m, t) => { drawn.push(m.started); if (broken) throw new Error('no browser'); return `/tmp/${t}.png`; } };
   reminders = createReminders({ db, league, linking, settings, media, logger: { log() {}, warn() {} }, now });
   wireOfficeEvents(client, { office, league, linking, gameTimes: async () => (await settings.gameTimes()).channel, logger: { log() {}, warn() {} } });
   reminders.start(client, { office, everyMs: 1e9 });
@@ -67,7 +68,7 @@ test('changes go to #schedule until a channel is picked, then to #game-times', a
   assert.deepEqual(posts.map((p) => p.channel), ['times', 'times', 'times', 'schedule']);
 });
 
-test('tip-off: once, minutes before, with the graphic and a ping for the two teams only', async () => {
+test('starting soon: once, minutes before, with the graphic and a ping for the two teams only', async () => {
   const g = await add('PHI', 'TOR', T0 + 11 * HOUR);
   await run('on', { channel: 'times' });
   posts = [];
@@ -77,7 +78,7 @@ test('tip-off: once, minutes before, with the graphic and a ping for the two tea
   clock = g.startsAt - 15 * MIN;
   await reminders.tick(); await reminders.tick();
   assert.equal(posts.length, 1);
-  assert.match(posts[0].content, /TIP-OFF.*Team TOR @ Team PHI/);
+  assert.match(posts[0].content, /STARTING SOON.*Team TOR @ Team PHI/);
   assert.equal(posts[0].files[0].name, 'tipoff.png');
   assert.deepEqual(posts[0].allowedMentions, { parse: [], roles: [], users: ['dTOR', 'dPHI'] });
   await office.rescheduleGame({ id: g.id, startsAt: g.startsAt + HOUR, actor: staff }); await settle();
@@ -85,7 +86,7 @@ test('tip-off: once, minutes before, with the graphic and a ping for the two tea
   posts = [];
   clock = g.startsAt + 50 * MIN;
   await reminders.tick();
-  assert.equal(posts.length, 1, 'a moved game gets a new tip-off post');
+  assert.equal(posts.length, 1, 'a moved game gets a new post');
 });
 
 test('pings can be off, and a failed graphic still posts', async () => {
@@ -133,4 +134,73 @@ test('quiet when off, in a test season, and for hidden or postponed games', asyn
   await run('off');
   assert.equal((await settings.gameTimes()).channel, '');
   assert.ok(g);
+});
+
+test('tip-off: a second graphic when the game starts, once and without a ping', async () => {
+  const g = await add('PHI', 'TOR', T0 + 30 * MIN);
+  await run('on', { channel: 'times' });
+  await reminders.tick();
+  clock = g.startsAt - 15 * MIN;
+  await reminders.tick();
+  posts = []; drawn.length = 0;
+  clock = g.startsAt - 1;
+  await reminders.tick();
+  assert.equal(posts.length, 0);
+  clock = g.startsAt + 20_000;
+  await reminders.tick(); await reminders.tick();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].content, '**TIP-OFF** · Team TOR @ Team PHI');
+  assert.equal(posts[0].files.length, 1);
+  assert.deepEqual([drawn, posts[0].allowedMentions], [[true], { parse: [], roles: [], users: [] }]);
+  // The arena then restamps the same game: still one post.
+  await league.startGame({ id: g.id, home: 'PHI', away: 'TOR' });
+  await reminders.tick();
+  assert.equal(posts.length, 1);
+  assert.equal(gameTimesOn(), true);
+});
+
+test('tip-off: a game the arena starts early gets it then, one off the schedule never does', async () => {
+  const g = await add('PHI', 'TOR', T0 + 30 * MIN);
+  await run('on', { channel: 'times' });
+  clock = g.startsAt - 10 * MIN;
+  await reminders.tick();
+  posts = [];
+  clock = g.startsAt - 5 * MIN;
+  await league.startGame({ id: g.id, home: 'PHI', away: 'TOR' });
+  await league.startGame({ id: 'test-arena', home: 'NOR', away: 'KYO' });
+  await reminders.tick();
+  clock = g.startsAt + MIN;
+  await reminders.tick();
+  assert.deepEqual(posts.map((p) => p.content), ['**TIP-OFF** · Team TOR @ Team PHI']);
+});
+
+test('tip-off: not when turned off, late after a restart, or for a game that was postponed or played', async () => {
+  const g = await add('PHI', 'TOR', T0 + 30 * MIN);
+  await run('on', { channel: 'times', at_tipoff: false });
+  posts = [];
+  clock = g.startsAt + MIN;
+  await reminders.tick();
+  assert.equal(posts.length, 0);
+  assert.match((await run('on', { channel: 'times', at_tipoff: true })).content, /and a graphic at tip-off/);
+  await db('games').update({ status: 'postponed' });
+  await reminders.tick();
+  await db('games').update({ status: 'final' });
+  await reminders.tick();
+  await db('games').update({ status: 'scheduled' });
+  clock = g.startsAt + 11 * MIN;
+  await reminders.tick();
+  assert.equal(posts.length, 0);
+});
+
+test('every change two teams agree on goes to #game-times; planned games stay in #schedule', async () => {
+  for (const [i, code] of ['PHI', 'TOR'].entries()) await office.setOwner({ team: code, robloxUserId: String(i + 1) });
+  const [phi, tor] = [{ robloxUserId: '1' }, { robloxUserId: '2' }];
+  await run('on', { channel: 'times' });
+  const g = await add('PHI', 'TOR', T0 + 48 * HOUR);
+  const agree = async (o) => { await office.answerOffer({ id: o.id, accept: true, actor: tor }); await settle(); };
+  await agree(await office.offerMove({ gameId: g.id, at: T0 + 50 * HOUR, team: 'PHI', actor: phi }));
+  await agree(await office.offerMove({ gameId: g.id, postpone: true, team: 'PHI', actor: phi }));
+  await agree(await office.offerMove({ gameId: g.id, at: T0 + 52 * HOUR, team: 'PHI', actor: phi }));
+  await agree(await office.offerGame({ team: 'PHI', toTeam: 'TOR', at: T0 + 80 * HOUR, actor: phi }));
+  assert.deepEqual(posts.map((p) => [p.channel, p.embeds[0].data.author.name.split('·')[1].trim()]), [['schedule', 'GAME SCHEDULED'], ['times', 'GAME MOVED'], ['times', 'GAME POSTPONED'], ['times', 'GAME MOVED'], ['times', 'GAME AGREED']]);
 });

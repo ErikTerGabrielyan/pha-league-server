@@ -95,7 +95,8 @@ export function postPlainPick(client, ev, ctx = {}) {
 
 export function wireOfficeEvents(client, { office, league, linking, settings = null, media = null, gameTimes = async () => '', logger = console }) {
   const bars = { media, settings, logger };
-  // Changes to games go to #game-times once staff picked that channel. New games and weeks always go to #schedule.
+  // Changes to games, and games two teams agreed on, go to #game-times once staff picked that channel. Planned games and
+  // weeks always go to #schedule.
   const changesChannel = async () => (await gameTimes()) || config.scheduleChannelId;
   office.events.on('transaction', async (ev) => {
     try {
@@ -274,7 +275,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
       if (ev.action === 'week') return void (await send(client, config.scheduleChannelId, weekPost(ev, teams)));
       const g = ev.game;
       const title = `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`;
-      const what = { added: 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled', postponed: 'Game postponed' }[ev.action] ?? 'Schedule update';
+      const what = { added: ev.agreed ? 'Game agreed' : 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled', postponed: 'Game postponed' }[ev.action] ?? 'Schedule update';
       const desc =
         ev.action === 'moved'
           ? `Now ${ts(g.startsAt)} (${ts(g.startsAt, 'R')})\n~~${ts(ev.from)}~~`
@@ -283,7 +284,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
           : ev.action === 'cancelled'
             ? `~~${ts(g.startsAt)}~~`
             : `${ts(g.startsAt)} (${ts(g.startsAt, 'R')})${g.venue ? `\n${g.venue}` : ''}`;
-      await send(client, ev.action === 'added' ? config.scheduleChannelId : await changesChannel(), {
+      await send(client, ev.action === 'added' && !ev.agreed ? config.scheduleChannelId : await changesChannel(), {
         embeds: [new EmbedBuilder().setColor(ev.action === 'cancelled' ? theme.danger : hex(teams[g.home]?.primary)).setAuthor({ name: `${theme.brand}  ·  ${what.toUpperCase()}` }).setTitle(title).setDescription(desc).setFooter({ text: `${theme.footer} · ${g.id}` })],
       });
     } catch (e) {

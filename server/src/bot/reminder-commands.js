@@ -7,7 +7,7 @@ import { lacking } from './post-commands.js';
 import { theme } from './theme.js';
 
 const only = (i, content) => i.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-const KIND = { checkin: 'Check-in', last_call: 'Last call', tipoff: 'Tip-off', today: 'Games today' };
+const KIND = { checkin: 'Check-in', last_call: 'Last call', tipoff: 'Starting soon', start: 'Tip-off', today: 'Games today' };
 const hoursText = (h) => `${h} hour${h === 1 ? '' : 's'}`;
 
 export async function handleReminders(interaction, { reminders, settings }) {
@@ -93,7 +93,7 @@ export async function handleGameTimes(interaction, { reminders, settings }) {
   }
   if (sub === 'preview') {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    return interaction.editReply((await reminders.tipoffPreview(interaction.channel)) ?? 'Nothing is scheduled, so there is no tip-off post to show yet.');
+    return interaction.editReply((await reminders.tipoffPreview(interaction.channel, interaction.options.getBoolean('at_tipoff') ?? false)) ?? 'Nothing is scheduled, so there is no tip-off post to show yet.');
   }
   const channel = interaction.options.getChannel('channel', true);
   if (config.resultsChannelIds.includes(channel.id)) return only(interaction, `<#${channel.id}> is where the game posts results. Pick another channel for game times.`);
@@ -102,10 +102,11 @@ export async function handleGameTimes(interaction, { reminders, settings }) {
   const was = await settings.gameTimes();
   const minutes = interaction.options.getInteger('minutes') ?? was.minutes;
   const ping = interaction.options.getBoolean('ping') ?? was.ping;
-  await settings.setGameTimes({ channel: channel.id, minutes, ping });
+  const tipoff = interaction.options.getBoolean('at_tipoff') ?? was.tipoff;
+  await settings.setGameTimes({ channel: channel.id, minutes, tipoff, ping });
   const { season } = await reminders.status();
   return only(
     interaction,
-    `<#${channel.id}> now gets new times, postponed and cancelled games, each day's games at 10 AM Eastern${minutes ? `, and a tip-off graphic ${minutes} minutes before each game${ping ? ' that pings both teams' : ', without a ping'}` : ''}.${season.test ? ` The daily list and tip-off posts wait until **${season.name}**, a test season, is over.` : ''}`
+    `<#${channel.id}> now gets new times, postponed and cancelled games, each day's games at 10 AM Eastern${minutes ? `, a graphic ${minutes} minutes before each game${ping ? ' that pings both teams' : ', without a ping'}` : ''}${tipoff ? ', and a graphic at tip-off' : ''}.${season.test ? ` The daily list and tip-off posts wait until **${season.name}**, a test season, is over.` : ''}`
   );
 }

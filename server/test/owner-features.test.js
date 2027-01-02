@@ -154,7 +154,7 @@ test('game: asked for in the hub, accepted from /gm offers, then moved', async (
   await act(phxOwner, 'answer', { offerId: String(o.id), accept: true });
   assert.equal((await office.upcoming({ team: 'PHX' }))[0].startsAt - game.startsAt, 90 * 60000);
   await settle();
-  assert.deepEqual(posts.filter((p) => p.channel === 'schedule').map((p) => p.embeds[0].data.author.name.split('·')[1].trim()), ['GAME SCHEDULED', 'GAME MOVED']);
+  assert.deepEqual(posts.filter((p) => p.channel === 'schedule').map((p) => p.embeds[0].data.author.name.split('·')[1].trim()), ['GAME AGREED', 'GAME MOVED']);
 });
 
 test('team: an owner asks, only staff can approve, and the old name still works', async () => {

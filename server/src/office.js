@@ -131,7 +131,7 @@ export function createOffice(db, league, linking, opts = {}) {
   // ---------------------------------------------------------------- schedule
   const gameId = (season, home, away, at) => `S${season}-${home}-${away}-${Math.floor(at / 60000).toString(36)}`.slice(0, 32);
 
-  async function scheduleGame({ home, away, startsAt, venue, week, actor = {} }) {
+  async function scheduleGame({ home, away, startsAt, venue, week, agreed = false, actor = {} }) {
     const h = await league.getTeam(home);
     const a = await league.getTeam(away);
     if (h.code === a.code) throw new LeagueError('bad_game', 'Home and away must be different teams.');
@@ -147,7 +147,7 @@ export function createOffice(db, league, linking, opts = {}) {
     const row = { id, season, week: week ?? null, home: h.code, away: a.code, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: venue ? String(venue).slice(0, 40) : null, starts_at: when, updated_at: now() };
     await db('games').insert(row);
     const game = gameOut(row);
-    emit('schedule', { action: 'added', game, by: byLabel(actor) });
+    emit('schedule', { action: 'added', game, agreed, by: byLabel(actor) });
     return game;
   }
 
@@ -692,7 +692,7 @@ export function createOffice(db, league, linking, opts = {}) {
     } else if (o.kind === 'game') {
       await goodTime(p.at, [o.from_team, o.to_team]);
       const home = p.home ?? o.from_team; // the team that asked first, also after other times were offered
-      const game = await scheduleGame({ home, away: home === o.from_team ? o.to_team : o.from_team, startsAt: p.at, venue: p.venue, actor: { staff: true } });
+      const game = await scheduleGame({ home, away: home === o.from_team ? o.to_team : o.from_team, startsAt: p.at, venue: p.venue, agreed: true, actor: { staff: true } });
       const name = async (code) => (await league.getTeam(code)).name;
       message = `Game on: ${await name(game.away)} at ${await name(game.home)}, ${fmtTime(game.startsAt)}.`;
     } else if (o.kind === 'brand') {

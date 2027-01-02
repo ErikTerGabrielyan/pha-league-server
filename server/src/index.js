@@ -47,6 +47,7 @@ const { createLiveFeed } = await import('./live-feed.js');
 const live = createLiveFeed(db);
 
 const { healthStatus } = await import('./bot/check-setup.js');
+const { gameTimesOn } = await import('./reminders.js');
 const { barsStatus } = await import('./bot/move-bars.js');
 let bot = null;
 const { createMedia, memoryDetail } = await import('./media.js');
@@ -56,7 +57,7 @@ const desk = createDesk({ db, league, media, settings });
 const { createLogos } = await import('./logos.js');
 const { createTestPosts } = await import('./bot/test-posts.js');
 const testPosts = createTestPosts({ client: () => bot, league, media, settings, desk });
-const app = createApi({ testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media });
+const app = createApi({ testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);

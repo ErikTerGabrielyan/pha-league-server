@@ -10,8 +10,13 @@ const MIN = 60_000, HOUR = 60 * MIN;
 const LATE_MS = 30 * MIN; // check-in stays open this long after the start
 const MAX_TRIES = 3;
 const MAX_PINGS = 40;
+const TIPOFF_LATE_MS = 10 * MIN; // a tip-off post later than this (the server was down) isn't sent
 const TODAY_HOUR = 10; // league time
 const ts = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
+
+let timesOn = null;
+/** For /health: whether staff have picked a game times channel, as of the last look. Null before the first. */
+export const gameTimesOn = () => timesOn;
 
 export function createReminders({ db, league, linking, settings, media = null, logger = console, now = () => Date.now() }) {
   let client = null;
@@ -145,20 +150,23 @@ export function createReminders({ db, league, linking, settings, media = null, l
   }
 
   // ---------------------------------------------------------------- #game-times
-  /** The tip-off post: the graphic, and a ping for the two teams unless staff turned pings off. */
-  async function tipoffMessage(g, channel, { ping }) {
+  /**
+   * The graphic for a game that starts soon, with a ping for the two teams unless staff turned pings off. started: the one
+   * at tip-off, which never pings, because the teams just had one.
+   */
+  async function tipoffMessage(g, channel, { ping, started = false }) {
     const teams = await teamsByCode();
     const name = (c) => teams[c]?.name ?? c;
     const sides = await roll(g);
-    const pings = ping ? [g.away, g.home].map((c) => pingFor(c, sides[c], teams, channel)) : [];
+    const pings = ping && !started ? [g.away, g.home].map((c) => pingFor(c, sides[c], teams, channel)) : [];
     let file = null;
     try {
-      if (media) file = await media.renderMatchup(await media.storylines.matchup(g, { until: now() }), 'tipoff');
+      if (media) file = await media.renderMatchup({ ...(await media.storylines.matchup(g, { until: now() })), started }, 'tipoff');
     } catch (err) {
       logger.warn(`[reminders] no tip-off graphic: ${err.message}`);
     }
     return {
-      content: [`**TIP-OFF** · ${name(g.away)} @ ${name(g.home)} · ${ts(Number(g.starts_at), 'R')}`, ...(pings.length ? [pings.map((p) => p.text).join(' ')] : [])].join('\n').slice(0, 2000),
+      content: [`**${started ? 'TIP-OFF' : 'STARTING SOON'}** · ${name(g.away)} @ ${name(g.home)}${started ? '' : ` · ${ts(Number(g.starts_at), 'R')}`}`, ...(pings.length ? [pings.map((p) => p.text).join(' ')] : [])].join('\n').slice(0, 2000),
       ...(file ? { files: [{ attachment: file, name: 'tipoff.png' }] } : {}),
       allowedMentions: { parse: [], roles: [...new Set(pings.flatMap((p) => p.roles))], users: [...new Set(pings.flatMap((p) => p.users))] },
     };
@@ -166,9 +174,19 @@ export function createReminders({ db, league, linking, settings, media = null, l
 
   async function gameTimes() {
     const cfg = await settings.gameTimes();
+    timesOn = !!cfg.channel;
     if (!client || !cfg.channel) return;
     const s = await season();
     if (s.test) return;
+    if (cfg.tipoff) {
+      const on = await db('games').where({ season: s.number }).whereIn('status', ['scheduled', 'live']).where('starts_at', '>', now() - TIPOFF_LATE_MS).where('starts_at', '<=', now()).where(notPlayedYet(db)).orderBy('starts_at');
+      for (const g of on) {
+        // The arena marks a game live and restamps its start. Only one from the schedule counts, and only once.
+        const had = g.status === 'live' ? (await db('reminder_posts').where({ game_id: g.id })).map((r) => [r.kind, Number(r.starts_at)]) : null;
+        if (had && (!had.some(([kind]) => kind === 'tipoff') || had.some(([kind, at]) => kind === 'start' && at !== Number(g.starts_at)))) continue;
+        await post(g, 'start', cfg.channel, (ch) => tipoffMessage(g, ch, { ...cfg, started: true }));
+      }
+    }
     const ahead = await db('games').where({ season: s.number, status: 'scheduled' }).where('starts_at', '>', now()).where('starts_at', '<', now() + 25 * HOUR).where(notPlayedYet(db)).orderBy('starts_at');
     for (const g of ahead) {
       if (cfg.minutes && Number(g.starts_at) - now() <= cfg.minutes * MIN) await post(g, 'tipoff', cfg.channel, (ch) => tipoffMessage(g, ch, cfg));
@@ -185,11 +203,11 @@ export function createReminders({ db, league, linking, settings, media = null, l
     }));
   }
 
-  /** The next game's tip-off post, without the ping. */
-  async function tipoffPreview(channel) {
+  /** The next game's post, without the ping. started: the one at tip-off. */
+  async function tipoffPreview(channel, started = false) {
     const s = await season();
     const g = await db('games').where({ season: s.number, status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(db)).orderBy('starts_at').first();
-    return g ? { ...(await tipoffMessage(g, channel, await settings.gameTimes())), allowedMentions: { parse: [] } } : null;
+    return g ? { ...(await tipoffMessage(g, channel, { ...(await settings.gameTimes()), started })), allowedMentions: { parse: [] } } : null;
   }
 
   async function checkins() {
@@ -319,6 +337,7 @@ export function createReminders({ db, league, linking, settings, media = null, l
       busy = false;
     }, everyMs);
     timer.unref();
+    settings.gameTimes().then((cfg) => (timesOn = !!cfg.channel), () => {});
   }
 
   return { tipoffPreview, tick, start, stop: () => clearInterval(timer), answer, report, status, preview, onSchedule };

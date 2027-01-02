@@ -30,6 +30,7 @@
 <script>
 const d = window.__DATA__, E = FBL.esc;
 const at = (o) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", ...o }).format(new Date(d.startsAt));
+const time = at({ hour: "numeric", minute: "2-digit" });
 const side = (code, cls) => {
   const t = FBL.team(d, code), s = d.sides[code];
   return `<div class="side ${cls}" style="--c:${FBL.wash(t)};color:${FBL.ink(FBL.wash(t))}"><div class="wash"></div>
@@ -43,14 +44,14 @@ const watch = (code, cls) => {
 };
 document.getElementById("card").innerHTML = `
   <div class="topbar">
-    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Tip-off</span></div>
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">${d.started ? "Tip-off" : "Starting soon"}</span></div>
     <div class="ctx">${E(d.stage)}</div>
     <div class="right">${d.venue ? `<span class="pill">${E(d.venue)}</span>` : ""}</div>
   </div>
   <div class="hero">${side(d.away, "away")}
     <div class="mid"><div class="at">@</div></div>
     ${side(d.home, "home")}</div>
-  <div class="band">${watch(d.away, "")}<div class="clock"><b>${at({ hour: "numeric", minute: "2-digit" })} ET</b><span>${at({ weekday: "long", month: "long", day: "numeric" })}</span></div>${watch(d.home, "r")}</div>
+  <div class="band">${watch(d.away, "")}<div class="clock"><b>${d.started ? "Game on" : `${time} ET`}</b><span>${d.started ? `${time} ET, ` : ""}${at({ weekday: "long", month: "long", day: "numeric" })}</span></div>${watch(d.home, "r")}</div>
   <div class="footer"><span>${E(FBL.team(d, d.away).name)} @ ${E(FBL.team(d, d.home).name)}</span><span>Flickball League</span></div>`;
 FBL.ready();
 </script></body></html>
