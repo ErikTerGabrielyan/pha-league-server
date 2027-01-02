@@ -37,7 +37,10 @@ test('a Hall of Famer whose class and team were never written down still counts'
 test('everyone named on a championship roster or team photo has the title', () => {
   const { find } = buildProfiles(data);
   const titles = (name) => find({ name }).titles.map((t) => t.s).sort((a, b) => a - b);
-  assert.deepEqual(data.champRosters['28'], ['GoatedErik', 'Optibloxxer', 'toncah', 'nihaIszn', 'HonorableMatthew9000', 'Teal_NOOB', 'm4rkllee', 'chloetraoyl']);
+  assert.deepEqual(data.champRosters['28'], ['GoatedErik', 'Optibloxxer', 'toncah', 'nihaIszn', 'HonorableMatthew9000', 'awzstratics', 'm4rkllee', 'chloetraoyl']);
+  assert.deepEqual(data.champRosters['29'], ['GoatedErik', 'scodeur', 'Arciinin', 'awzstratics', 'plunga', 'HonorableMatthew9000', 'AurexOfAsylia', 'CrazyTimeMan']);
+  for (const n of ['awzstratics', 'Teal_NOOB', 'ImmortalAwzy']) assert.deepEqual(titles(n), [10, 26, 28, 29], n); // one player
+  assert.equal(total(player('awzstratics'), 'gk', 'sv'), 409);
   assert.ok(titles('GoatedErik').includes(28));
   assert.deepEqual(titles('ReallySaltyCrackers'), [4, 6, 8, 19, 22]); // written as archangxel in S4, S6, S8 and S19
   assert.deepEqual(titles('306mystic'), [6, 13, 20, 30]);
