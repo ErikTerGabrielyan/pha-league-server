@@ -33,6 +33,12 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     return next;
   }
 
+  /** For /health: open or closed, and since when. */
+  async function status() {
+    const row = await db('bot_settings').where({ key: 'signups' }).first();
+    return { open: (await round()).open, since: row ? Number(row.updated_at) : null };
+  }
+
   const rows = async (season) => db('signups').where({ round: season ?? (await round()).season }).orderBy('created_at', 'desc').orderBy('roblox_user_id');
   const find = async (id) => db('signups').where({ round: (await round()).season, roblox_user_id: String(id) }).first();
 
@@ -213,5 +219,5 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     });
   }
 
-  return { round, setOpen, rows, find, view, add, remove, apply, unapply, applications, clearable, clear, undoClear };
+  return { round, status, setOpen, rows, find, view, add, remove, apply, unapply, applications, clearable, clear, undoClear };
 }
