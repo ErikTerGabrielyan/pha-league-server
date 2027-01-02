@@ -1,7 +1,7 @@
 # Advanced analytics
 
 Usage, shot and save maps, shot difficulty, goals over expected, plus/minus with the best duos, trios and lines, matchups,
-pressure shots, lockdown ratings and play style tags. On only with `ADVANCED_STATS=true`.
+pressure shots, lockdown ratings and play style tags. On for FBL; `ADVANCED_STATS=false` turns it off. Other leagues have it off unless it is `true`.
 
 It is kept apart from the official stats. It reads `games`, `stat_lines` and `live_games`, and writes only its own table,
 `analytics_games` (what was worked out from each game's positions). Nothing is sent to the arena, so the in-game stat sheet

@@ -1,5 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { freshDb } from './helpers.js';
 import { createLeague } from '../src/league.js';
 import { createLinking } from '../src/linking.js';
@@ -10,7 +12,6 @@ import { readGame } from '../src/analytics/track.js';
 import { buildModel, openGoal, zoneOf } from '../src/analytics/model.js';
 import { combosCard, mapCard, usageCard } from '../src/analytics/pictures.js';
 import { ANALYTICS_COMMANDS, createAnalyticsBot } from '../src/bot/analytics-commands.js';
-import { commandDefinitions } from '../src/bot/commands.js';
 import { addSampleSeason, sampleGame } from '../scripts/sample-season.js';
 
 const KEY = 'test-key-0123456789abcdefghijkl';
@@ -189,7 +190,11 @@ test('the website can read it, the arena has no say, and it is missing when swit
   const hub = (path, key = KEY) => fetch(base + path, { headers: { 'X-FBL-Game-Key': key } });
   assert.equal((await hub('/v1/analytics/players', 'wrong')).status, 401);
   assert.ok((await (await hub('/v1/analytics/matchup?a=SampleSniper&b=DemoGlove')).json()).aShooting.inGoal.shots > 0);
-  assert.ok(!commandDefinitions.some((c) => c.name === 'analytics'));
+  // On by itself for FBL only, and ADVANCED_STATS=false turns it off there too.
+  const has = (env) => execFileSync(process.execPath, ['--input-type=module', '-e', "const { commandDefinitions } = await import('./src/bot/commands.js'); console.log(commandDefinitions.some((c) => c.name === 'analytics'))"], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { PATH: process.env.PATH, ...env } }).toString().trim();
+  assert.equal(has({ LEAGUE_SHORT: 'FBL' }), 'true');
+  assert.equal(has({ LEAGUE_SHORT: 'FBL', ADVANCED_STATS: 'false' }), 'false');
+  assert.equal(has({ LEAGUE_SHORT: 'PHA' }), 'false');
 });
 
 test('live coverage writes down every keeper change', async () => {

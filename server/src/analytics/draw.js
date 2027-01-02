@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { looksVersion, mediaDir, memoryLimitMb } from '../media.js';
+import { looksVersion, mediaDir, memoryLimitMb, pruneCache } from '../media.js';
 import { combosCard, mapCard, usageCard } from './pictures.js';
 
 const require = createRequire(import.meta.url);
@@ -28,8 +28,11 @@ export function createDrawing({ league, db, render = null }) {
     if (!render && limit && limit < NEEDS_MB) return null;
     const used = new Set([card.team, ...(card.rows ?? []).map((r) => r.team)]);
     const data = { ...card, teams: Object.fromEntries(Object.entries(card.teams).filter(([c]) => used.has(c))) };
-    const file = path.join(mediaDir(), 'analytics', `${crypto.createHash('sha1').update(looksVersion() + template + JSON.stringify(data)).digest('hex').slice(0, 20)}.png`);
-    if (!fs.existsSync(file)) await (render ?? require('../../media/render.js').render)(template, data, file, { avatars: false });
+    const dir = path.join(mediaDir(), 'analytics');
+    const file = path.join(dir, `${crypto.createHash('sha1').update(looksVersion() + template + JSON.stringify(data)).digest('hex').slice(0, 20)}.png`);
+    if (fs.existsSync(file)) return file;
+    pruneCache(dir, 20 * 1024 * 1024); // the numbers change with every game, and so do the pictures
+    await (render ?? require('../../media/render.js').render)(template, data, file, { avatars: false });
     return file;
   }
   const with_ = async (season) => ({ stage: await stage(season), teams: await look() });
