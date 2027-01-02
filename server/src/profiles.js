@@ -38,6 +38,7 @@ export function buildProfiles(data) {
         titles: [],
         finalsMvp: [],
         allStar: 0,
+        allStars: [], // which seasons
         hof: null,
         drafted: [],
         rows: [],
@@ -82,12 +83,16 @@ export function buildProfiles(data) {
 
   for (const [s, list] of Object.entries(data.awards ?? {})) for (const a of list) get(a.player)?.awards.push({ s: Number(s), award: a.award, team: a.team ?? null });
   const champion = Object.fromEntries((data.champions ?? []).map((c) => [c.s, c]));
-  for (const c of data.champions ?? []) if (c.mvp) get(c.mvp)?.finalsMvp.push(Number(c.s));
+  for (const c of data.champions ?? []) for (const p of new Set([c.mvp, c.coMvp].filter(Boolean).map((x) => get(x)))) p?.finalsMvp.push(Number(c.s));
   for (const [s, names] of Object.entries(data.champRosters ?? {})) {
     for (const name of new Set(names.map((x) => get(x)))) name?.titles.push({ s: Number(s), team: champion[s]?.team ?? null });
   }
-  for (const lists of Object.values(data.allstars ?? {})) {
-    for (const p of new Set(lists.flatMap((l) => l.players ?? []).map((x) => get(x)))) if (p) p.allStar += 1;
+  for (const [s, lists] of Object.entries(data.allstars ?? {})) {
+    for (const p of new Set(lists.flatMap((l) => l.players ?? []).map((x) => get(x)))) {
+      if (!p) continue;
+      p.allStar += 1;
+      p.allStars.push(Number(s));
+    }
   }
   for (const h of data.hof ?? []) {
     const p = get(h.player);

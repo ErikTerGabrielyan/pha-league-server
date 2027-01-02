@@ -40,6 +40,21 @@
   .honors { margin-top: 12px; height: 30px; font: 700 25px/30px "Barlow"; color: var(--hot); white-space: nowrap; }
   .honors span { display: inline-block; transform-origin: left center; }
 
+  /* What they've won: each trophy once, with how many and when. */
+  .won { display: flex; gap: 26px; margin-top: 5px; height: 54px; white-space: nowrap; }
+  .won > span { display: inline-flex; gap: 24px; transform-origin: left center; }
+  .t { display: flex; align-items: center; gap: 8px; }
+  .t img { height: 54px; width: 44px; object-fit: cover; }
+  .t b { display: block; font: 800 24px/25px "Barlow"; color: #fff; }
+  .t b i { font-style: normal; color: var(--hot); }
+  .t small { display: block; font: 700 19px/20px "Barlow"; color: #c9ccd2; }
+  .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; padding: 6px 16px 10px; }
+  .shelf.few { grid-template-columns: repeat(2, 1fr); }
+  .shelf .t { min-width: 0; height: 66px; white-space: nowrap; }
+  .shelf .t img { height: 66px; width: 54px; flex: none; }
+  .shelf .t div { flex: 1; min-width: 0; }
+  .shelf .t span { display: inline-block; transform-origin: left center; }
+
   .body { position: absolute; left: -24px; bottom: 98px; width: 500px; height: 560px; display: flex; align-items: flex-end; justify-content: center; }
   .body img { max-width: 440px; max-height: 556px; filter: drop-shadow(6px 10px 12px rgba(0,0,0,.5)); }
   .body svg { height: 480px; }
@@ -114,8 +129,11 @@ const say = d.note ? `<div class="say"><p>${E(d.note)}</p></div>` : `<div class=
 const fitted = (s, cls) => `<div class="${cls}"><span data-fit>${E(s)}</span></div>`;
 const round = d.logo ? `<img class="round" src="../assets/fbl-logo-round.png">` : "";
 
+const trophy = (x) => `<div class="t">${x.icon ? `<img src="../assets/trophies/${E(x.icon)}.webp">` : ""}<div><b><span data-fit>${x.count > 1 ? `<i>${x.count}x</i> ` : ""}${E(x.label)}</span></b>${FBL.wonWhen(x) ? `<small><span data-fit>${E(FBL.wonWhen(x))}</span></small>` : ""}</div></div>`;
+
 function player() {
   const s = d.stats || {};
+  const all = d.trophies || [], shelf = !s.cells?.length && all.length;
   return `<div class="body">${d.avatar ? `<img data-body src="${E(d.avatar)}">` : nobody}</div>
     <div class="plate"></div>${round}
     <div class="in">
@@ -124,9 +142,9 @@ function player() {
       ${rating(d.stars)}
       <div class="spots">${d.kind === "block" ? `<div class="spot more">${E([t.city, t.name].filter(Boolean).join(" "))}</div>` : ""}${d.position ? `<div class="spot">${E(d.position)}</div>` : ""}${d.backup ? `<div class="spot more"><small>Backup</small>${E(d.backup)}</div>` : ""}</div>
       <div class="table"><div class="cap"><b>${E(s.title)}</b><span>${E(s.side || "")}</span></div>
-        ${s.cells?.length ? `<div class="cells">${s.cells.map(([v, l]) => `<div><b>${E(v)}</b><small>${E(l)}</small></div>`).join("")}</div>` : `<div class="lines">${(s.lines || []).map(E).join("<br>")}</div>`}
+        ${s.cells?.length ? `<div class="cells">${s.cells.map(([v, l]) => `<div><b>${E(v)}</b><small>${E(l)}</small></div>`).join("")}</div>` : shelf ? `<div class="shelf ${all.length < 5 ? "few" : ""}">${all.slice(0, 6).map(trophy).join("")}</div>` : `<div class="lines">${(s.lines || []).map(E).join("<br>")}</div>`}
       </div>
-      ${d.honors ? fitted(d.honors, "honors") : ""}
+      ${shelf ? "" : all.length ? `<div class="won"><span data-fit>${all.slice(0, 3).map(trophy).join("")}</span></div>` : d.honors ? fitted(d.honors, "honors") : ""}
     </div>${say}`;
 }
 function team() {

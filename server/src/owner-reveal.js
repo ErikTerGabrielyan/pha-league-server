@@ -10,29 +10,9 @@ import { LeagueError } from './league.js';
 import { listedAs } from './merge-accounts.js';
 import { buildProfiles } from './profiles.js';
 import { createSignups } from './signups.js';
+import { TROPHIES, byAward } from './trophies.js';
 
 const key = (s) => String(s ?? '').trim().toLowerCase();
-// Most important first: a graphic has room for a few.
-const TROPHIES = [
-  ['champion', 'Champion'],
-  ['mvp', 'MVP', 'Most Valuable Player'],
-  ['finals_mvp', 'Finals MVP'],
-  ['hall_of_fame', 'Hall of Fame'],
-  ['owner', 'Owner of the Year', 'Owner of the Year'],
-  ['opoty', 'Offensive Player', 'Offensive Player of the Year'],
-  ['dpoty', 'Defensive Player', 'Defensive Player of the Year'],
-  ['gkoty', 'Goalkeeper', 'Goalkeeper of the Year'],
-  ['all_star', 'All-Star'],
-  ['roty', 'Rookie of the Year', 'Rookie of the Year'],
-  ['do_it_all', 'Mr. Do It All', 'Mr. Do It All'],
-  ['most_improved', 'Most Improved', 'Most Improved Player'],
-  ['fourth_man', '4th Man', '4th Man of the Year'],
-  ['calvitronic', 'Calvitronic', 'Calvitronic Award'],
-  ['oddpegasus', 'OddPegasus', 'OddPegasus Award'],
-  ['official', 'Goodest Official', 'Goodest Official'],
-];
-const byAward = new Map(TROPHIES.filter((t) => t[2]).map(([icon, label, award], i) => [key(award), { icon, label, i }]));
-
 /** feed: league.publicLeague(). owner: { id, name }. Everything the graphic can show about one team and its new owner. */
 export function ownerCard(feed, code, owner) {
   const team = feed.teams?.[code];

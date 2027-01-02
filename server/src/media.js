@@ -18,6 +18,7 @@ import { createSettings, cardWanted } from './settings.js';
 import { createLogos } from './logos.js';
 import { createStats } from './stats.js';
 import { createStorylines } from './storylines.js';
+import { trophyCase } from './trophies.js';
 import { createWatch } from './watch.js';
 
 const require = createRequire(import.meta.url);
@@ -429,7 +430,8 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const t = teamsList.find((x) => x.code === row.team) ?? { code: row.team, name: row.team };
     const { code: _c, ...team } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
     const { buildProfiles } = await import('./profiles.js');
-    const prof = buildProfiles(await league.publicLeague()).find({ id: row.roblox_user_id, name: row.player_name });
+    const feed = await league.publicLeague();
+    const prof = buildProfiles(feed).find({ id: row.roblox_user_id, name: row.player_name });
     const pref = row.roblox_user_id ? await db('player_positions').where({ roblox_user_id: row.roblox_user_id }).first().catch(() => null) : null;
     const lastRow = prof?.rows?.length ? [...prof.rows].sort((a, b) => b.s - a.s)[0] : null;
     const perRound = (await league.listTeams()).length; // teams drafting now, not every team in the history
@@ -449,6 +451,13 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       allStar: prof?.allStar ?? 0,
       hof: prof?.hof ?? null,
     };
+    const short = (s) => feed.seasons?.find((x) => Number(x.n) === Number(s))?.short ?? `S${s}`;
+    player.trophies = prof ? trophyCase({
+      titles: prof.titles.map((x) => short(x.s)),
+      awards: [...prof.finalsMvp.map((s) => ({ award: 'Finals MVP', season: short(s) })), ...prof.awards.map((x) => ({ award: x.award, season: short(x.s) }))],
+      allStars: prof.allStars.map(short),
+      hof: prof.hof,
+    }) : [];
     const pose = poseFor(row.player_name);
     if (pose) player.avatarUrl = pose;
     return {
@@ -523,7 +532,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const data = { kind, logo: config.leagueShort.toUpperCase() === 'FBL', note, background: background.startsWith('pic:') ? { src: `../assets/post-backgrounds/${background.slice(4)}.jpg` } : background };
     if (kind !== 'lfp') {
       const [avatar] = await look.headshots([{ id: card.playerId, name: card.name }], { body: true });
-      Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors });
+      Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors, trophies: card.stats.trophies });
       if (team) data.team = teamLook((await league.listTeams(db, { all: true })).find((x) => x.code === team)); // the trade block
     } else {
       const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);

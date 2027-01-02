@@ -284,6 +284,7 @@ export function createStats({ league, now = () => Date.now() }) {
       titles,
       awards,
       allStar: prof.allStar,
+      allStarSeasons: prof.allStars.map((s) => label(b, s)),
     };
   }
 
