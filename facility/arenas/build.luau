@@ -14,7 +14,7 @@ LOOK.EDM.FogColor=C3.fromRGB(185,207,232) LOOK.KYO.FogColor=C3.fromRGB(246,205,1
 local SG={TOR={"#14103f","#4fb4ff","#ffffff"},PHI={"#17130f","#ff6a00","#b8863b"},EDM={"#1a3f94","#f0b429","#f0b429"},KYO={"#b9141c","#ffd0e2","#e7b54a"},NOR={"#101114","#5cff00","#5cff00"},PHX={"#33106e","#19d3ff","#e2b04a"}}
 local HEAVY=r.Font.new("rbxasset://fonts/families/GothamSSm.json",E.FontWeight.Heavy,E.FontStyle.Normal)
 local function signOn(b,kind,code,name)
- if kind=="outbanner" then kind="banner" end
+ if kind=="outbanner" or kind=="banner2" then kind="banner" end
  local pal=SG[code] local s=I.new("SurfaceGui") s.PixelsPerStud=20 s.LightInfluence=0 s.SizingMode=E.SurfaceGuiSizingMode.PixelsPerStud s.MaxDistance=700
  local function fr(x,y,w,h,c,parent) local f=I.new("Frame") f.BorderSizePixel=0 f.Position=r.UDim2.fromScale(x,y) f.Size=r.UDim2.fromScale(w,h) f.BackgroundColor3=C3.fromHex(c) f.Parent=parent or s return f end
  local function txt(t,c,x,y,w,h,parent) local l=I.new("TextLabel") l.BackgroundTransparency=1 l.TextScaled=true l.FontFace=HEAVY l.TextColor3=C3.fromHex(c) l.Text=t l.Position=r.UDim2.fromScale(x,y) l.Size=r.UDim2.fromScale(w,h) l.Parent=parent or s return l end
@@ -28,7 +28,7 @@ local function signOn(b,kind,code,name)
  elseif kind=="key" or kind=="keylong" then b.Color=C3.fromHex("#43188c") local n=kind=="key" and 6 or 27 for i=0,n-1 do local function q(x0,y0,x1,y1) fr((i+x0)/n,y0,(x1-x0)/n,y1-y0,pal[2]) end q(.08,.12,.14,.9) q(.08,.12,.88,.22) q(.82,.12,.88,.73) q(.38,.63,.88,.73) q(.38,.38,.44,.73) q(.08,.8,1.08,.9) end
  elseif kind=="star" then b.Transparency=1 txt("✦","#fff3c4",0,0,1,1)
  elseif kind=="phiswag" then b.Color=C3.fromHex("#ff6a00") fr(0,.3,1,.06,"#17130f") fr(0,.62,1,.06,"#17130f") fr(0,.9,1,.1,"#b8863b")
- else b.Color=C3.fromHex(pal[1]) txt(name:upper(),pal[2],.05,.12,.9,.76) end
+ else b.Color=C3.fromHex(pal[1]) txt((kind=="city" and name:match("^%S+") or name):upper(),pal[2],.05,.12,.9,.76) end
  s.Parent=b return s end
 local X,Y,Z=-262.8,821.4,114.5
 math.randomseed(7)
@@ -53,7 +53,8 @@ for i=3,#a do local key,code=a[i]:match("(.+)=(.+)") local d=serde.decode("json"
   else b.Name=G b.Parent=folder(halo,(G=="Ground" or G=="Plaza") and "Ground" or "Shell") end
   if p.sign then local s=signOn(b,p.sign,code,d.name)
    -- the side that looks at the field (or, for stars on the towers, outward)
-   local lz=V3.new(p.R[3],p.R[6],p.R[9]) local toField=V3.new(-p.pos[1],0,-p.pos[3]) local f=lz:Dot(toField)>0 if p.sign=="star" then f=true elseif p.sign=="outbanner" or (p.sign=="word" and p.pos[3]< -140) then f=lz.Z<0 end s.Face=f and E.NormalId.Back or E.NormalId.Front end
+   local lz=V3.new(p.R[3],p.R[6],p.R[9]) local toField=V3.new(-p.pos[1],0,-p.pos[3]) local f=lz:Dot(toField)>0 if p.sign=="star" then f=true elseif p.sign=="outbanner" or (p.sign=="word" and p.pos[3]< -140) then f=lz.Z<0 end s.Face=f and E.NormalId.Back or E.NormalId.Front
+   if p.sign=="banner2" then signOn(b,p.sign,code,d.name).Face=f and E.NormalId.Front or E.NormalId.Back end end
   n+=1 end
  -- the ground outside, as the normal arena's HaloShell brings its own
  for _,q in {{0,-580,1800,820},{0,580,1800,820},{-550,0,700,360},{550,0,700,360}} do local b=I.new("Part") b.Name="Ground" b.Anchored=true b.Size=V3.new(q[3],2,q[4]) b.CFrame=CF.new(q[1]+X,55.5+Y,q[2]+Z) b.Color=C3.fromHex(d.env.ground) b.Material=E.Material[d.env.gm] b.Parent=folder(halo,"Ground") end

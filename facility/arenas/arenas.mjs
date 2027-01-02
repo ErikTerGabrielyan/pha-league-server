@@ -38,7 +38,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
   if(s>0){k.tier({segs:side(s,-116,116,126),secs:()=>7,...up});k.bb(0,58,s*167,250,26,4,NV,{m:'Metal'})}
   else{ // entrance side: the gate opens into a gallery at ground level, where referees and media also arrive
    for(const q of sgn){k.tier({segs:side(s,Math.min(q*34,q*116),Math.max(q*34,q*116),126),secs:()=>2,...up});k.bb(q*71,58,s*167,108,26,4,NV,{m:'Metal'});k.bb(q*33,58.6,s*141,1.4,20,30,NV,{m:'Metal'});for(const z of[128,146])k.cyl(q*29,58.6,s*z,1.5,18,W,{m:'Concrete'})}
-   k.g='Ground';k.bb(0,50,s*147.5,68,8.6,45,CON,{m:'Concrete'});k.g='Shell';k.bb(0,58.6,s*126.2,66,3.2,.5,S,{m:'Glass',t:.85});k.bb(0,61.8,s*126.2,66,.5,.9,W,{m:'Metal'});k.bb(0,76.6,s*140,70,2,32,NV,{m:'Metal'});k.bb(0,78.6,s*140,72,1,34,S,{m:'Neon'});k.sign(0,82,s*131,22,7,180,'word',{th:1})
+   k.g='Ground';k.bb(0,50,s*147.5,68,8.6,45,CON,{m:'Concrete'});k.g='Shell';k.bb(0,58.6,s*126.2,66,3.2,.5,S,{m:'Glass',t:.85});k.bb(0,61.8,s*126.2,66,.5,.9,W,{m:'Metal'});k.bb(0,76.6,s*140,70,2,32,NV,{m:'Metal'});k.bb(0,78.6,s*140,72,1,34,S,{m:'Neon'});k.sign(0,82.4,s*131,26,6,0,'city',{th:1});k.bb(0,79.6,s*157,46,6,1,NV,{m:'Metal'});k.sign(0,82.6,s*157.8,44,4.6,180,'word',{th:.5})
    for(const q of sgn)k.bb(q*18,58.6,s*131,16,3,3,'#4a2f20',{m:'Wood'})}
   for(const q of[-93,-43,43,93])k.put('Truss',[q,42,s*122.4],[2,18,2],[1,0,0,0,1,0,0,0,1],CON,{m:'Metal'})
   for(const x of[-97,97]){k.bb(x,85,s*164.4,1.6,27,1.6,CON,{m:'Metal'});k.sign(x,99,s*163,19,25,s>0?180:0,'banner')}if(s<0)for(const x of[-76,76])k.sign(x,71,-169.5,17,23,180,'outbanner')
@@ -260,7 +260,7 @@ export function PHX(){const k=new Kit(67),P='#6a1fd0',D='#33106e',C='#19d3ff',LC
   k.bb(0,18,s*113,236,2.6,32,SS,{m:'Sandstone'});k.tier({segs:side(s,-118,118,96),rows:3,y0:20.5,seat:()=>C,step:SS,stepM:'Sandstone',secs:()=>7,fanC,fans:.65})
   k.tier({segs:d=>arc(0,cz,380,a[0],a[1],8)(d),rows:16,y0:25,rise:2,seat:(r,si)=>r===7?C:(si%2?P:'#7d3be0'),step:SS,stepM:'Sandstone',secs:()=>1,fanC,skirt:5,fans:.6})
   // colonnade with a Greek key frieze round the rim
-  const rim=arc(0,cz,433,a[0]+.8,a[1]-.8,12)(0);for(const[[p,q],i]of rim.map((e,i)=>[e,i])){const ry=-Math.atan2(q[1]-p[1],q[0]-p[0])*57.2958,L=Math.hypot(q[0]-p[0],q[1]-p[1]),m=[(p[0]+q[0])/2,(p[1]+q[1])/2];k.box(m[0],56,m[1],L+1,4,14,S2,{m:'Sandstone',r:[0,ry,0]});col(p[0],58,p[1],2.6,34);k.box(m[0],95,m[1],L+1.5,7,9,MB,{m:'Marble',r:[0,ry,0]});k.sign(m[0],95,m[1]-s*4.9,L,6,(s>0?180:0)+ry,'key',{th:.3});k.box(m[0],99.4,m[1],L+2,2,11.5,G,{m:'Metal',r:[0,ry,0]});if(i%2)k.sign(m[0],76,m[1]+s*1,13,24,(s>0?180:0)+ry,'banner')}
+  const rim=arc(0,cz,433,a[0]+.8,a[1]-.8,12)(0);for(const[[p,q],i]of rim.map((e,i)=>[e,i])){const ry=-Math.atan2(q[1]-p[1],q[0]-p[0])*57.2958,L=Math.hypot(q[0]-p[0],q[1]-p[1]),m=[(p[0]+q[0])/2,(p[1]+q[1])/2];k.box(m[0],56,m[1],L+1,4,14,S2,{m:'Sandstone',r:[0,ry,0]});col(p[0],58,p[1],2.6,34);k.box(m[0],95,m[1],L+1.5,7,9,MB,{m:'Marble',r:[0,ry,0]});k.sign(m[0],95,m[1]-s*4.9,L,6,(s>0?180:0)+ry,'key',{th:.3});k.box(m[0],99.4,m[1],L+2,2,11.5,G,{m:'Metal',r:[0,ry,0]});if(i%2&&!(s<0&&Math.abs(m[0])<34))k.sign(m[0],76,m[1]+s*1,13,24,(s>0?180:0)+ry,'banner2')}
   for(const x of[-84,-30,30,84])brazier(x,20.6,s*107.5,1.2);k.light(-80,60,s*120,C,.7,100);k.light(80,60,s*120,C,.7,100)
   // stepped pyramid shoulders outside
   for(const x of sgn)for(let i=0;i<6;i++)k.bb(x*158,i?54+i*9:16,s*(146),70-i*10,i?9:47,64-i*9,i%2?SS:S2,{m:'Sandstone'});for(const x of sgn){brazier(x*158,108,s*146,2.4);}
