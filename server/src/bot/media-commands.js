@@ -49,7 +49,7 @@ export async function handleMedia(interaction, { desk, settings }) {
     const id = interaction.options.getString('game');
     try {
       const g = await desk.featured.choose(id);
-      return await interaction.editReply(g ? `That's the Game of the Week for the week of <t:${Math.floor(Number(g.starts_at) / 1000)}:D>. The hub and the website show it from that week's Monday, and the bot posts it then, or changes the post that's already up.` : "This week's Game of the Week is picked automatically again.");
+      return await interaction.editReply(g ? `That's the Game of the Week for the week of <t:${Math.floor(Number(g.starts_at) / 1000)}:D>. The Front Office and the website show it from that week's Monday, and the bot posts it then, or changes the post that's already up.` : "This week's Game of the Week is picked automatically again.");
     } catch (err) {
       if (!(err instanceof LeagueError)) throw err;
       return interaction.editReply(err.message);

@@ -7,7 +7,7 @@ def q(s):
     while ']' + '=' * n + ']' in s: n += 1
     return f"[{'=' * n}[\n{s}]{'=' * n}]"
 edits = json.loads((here / 'edits.json').read_text())
-out = ['''-- Adds the live schedule, FBL Hub and Draft Hall buttons to the join menu. Made by testing-menu/build.py.
+out = ['''-- Adds the live schedule, FBL Front Office and Draft Hall buttons to the join menu. Made by testing-menu/build.py.
 local SSS, RS = game:GetService("ServerScriptService"), game:GetService("ReplicatedStorage")
 local menu = game:GetService("StarterPlayer").StarterPlayerScripts:FindFirstChild("JoinMenu")
 assert(menu, "This isn't Flickball Testing: no JoinMenu")

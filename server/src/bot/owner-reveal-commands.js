@@ -26,7 +26,7 @@ async function showPreview(interaction, reveals, team, lead = '') {
     : !channel ? 'I need a channel to post in. Pick one with `/owner-reveal channel`.'
       : lacks.length ? `I can't post in <#${channel.id}> yet. Give me ${lacks.join(', ')} there, then look at this again.`
         : postingAt ? `I started posting this <t:${Math.floor(postingAt / 1000)}:R> and can't tell if it went out. Look in <#${channel.id}>, then press the button that fits.`
-          : `Only you can see this. The button posts it in <#${channel.id}> and makes ${p.owner.name} the owner. Until then nothing in Discord or the hub changes.`;
+          : `Only you can see this. The button posts it in <#${channel.id}> and makes ${p.owner.name} the owner. Until then nothing in Discord or the Front Office changes.`;
   const button = (how, label, style) => new ButtonBuilder().setCustomId(['reveal', p.team.code, p.owner.id, ...how].join(':')).setLabel(label).setStyle(style);
   const buttons = postedAt || !channel || lacks.length ? []
     : postingAt ? [button(['finish', postingAt], "It's there, finish", ButtonStyle.Success), button(['again', postingAt], "It isn't there, post again", ButtonStyle.Danger)]

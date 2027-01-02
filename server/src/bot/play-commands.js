@@ -76,11 +76,11 @@ export function createPlayBot({ play, league, linking }) {
     const v = await play.view(user);
     if (!v.on) throw new LeagueError('not_open', "Pick'ems and fantasy aren't open right now.");
     const l = v.fantasy[stage];
-    if (!l) return only(`You aren't in a ${stage === 'season' ? 'season' : 'playoffs'} league yet. Make or join one in the Hub.`);
+    if (!l) return only(`You aren't in a ${stage === 'season' ? 'season' : 'playoffs'} league yet. Make or join one in the Front Office.`);
     const called = Object.fromEntries(l.managers.map((m) => [m.id, safe(m.name)]));
     const e = embed('FANTASY').setTitle(l.name);
-    if (l.status === 'open') return { embeds: [e.setDescription(`${l.managers.length} of ${l.size} managers are in. Friends join in the Hub with the code \`${l.code}\`.${l.draftAt ? `\nThe draft is ${stamp(l.draftAt)}.` : ''}`)], flags: MessageFlags.Ephemeral };
-    if (l.status === 'drafting') return { embeds: [e.setDescription(`The draft is on, pick ${l.draft.overall}. **${called[l.draft.onClock]}** picks until ${stamp(l.draft.endsAt, 'T')}. Draft in the Hub.`)], flags: MessageFlags.Ephemeral };
+    if (l.status === 'open') return { embeds: [e.setDescription(`${l.managers.length} of ${l.size} managers are in. Friends join in the Front Office with the code \`${l.code}\`.${l.draftAt ? `\nThe draft is ${stamp(l.draftAt)}.` : ''}`)], flags: MessageFlags.Ephemeral };
+    if (l.status === 'drafting') return { embeds: [e.setDescription(`The draft is on, pick ${l.draft.overall}. **${called[l.draft.onClock]}** picks until ${stamp(l.draft.endsAt, 'T')}. Draft in the Front Office.`)], flags: MessageFlags.Ephemeral };
     const team = (id) => [...l.scores[id].starters.map((p) => `${safe(p.name)} · **${p.points}**${p.cameOn ? ' (from the bench)' : ''}`), `__Total: ${l.scores[id].points}__`].join('\n');
     const m = l.stage === 'season' ? l.weeks.find((w) => w.week === l.week)?.matchups.find((x) => x.a === v.me.id || x.b === v.me.id) : null;
     const ids = [v.me.id, ...(m ? [m.a === v.me.id ? m.b : m.a].filter(Boolean) : [])];

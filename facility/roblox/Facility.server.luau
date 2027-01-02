@@ -51,7 +51,7 @@ local function findHub()
 		local pages = AssetService:GetGamePlacesAsync()
 		while not hubPlace do
 			for _, place in ipairs(pages:GetCurrentPage()) do
-				if place.PlaceId ~= game.PlaceId and string.find(place.Name, "Hub", 1, true) then hubPlace = place.PlaceId break end
+				if place.PlaceId ~= game.PlaceId and (string.find(place.Name, "Front Office", 1, true) or string.find(place.Name, "Hub", 1, true)) then hubPlace = place.PlaceId break end
 			end
 			if hubPlace or pages.IsFinished then break end
 			pages:AdvanceToNextPageAsync()
@@ -65,7 +65,7 @@ local function toHub(p, why)
 	local hub = findHub()
 	local ok = hub and pcall(function() TeleportService:TeleportAsync(hub, {p}) end)
 	task.delay(ok and 12 or 0, function()
-		if p.Parent then p:Kick((why and why .. " " or "") .. "Open the FBL Hub to go somewhere else.") end
+		if p.Parent then p:Kick((why and why .. " " or "") .. "Open the FBL Front Office to go somewhere else.") end
 	end)
 end
 
@@ -164,7 +164,7 @@ local function claim()
 	for _, p in ipairs(Players:GetPlayers()) do
 		local t, status, why = Link.post("/v1/venues/claim", {psid = game.PrivateServerId, user = tostring(p.UserId)})
 		if t and t.id then setTeam(t) return true end
-		if status == 403 or status == 404 then toHub(p, why or "Open a team facility from the FBL Hub.") end
+		if status == 403 or status == 404 then toHub(p, why or "Open a team facility from the FBL Front Office.") end
 	end
 	return false
 end
@@ -212,7 +212,7 @@ end
 
 if not STUDIO and (game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0) then
 	-- somebody opened the place by itself instead of through the hub
-	local function out(p) task.wait(2) toHub(p, "Team facilities open from the FBL Hub.") end
+	local function out(p) task.wait(2) toHub(p, "Team facilities open from the FBL Front Office.") end
 	Players.PlayerAdded:Connect(out)
 	for _, p in ipairs(Players:GetPlayers()) do task.spawn(out, p) end
 	return
@@ -382,7 +382,7 @@ local function kick(p, arg)
 		end
 	end
 	if n == 0 then return false, #list == 0 and "Nobody here matches that name." or "You can't send them out." end
-	return true, n .. " sent back to the hub."
+	return true, n .. " sent back to the Front Office."
 end
 local HELP = {
 	"/private  /scrim  /open: who can join",
@@ -391,7 +391,7 @@ local HELP = {
 	"/shuffle: random even teams.  /swap: Home and Away trade sides",
 	"/give name: hand over the ball.  /center: ball to the middle",
 	"/challenge team  /accept team  /decline team  /go team: scrimmage another team",
-	"/kick name: send someone back to the hub.  /hub: go back yourself",
+	"/kick name: send someone back to the Front Office.  /hub: go back yourself",
 	"Scrimmages: press LEAGUE SETUP. Admin commands such as :bring, :to and :respawn work too, :cmds lists them",
 }
 local COMMANDS
@@ -422,7 +422,7 @@ COMMANDS = {
 		return true, "Ball to the middle."
 	end,
 	kick = kick,
-	hub = function(p) toHub(p) return true, STUDIO and "Travel only works in the published game." or "Heading to the hub." end,
+	hub = function(p) toHub(p) return true, STUDIO and "Travel only works in the published game." or "Heading to the Front Office." end,
 	help = function(p)
 		for _, line in ipairs(HELP) do say:FireClient(p, line) end
 		return true

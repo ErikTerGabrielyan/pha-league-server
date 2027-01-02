@@ -1,4 +1,4 @@
-# Testing's join menu: live schedule, FBL Hub and Draft Hall
+# Testing's join menu: live schedule, FBL Front Office and Draft Hall
 
 - `roblox/MenuBoard.server.luau`: reads `GET /public/board` every 10 seconds and sends people where they ask. No league key needed.
 - `roblox/MatchCenter.luau`: the GAMES panel.

@@ -169,7 +169,7 @@ export function createTeamLogos({ db, league, office, settings, renderer = null,
         const r = await call(`https://apis.roblox.com/assets/v1/operations/${op}`);
         if (r.done) {
           const state = String(r.response?.moderationResult?.moderationState ?? '');
-          if (/reject/i.test(state)) return { done: false, why: "Roblox's moderation turned this picture down, so it can't show in the hub, the draft hall or on the website. Pick another logo." };
+          if (/reject/i.test(state)) return { done: false, why: "Roblox's moderation turned this picture down, so it can't show in the Front Office, the draft hall or on the website. Pick another logo." };
           if (!/^\d{5,20}$/.test(String(r.response?.assetId ?? ''))) {
             await db('team_logos').where({ id: row.id }).update({ roblox_operation: null }); // this try failed: the next one starts over
             throw new Error(r.error?.message ?? r.status?.message ?? 'the upload failed');

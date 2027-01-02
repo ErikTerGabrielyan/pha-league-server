@@ -153,7 +153,7 @@ export async function handleMyRoles(interaction, { linking, league, settings, lo
   const main = (await linking.getLinksByDiscord(interaction.user.id))[0];
   if (!main) {
     const c = linkChannels(interaction.guild)[0];
-    return interaction.editReply(`You haven't linked a Roblox account yet. Press **Link Discord** in the ${config.leagueShort} Hub on Roblox, then use \`/link\` with your code${c ? ` in <#${c.id}>` : ' here'}.`);
+    return interaction.editReply(`You haven't linked a Roblox account yet. Press **Link Discord** in the ${config.leagueShort} Front Office on Roblox, then use \`/link\` with your code${c ? ` in <#${c.id}>` : ' here'}.`);
   }
   const notes = await verifyMember(interaction.guild, interaction.member, main, { settings, logger });
   if (league) notes.push(...(await syncTeamRoles(interaction.guild, { league, linking }, { robloxUserId: main.robloxUserId })).notes);

@@ -1,5 +1,5 @@
 -- The FACILITY button and panel: who may come in, guests, the ball, and who is here. Same look as LEAGUE SETUP, above it.
--- The server (ServerScriptService.Facility) checks every press. Only the team and league staff see it; everyone gets BACK TO HUB.
+-- The server (ServerScriptService.Facility) checks every press. Only the team and league staff see it; everyone gets a way back to the Front Office.
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local TextChatService = game:GetService("TextChatService")
@@ -70,7 +70,7 @@ local function ask(name, arg)
 	tell(ran and ok, ran and text or "Couldn't reach the server")
 	return ran and ok
 end
-btn(panel, PW - 106, 8, 96, 24, "BACK TO HUB", function() ask("hub") end)
+btn(panel, PW - 122, 8, 112, 24, "FRONT OFFICE", function() ask("hub") end)
 
 label(panel, 10, 40, 300, 16, "WHO CAN JOIN", 12, YEL, ITALIC)
 local choices = {}
@@ -155,7 +155,7 @@ function draw()
 	local mine = player:GetAttribute("FacilityRole")
 	local runs = mine == "boss" or mine == "player"
 	local name = folder:GetAttribute("Name") or ""
-	bt.Text = runs and "FACILITY" or "TO HUB"
+	bt.Text = runs and "FACILITY" or "LEAVE"
 	plus.Text = not runs and ">" or open and "\u{2013}" or "+"
 	if not runs then open = false end
 	panel.Visible = open

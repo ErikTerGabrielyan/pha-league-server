@@ -68,7 +68,7 @@ go.OnServerEvent:Connect(function(p, kind, which)
 	if last[p] and os.clock() - last[p] < 3 then return end
 	last[p] = os.clock()
 	local place, job, data, name
-	if kind == "hub" then place, name = HUB, "the FBL Hub"
+	if kind == "hub" then place, name = HUB, "the FBL Front Office"
 	elseif kind == "draft" then place, name = DRAFT, "the Draft Hall"
 	elseif kind == "game" and type(which) == "string" then
 		local g

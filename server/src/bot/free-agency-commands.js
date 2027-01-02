@@ -127,7 +127,7 @@ export function wireFreeAgency(client, { office, league, linking, logger = conso
   office.events.on('free_agency', async (ev) => {
     try {
       if (ev.action === 'opened') {
-        await post(box('FREE AGENCY', `**Free agency for ${escapeMarkdown(ev.round)} is open.** ${plural(ev.free.length, 'player')} can sign with any team.\n\n${names(ev.free.map((p) => p.name))}\n\nOwners and coaches: offer a contract with \`/gm sign\` or in the Hub.\n\nJoining now? Sign up in the Hub. You go on waivers and can't play until week ${ev.week}, then teams claim you, worst record first.`));
+        await post(box('FREE AGENCY', `**Free agency for ${escapeMarkdown(ev.round)} is open.** ${plural(ev.free.length, 'player')} can sign with any team.\n\n${names(ev.free.map((p) => p.name))}\n\nOwners and coaches: offer a contract with \`/gm sign\` or in the Front Office.\n\nJoining now? Sign up in the Front Office. You go on waivers and can't play until week ${ev.week}, then teams claim you, worst record first.`));
       } else if (ev.action === 'waivers') {
         const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t.name]));
         const list = ev.players.slice(0, 40).map(playerLine).join('\n') || '_Nobody is on waivers yet._';

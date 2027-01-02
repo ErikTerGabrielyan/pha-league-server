@@ -13,13 +13,13 @@ const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { 
 export function describe(s) {
   const some = s.owners.length > 0;
   const nobody = "**Nobody can answer yet.** It asks each team's owner. While the league is on a test season, that's only owners you've posted with `/owner-reveal`.";
-  if (!s.asked) return ["Owners haven't been asked when they can draft. `/draft-time open` puts a week in the hub for them.", !some && nobody].filter(Boolean).join('\n');
+  if (!s.asked) return ["Owners haven't been asked when they can draft. `/draft-time open` puts a week in the Front Office for them.", !some && nobody].filter(Boolean).join('\n');
   const done = s.owners.filter((o) => o.free);
   const waiting = s.owners.filter((o) => !o.free);
   const [a, b] = [s.daysList[0], s.daysList.at(-1)];
   return [
     s.open ? `Team owners are being asked when they can draft, in the **Draft time** tab of the Front Office game: ${dayName(a)}${a === b ? '' : ` to ${dayName(b)}`}, for a draft of ${s.hours} hour${s.hours === 1 ? '' : 's'}.` : 'Owners can no longer change their draft times.',
-    s.at && `**The draft is** ${when(s.at)}. The hub shows it to the owners. I haven't posted it anywhere.`,
+    s.at && `**The draft is** ${when(s.at)}. The Front Office shows it to the owners. I haven't posted it anywhere.`,
     some ? `**Answered:** ${done.length} of ${s.owners.length}${waiting.length ? `. Waiting for ${names(waiting.map((o) => o.name))}` : ''}` : nobody,
     s.best.length > 0 && `**Best times:**\n${s.best.map((t) => `${when(t.at)} to ${when(t.until, 't')}: ${t.free} of ${done.length} free${t.missing.length ? `, not ${names(t.missing)}` : ''}`).join('\n')}`,
     done.length > 0 && !s.best.length && 'No time works for anybody for that long.',

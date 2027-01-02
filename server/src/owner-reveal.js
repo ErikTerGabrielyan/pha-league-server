@@ -170,7 +170,7 @@ export function createReveals({ db, league, office, media, settings, now = () =>
     const card = ownerCard(feed, t.code, { id: r.id, name: r.name });
     const row = await db('teams').where({ code: t.code }).first();
     const current = row.owner_roblox_id ? String(row.owner_roblox_id) : null;
-    if (current === r.id && !r.postedAt) card.notes.push(`${r.name} is already set as ${t.name}'s owner, so the hub and their Discord role show it now.`);
+    if (current === r.id && !r.postedAt) card.notes.push(`${r.name} is already set as ${t.name}'s owner, so the Front Office and their Discord role show it now.`);
     else if (current && current !== r.id) card.notes.push(`${t.name} has another owner now, who loses the team when this is posted.`);
     const other = await db('teams').where({ owner_roblox_id: r.id, active: true }).whereNot({ code: t.code }).first();
     if (other) card.notes.push(`${r.name} also owns ${other.name}.`);

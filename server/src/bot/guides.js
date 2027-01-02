@@ -53,9 +53,9 @@ export const GUIDES = {
       `# Hi, I'm the FBL League Office\nI'm the league's bot. I link your Discord to your Roblox account, run signings, trades and the schedule, and keep this server up to date.`,
       [
         '## Join the league',
-        `1️⃣  **Open the [FBL Hub](${t.hub})**\nIt's the league's front office on Roblox, with signups, teams, stats, the schedule and the rules.`,
-        `2️⃣  **Link your Discord**\nPress **Link Discord** in the Hub, then use ${t.cmd('link')} with your code in ${t.bot}. The full steps are there.`,
-        `3️⃣  **Sign up for the season**\nWhile signups are open, fill in the **Sign up** page in the Hub and pick your position. That puts you on the list teams draft from.`,
+        `1️⃣  **Open the [FBL Front Office](${t.hub})**\nIt's our game on Roblox where everyone signs up, not only team owners. It also has the teams, stats, schedule and rules.`,
+        `2️⃣  **Link your Discord**\nPress **Link Discord** in the Front Office, then use ${t.cmd('link')} with your code in ${t.bot}. The full steps are there.`,
+        `3️⃣  **Sign up for the season**\nWhile signups are open, fill in the **Sign up** page in the Front Office and pick your position. That puts you on the list teams draft from.`,
         `4️⃣  **Get on a team**\nGet drafted, or accept a contract offer. I send offers by DM, so allow DMs from this server. Your team role is added by itself.`,
       ].join('\n'),
       [
@@ -67,7 +67,7 @@ export const GUIDES = {
       `## Commands for everyone\nUse these in ${t.bot}.\n${t.cmd('link')}  Link your Roblox account\n${playerCommands(t)}`,
       [
         '## Commands for owners and coaches',
-        `These work in ${t.bot} too, and most are also in the Hub.`,
+        `These work in ${t.bot} too, and most are also in the Front Office.`,
         `${t.cmd('gm sign')}  Offer a free agent a contract`,
         `${t.cmd('gm claim')}  Claim a player who joined after the draft`,
         `${t.cmd('gm trade')}  Offer another team a trade`,
@@ -89,16 +89,16 @@ export const GUIDES = {
     sections: (t) => [
       `# Link your Discord\nLink once, and you can sign up for the season, get offers from teams and get your team role. It takes about a minute.`,
       [
-        `1️⃣  **Join the [FBL Hub](${t.hub})** on Roblox.`,
+        `1️⃣  **Join the [FBL Front Office](${t.hub})** on Roblox. It's for everyone, not only team owners.`,
         `2️⃣  **Press Link Discord** at the top of the screen. A card shows your code, 6 letters and numbers.`,
         `3️⃣  **Come back to this channel**, type ${t.cmd('link')}, enter your code and send it. Only you can see my reply.`,
         `4️⃣  **Check the account I show you.** If it's yours, press **Yes, it's mine**.`,
-        `5️⃣  **Go back to the Hub.** It shows you're linked a few seconds later. If signups are open, fill in the **Sign up** page next.`,
+        `5️⃣  **Go back to the Front Office.** It shows you're linked a few seconds later. If signups are open, fill in the **Sign up** page next.`,
       ].join('\n'),
       `🔒  **Never give out or share your code**, and never use one somebody sent you. Your code works once and disappears for good after you link.`,
       [
         '### If something goes wrong',
-        `**Code ran out?** It lasts ${t.minutes} minutes. Press **New code** in the Hub.`,
+        `**Code ran out?** It lasts ${t.minutes} minutes. Press **New code** in the Front Office.`,
         ...(t.alts > 0 ? [`**Have an alt?** You can link ${t.alts === 1 ? 'one' : t.alts}. Link your main first, then do the same steps on your alt with this Discord account. Sign up on your main.`] : []),
         `**Linked the wrong account, or still stuck?** ${t.help[0].toUpperCase()}${t.help.slice(1)}.`,
       ].join('\n'),
@@ -115,7 +115,7 @@ export function buildGuide(kind, t) {
     if (i) box.addSeparatorComponents(new SeparatorBuilder());
     box.addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
   });
-  box.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(t.hub).setLabel('Open the FBL Hub')));
+  box.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(t.hub).setLabel('Open the FBL Front Office')));
   return { components: [box], files: [{ attachment: fileURLToPath(new URL(`../../media/assets/guides/${g.banner}`, import.meta.url)), name: g.banner }], allowedMentions: { parse: [] } };
 }
 

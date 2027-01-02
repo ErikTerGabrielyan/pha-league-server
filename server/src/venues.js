@@ -131,11 +131,11 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     f ??= await db('facility_servers').where({ server_id: key }).first();
     if (!f) {
       const teams = waiting(user);
-      if (!teams.length) throw new LeagueError('forbidden', 'Open a team facility from the FBL Hub.');
+      if (!teams.length) throw new LeagueError('forbidden', 'Open a team facility from the FBL Front Office.');
       if (teams.length > 1) {
         // They pressed Join on two teams, so this server could be either one's. A wrong answer would stick: start over.
         passes.delete(String(user));
-        throw new LeagueError('forbidden', 'You pressed Join on two facilities. Pick one again in the FBL Hub.');
+        throw new LeagueError('forbidden', 'You pressed Join on two facilities. Pick one again in the FBL Front Office.');
       }
       f = await facility(teams[0]);
       // Consoles with cross-play off get their own server with the same ID, so the newest one may take over.

@@ -73,7 +73,7 @@ export async function handleLogos(interaction, { logos, league, settings }) {
       const image = interaction.options.getString('image');
       if (image) {
         await logos.linkRoblox(t.code, image);
-        return only(`**${t.name}** now use that image in the hub, the draft hall and on the website.`);
+        return only(`**${t.name}** now use that image in the Front Office, the draft hall and on the website.`);
       }
       const r = await logos.publish(t.code);
       return only(r.done ? `The **${t.name}** logo is on Roblox.` : r.why);

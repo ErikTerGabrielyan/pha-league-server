@@ -1,7 +1,7 @@
 [
  [
   "\ttutorial = \"TUTORIAL\",\n",
-  "\ttutorial = \"TUTORIAL\",\n\thub = \"FBL HUB\",\n\tdraft = \"DRAFT HALL\",\n"
+  "\ttutorial = \"TUTORIAL\",\n\thub = \"FRONT OFFICE\",\n\tdraft = \"DRAFT HALL\",\n"
  ],
  [
   "local function refit()\n\tlocal h = cam.ViewportSize.Y\n\tfit.Scale = math.clamp((h - 40) / 660, 0.5, 1.15)\nend\nrefit()\ncam:GetPropertyChangedSignal(\"ViewportSize\"):Connect(refit)\ncol.Position = UDim2.new(0.5, 0, 0, 20)\n",

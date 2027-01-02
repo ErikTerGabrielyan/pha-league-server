@@ -1,4 +1,4 @@
--- Adds the live schedule, FBL Hub and Draft Hall buttons to the join menu. Made by testing-menu/build.py.
+-- Adds the live schedule, FBL Front Office and Draft Hall buttons to the join menu. Made by testing-menu/build.py.
 local SSS, RS = game:GetService("ServerScriptService"), game:GetService("ReplicatedStorage")
 local menu = game:GetService("StarterPlayer").StarterPlayerScripts:FindFirstChild("JoinMenu")
 assert(menu, "This isn't Flickball Testing: no JoinMenu")
@@ -13,7 +13,7 @@ swap([=[
 	tutorial = "TUTORIAL",
 ]=], [=[
 	tutorial = "TUTORIAL",
-	hub = "FBL HUB",
+	hub = "FRONT OFFICE",
 	draft = "DRAFT HALL",
 ]=])
 swap([=[
@@ -174,7 +174,7 @@ go.OnServerEvent:Connect(function(p, kind, which)
 	if last[p] and os.clock() - last[p] < 3 then return end
 	last[p] = os.clock()
 	local place, job, data, name
-	if kind == "hub" then place, name = HUB, "the FBL Hub"
+	if kind == "hub" then place, name = HUB, "the FBL Front Office"
 	elseif kind == "draft" then place, name = DRAFT, "the Draft Hall"
 	elseif kind == "game" and type(which) == "string" then
 		local g
