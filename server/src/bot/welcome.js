@@ -35,7 +35,8 @@ export function buildWelcomeEmbed(cfg = config) {
       value:
         `When you join the game, a card shows your **link code** (6 letters and numbers). ` +
         `Type \`/link\` followed by the code in ${linkChannel} within ${ttl} minutes. ` +
-        'The card in game flips to "You\'re linked" a few seconds later.',
+        'The card in game flips to "You\'re linked" a few seconds later.\n' +
+        '**Never give out or share your code.** Anyone who has it could link your account to theirs.',
     },
     {
       name: "4️⃣  You're in",
