@@ -34,7 +34,8 @@ Every arena and facility server, every 20 seconds, and at once when someone join
   "players": [{ "id": "456", "name": "HammerHank", "staff": false }],
   "game": { "live": true, "scrimmage": false, "home": "DC Phantoms", "away": "New York Hammers",
             "homeScore": 3, "awayScore": 2, "clock": "P2 4:10",
-            "scheduleId": "S1W3G2" },   // the schedule game it was set up from, or "" (scrimmage, set up by hand). game is null without teams
+            "scheduleId": "S1W3G2",   // the schedule game it was set up from, or "" (scrimmage, set up by hand)
+            "reserved": true              // it runs in that game's own server, which can't be joined by job ID. The hub's list leaves it out. game is null without teams
   "closing": true                                  // only when the server shuts down
 }
 ```
@@ -63,7 +64,8 @@ For a game's main menu. No key, so places without the league key can read it, an
   "games": [{ "id": "S1W3G2", "at": 1767225600000, "week": 3,
               "home": { "id": "DCP", "name": "DC Phantoms", "short": "DCP", "color": "#6A2BE0", "color2": null, "logo": null }, "away": {},
               "live": true, "homeScore": 3, "awayScore": 2, "clock": "2nd half",
-              "arena": "<job>" }],       // the open arena hosting it, or null. Next 20, soonest first. A late game stays for 3 hours
+              "opensAt": 1767222000000,             // when people can join
+              "arena": { "job": "<job>", "online": 9, "max": 40 } }],   // the open arena hosting it, or null. job is null for a game's own server. Next 20, soonest first. A late game stays for 3 hours
   "nextRelease": { "week": 4, "at": 1767830400000 },   // or null
   "arenas": [{ "job", "place", "online": 9, "max": 40, "gameId": "S1W3G2", "game": {} }]   // game as in the report, or null
 }

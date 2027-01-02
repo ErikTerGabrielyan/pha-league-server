@@ -156,6 +156,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
       game: g && {
         live: g.live === true,
         scheduleId: text(g.scheduleId, 32), // the game on the schedule it was set up from, or ''
+        reserved: g.reserved === true, // that game's own server: nobody gets in by its job ID
         scrimmage: body.kind === 'facility' || g.scrimmage === true, // nothing played in a facility counts
         home: text(g.home, 64),
         away: text(g.away, 64),
@@ -216,6 +217,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     return {
       next: next?.id ?? null,
       arenas: arenas()
+        .filter((s) => !s.game?.reserved) // the hub joins by job ID, which a game's own server refuses
         .map((s) => ({ job: s.job, place: s.place, ...out(s) })),
       facilities: clubs.map((t) => {
         const status = settings[t.code]?.status ?? 'private';

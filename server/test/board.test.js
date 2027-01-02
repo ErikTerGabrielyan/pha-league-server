@@ -53,8 +53,9 @@ test('an arena that says which game it hosts is used for that game, whatever the
   await beat('a1', { live: true, home: 'New York Hammers', away: 'DC Phantoms', homeScore: 5, awayScore: 2, clock: '1st half', scheduleId: 'later' });
   const b = await look();
   const later = b.games.find((g) => g.id === 'later');
-  assert.deepEqual([later.arena, later.live, later.homeScore, later.awayScore, later.clock], ['a1', true, 2, 5, '1st half']);
+  assert.deepEqual([later.arena.job, later.live, later.homeScore, later.awayScore, later.clock], ['a1', true, 2, 5, '1st half']);
   assert.equal(b.games.find((g) => g.id === 'late').arena, null);
+  assert.equal(later.opensAt, later.at - HOUR);
   assert.equal(b.arenas[0].gameId, 'later');
   assert.ok(!JSON.stringify(b).includes('Hank'));
 });
@@ -63,11 +64,11 @@ test('without an ID the two teams decide, but not for a scrimmage or a game days
   await beat('a1', { live: false, home: 'DC Phantoms', away: 'New York Hammers' });
   await beat('a2', { live: true, home: 'Toronto', away: 'New York Hammers' });
   let b = await look();
-  assert.deepEqual(b.games.map((g) => g.arena), ['a1', null, null]);
+  assert.deepEqual(b.games.map((g) => g.arena?.job ?? null), ['a1', null, null]);
   assert.equal(b.arenas.find((a) => a.job === 'a2').gameId, null);
   await beat('a1', { live: true, scrimmage: true, home: 'DC Phantoms', away: 'New York Hammers' });
   b = await look();
-  assert.deepEqual(b.games.map((g) => g.arena), [null, null, null]);
+  assert.deepEqual(b.games.map((g) => g.arena?.job ?? null), [null, null, null]);
 });
 
 test('a test season shows no games or teams, and open arenas still', async () => {
@@ -78,6 +79,15 @@ test('a test season shows no games or teams, and open arenas still', async () =>
   assert.equal(b.arenas.length, 2);
   assert.ok(!JSON.stringify(b).includes('Phantoms'));
   await db('seasons').update({ is_test: false });
+});
+
+test("two games at once each have their own server, without its job ID, and the hub doesn't list them", async () => {
+  await beat('a1', { live: true, home: 'DC Phantoms', away: 'New York Hammers', homeScore: 1, scheduleId: 'late', reserved: true });
+  await beat('a2', { live: true, home: 'DC Phantoms', away: 'New York Hammers', homeScore: 4, scheduleId: 'later', reserved: true });
+  const b = await look();
+  assert.deepEqual(b.games.slice(0, 2).map((g) => [g.id, g.homeScore, g.arena]), [['late', 1, { job: null, online: 1, max: 40 }], ['later', 4, { job: null, online: 1, max: 40 }]]);
+  assert.deepEqual(b.arenas.map((a) => a.job), [null, null]);
+  assert.deepEqual((await venues.view('5')).arenas, []);
 });
 
 test('GET /public/board needs no key', async () => {
