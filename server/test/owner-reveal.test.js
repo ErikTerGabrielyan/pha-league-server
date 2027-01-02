@@ -74,7 +74,7 @@ function interaction(sub, opts = {}, admin = true) {
   const cache = { get: (id) => (id === '77' ? channel : undefined), find: (fn) => [channel].find(fn) };
   const say = (m) => { said.push(m); };
   return {
-    said, customId: opts.button, deferred: false, user: { id: '5', username: 'staff' },
+    said, id: '900', customId: opts.button, deferred: false, user: { id: '5', username: 'staff' },
     member: { permissions: { has: (bit) => admin && bit === P.Administrator }, roles: { cache: [] } },
     guild: { channels: { cache }, members: { me: {}, fetch: async () => null }, roles: { cache: [] } },
     options: { getSubcommand: () => sub, getString: (n) => opts[n] ?? null, getUser: (n) => opts[n] ?? null, getChannel: () => channel },
@@ -99,6 +99,7 @@ test('lining one up changes nothing until the button is pressed', async () => {
   assert.equal(await ownerOf('TOR'), '1');
   assert.match(sent[0].content, /<@101> takes over the \*\*Team TOR\*\*/);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
+  assert.deepEqual([sent.length, sent[0].files.length, sent[0].nonce, sent[0].enforceNonce], [1, 1, '900', true], 'one message, one picture, and a retry of it is dropped');
   const posts = sent.length;
   assert.match(await press(), /already posted/);
   assert.equal(sent.length, posts);
@@ -179,11 +180,11 @@ test('two teams revealed together are both remembered', async () => {
 
 test('nobody else can be lined up while a post is going out, and a preview then leaves its pictures alone', async () => {
   await reveals.lineUp({ team: 'TOR', robloxUserId: '1' });
-  await reveals.reveal('TOR', async ([file]) => {
+  await reveals.reveal('TOR', async (file) => {
     await assert.rejects(reveals.lineUp({ team: 'TOR', robloxUserId: '2' }), /being posted right now/);
     await assert.rejects(reveals.remove('TOR'), /being posted right now/);
     const p = await reveals.draw('TOR');
-    assert.notEqual(p.files[0], file);
+    assert.notEqual(p.file, file);
     p.clean();
     assert.ok(fs.existsSync(file));
     sent.push({ file });

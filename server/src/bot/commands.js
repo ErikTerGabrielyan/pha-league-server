@@ -287,7 +287,7 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('add')
-        .setDescription('Line up an owner and see the graphics, only you. Nothing changes until you reveal it')
+        .setDescription('Line up an owner and see the graphic, only you. Nothing changes until you reveal it')
         .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
         .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
         .addStringOption((o) => o.setName('roblox_id').setDescription("Or a Roblox user ID (leave both empty for the team's owner now)"))

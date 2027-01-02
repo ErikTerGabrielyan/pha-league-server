@@ -1,7 +1,7 @@
 // New owners, revealed one at a time. Staff line up who owns which team, look at the graphics in private and press a
 // button when it's time. Until then nothing shows it: the team's owner and their Discord role only change with the post.
 //
-// ownerCard() works out everything on the two graphics from the league's own history (GET /public/league):
+// ownerCard() works out everything on the graphic from the league's own history (GET /public/league):
 //   owner      the new owner in their team's uniform, with their career and trophies
 //   franchise  the team's titles, record, awards and all-time leaders. A team without a past season has none.
 // A number the history can't back up is left out, and notes tells staff what is missing before they post.
@@ -33,7 +33,7 @@ const TROPHIES = [
 ];
 const byAward = new Map(TROPHIES.filter((t) => t[2]).map(([icon, label, award], i) => [key(award), { icon, label, i }]));
 
-/** feed: league.publicLeague(). owner: { id, name }. Everything the graphics show about one team and its new owner. */
+/** feed: league.publicLeague(). owner: { id, name }. Everything the graphic can show about one team and its new owner. */
 export function ownerCard(feed, code, owner) {
   const team = feed.teams?.[code];
   if (!team) throw new LeagueError('no_team', `There's no team ${code}.`);
@@ -185,7 +185,7 @@ export function createReveals({ db, league, office, media, settings, now = () =>
     return { t, r };
   }
 
-  /** Draws the graphics. { team, owner, files, notes, clean }. Call clean() once the files are sent. */
+  /** Draws the graphic. { team, owner, file, notes, clean }. Call clean() once the file is sent. */
   async function draw(team) {
     const { t, r } = await entry(team);
     const feed = await league.publicLeague();
@@ -202,9 +202,9 @@ export function createReveals({ db, league, office, media, settings, now = () =>
     const playing = await db('seasons').where({ number }).first();
     if (playing?.is_test && !r.postedAt) card.notes.push(`The league is still on ${playing.name}. Owners revealed now carry over to the next season, unless /new-season is run with clear_owners.`);
     const { season } = await createSignups({ db, settings }).round();
-    const { files, inUniform, clean } = await media.renderOwner({ ...card, stage: season });
+    const { file, inUniform, clean } = await media.renderOwner({ ...card, stage: season });
     if (!inUniform) card.notes.push(`There's no picture of ${r.name} in uniform yet, so a faceless player stands in.`);
-    return { team: t, owner: r, files, notes: card.notes, clean };
+    return { team: t, owner: r, file, notes: card.notes, clean };
   }
 
   /** Make it true: the owner first, then the mark. If this fails, the reveal stays unsettled and finish() tries again. */
@@ -226,7 +226,7 @@ export function createReveals({ db, league, office, media, settings, now = () =>
   }
 
   /**
-   * Post a reveal, then make it true. post(files, { team, owner }) sends it. again: the postingAt of an earlier try that staff
+   * Post a reveal, then make it true. post(file, { team, owner }) sends it. again: the postingAt of an earlier try that staff
    * checked and say isn't in the channel. Returns { team, owner, previous, problem }: problem is set if the post is up but
    * the owner or the mark couldn't be saved.
    */
@@ -234,7 +234,7 @@ export function createReveals({ db, league, office, media, settings, now = () =>
     const { t, r } = await entry(team);
     return alone(t, async () => {
       if (r.postedAt) throw new LeagueError('duplicate', `${t.name}'s reveal is already posted.`);
-      const { files, clean } = await draw(t.code);
+      const { file, clean } = await draw(t.code);
       try {
         // Checked and marked in one step: staff may have changed who it is, or posted it, while it was being drawn.
         await save((all) => {
@@ -244,7 +244,7 @@ export function createReveals({ db, league, office, media, settings, now = () =>
           e.postingAt = now();
         });
         try {
-          await post(files, { team: t, owner: r });
+          await post(file, { team: t, owner: r });
         } catch (err) {
           // Discord said no, so nothing went out. Anything else (a timeout, a server error) could have gone either way.
           if (err?.status >= 400 && err.status < 500) {
