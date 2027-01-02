@@ -202,7 +202,7 @@ export function createOffice(db, league, linking, opts = {}) {
     let worn = swap ? [g.away_jersey, g.home_jersey] : [g.home_jersey, g.away_jersey];
     // Fine against their white isn't fine against their black: a choice the new sides don't allow goes.
     const next = { home, away, primetime: flag, homeJersey: worn[0], awayJersey: worn[1] };
-    if (['home', 'away'].some((side) => next[`${side}Jersey`] && whyNot({ ...next, [`${side}Jersey`]: null }, side, next[`${side}Jersey`]))) worn = [null, null];
+    if (['home', 'away'].some((side) => whyNot(next, side, next[`${side}Jersey`] ?? 'normal') && flag)) worn = [null, null];
     await db('games').where({ id: g.id }).update({ home, away, primetime: flag, home_jersey: flag ? worn[0] : null, away_jersey: flag ? worn[1] : null, updated_at: now() });
     const game = gameOut(await db('games').where({ id: g.id }).first());
     const warnings = await worse(Number(g.season), was);
@@ -219,11 +219,9 @@ export function createOffice(db, league, linking, opts = {}) {
     await assertCanManage(actor, code);
     if (g.status === 'scheduled' && n(g.starts_at) <= now()) throw new LeagueError('game_started', 'That game has started. Jerseys can change until game time.');
     const side = code === g.home ? 'home' : 'away';
-    if (jersey !== 'normal') {
-      if (!SPECIAL.includes(jersey)) throw new LeagueError('bad_request', `Pick ${SPECIAL.map((j) => JERSEYS[j].toLowerCase()).join(', ')} or normal.`);
-      const no = whyNot(g, side, jersey, await teamNames());
-      if (no) throw new LeagueError('bad_jersey', no);
-    }
+    if (jersey !== 'normal' && !SPECIAL.includes(jersey)) throw new LeagueError('bad_request', `Pick ${SPECIAL.map((j) => JERSEYS[j].toLowerCase()).join(', ')} or normal.`);
+    const no = whyNot(g, side, jersey, await teamNames());
+    if (no) throw new LeagueError('bad_jersey', no);
     // Only if the game is still as it was checked: the other team may have chosen at the same moment.
     const other = side === 'home' ? 'away_jersey' : 'home_jersey';
     const saved = await db('games').where({ id: g.id, home: g.home, primetime: g.primetime, [other]: g[other] ?? null }).update({ [`${side}_jersey`]: jersey === 'normal' ? null : jersey, updated_at: now() });

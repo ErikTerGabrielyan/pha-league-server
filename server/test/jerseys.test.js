@@ -57,12 +57,12 @@ async function run(handler, sub, opts = {}, user = '1') {
 }
 const add = (home, away, day, more = {}) => office.scheduleGame({ home, away, startsAt: at(day), actor: staff, ...more });
 
-test('home wears home and away wears away; Kyoto\'s pale home kit gives way to red', () => {
+test('home wears home and away wears away, Kyoto in pink included', () => {
   for (const home of Object.keys(TEAMS)) for (const away of Object.keys(TEAMS)) {
     if (home === away) continue;
     const j = jerseysFor({ home, away });
-    assert.deepEqual(j, { home: home === 'KYO' ? 'alternate' : 'home', away: 'away' }, `${away} at ${home}`);
-    assert.ok(!looksAlike(home, j.home, away, j.away));
+    assert.deepEqual(j, { home: 'home', away: 'away' }, `${away} at ${home}`);
+    assert.equal(looksAlike(home, j.home, away, j.away), home === 'KYO', 'the one look-alike the league accepts');
   }
   assert.deepEqual(jerseysFor({ home: 'XXX', away: 'PHI' }), { home: 'home', away: 'away' }, 'a team nobody checked yet');
   // A jersey chosen for a game that isn't primetime any more doesn't count.
@@ -78,17 +78,19 @@ test('no choice a team may make ends in two jerseys that look alike', () => {
       const other = a === 'home' ? 'away' : 'home';
       if (!whyNot(g, other, 'alternate')) g[`${other}Jersey`] = 'alternate';
       const j = jerseysFor(g);
-      assert.ok(!looksAlike(home, j.home, away, j.away), `${away} ${j.away} at ${home} ${j.home}`);
+      assert.ok((j.home === 'home' && j.away === 'away') || !looksAlike(home, j.home, away, j.away), `${away} ${j.away} at ${home} ${j.home}`);
       assert.ok(hasKit(home, j.home) && hasKit(away, j.away));
       for (const s of ['home', 'away']) if (g[`${s}Jersey`]) assert.equal(j[s], g[`${s}Jersey`]);
     }
   }
 });
 
-test('Phoenix may wear white at Kyoto, who stay in red, but not at home', () => {
-  assert.deepEqual(jerseysFor({ home: 'KYO', away: 'PHX', primetime: true, away_jersey: 'alternate' }), { home: 'alternate', away: 'alternate' });
-  assert.equal(whyNot({ home: 'KYO', away: 'PHX', primetime: true }, 'away', 'alternate'), null);
-  assert.match(whyNot({ home: 'PHX', away: 'EDM', primetime: true }, 'home', 'alternate'), /looks too much like/);
+test('a jersey is checked against what the other team wears now, also going back to normal', () => {
+  assert.match(whyNot({ home: 'KYO', away: 'PHX', primetime: true }, 'away', 'alternate'), /looks too much like/);
+  assert.equal(whyNot({ home: 'KYO', away: 'PHX', primetime: true, homeJersey: 'alternate' }, 'away', 'alternate'), null);
+  const g = { home: 'NOR', away: 'PHI', primetime: true, homeJersey: 'alternate', awayJersey: 'alternate' };
+  assert.match(whyNot(g, 'home', 'normal'), /home looks too much like PHI's alternate/);
+  assert.equal(whyNot(g, 'away', 'normal'), null);
 });
 
 test('a built season is even, gives every team primetime, and says so in the draft', async () => {
@@ -108,6 +110,7 @@ test('a built season is even, gives every team primetime, and says so in the dra
 test('the arena, the hub and the website all get the jerseys and the primetime flag', async () => {
   const g = await add('KYO', 'TOR', 1, { primetime: true });
   await add('PHI', 'NOR', 1);
+  await office.chooseJersey({ id: g.id, team: 'KYO', jersey: 'alternate', actor: staff });
   const want = { primetime: true, jerseys: { home: 'alternate', away: 'away' } };
   const pick = ({ primetime, jerseys }) => ({ primetime, jerseys });
   assert.deepEqual(pick((await arena.list()).games.find((x) => x.id === g.id)), want);

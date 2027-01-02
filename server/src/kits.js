@@ -7,13 +7,6 @@ const { kits: KITS, alike: ALIKE } = JSON.parse(readFileSync(new URL('./kits.jso
 export const JERSEYS = { home: 'Home', away: 'Away', alternate: 'Alternate', color_rush: 'Color rush' };
 export const SPECIAL = ['alternate', 'color_rush'];
 
-// What to wear when the two normal jerseys look alike, best first: the home team's alternate, else the visitors change.
-const INSTEAD = [
-  { home: 'alternate', away: 'away' },
-  { home: 'home', away: 'home' },
-  { home: 'home', away: 'alternate' },
-];
-
 const pairs = new Set(Object.entries(ALIKE).flatMap(([a, list]) => list.split(' ').flatMap((b) => [`${a} ${b}`, `${b} ${a}`])));
 /** Every team has home and away. Teams that aren't in the list yet have only those. */
 export const hasKit = (team, jersey) => ['home', 'away'].includes(jersey) || !!KITS[team]?.includes(jersey);
@@ -27,31 +20,31 @@ export const alikePairs = (home, away) => {
   return has(home).flatMap((h) => has(away).filter((a) => looksAlike(home, h, away, a)).map((a) => [h, a]));
 };
 
-/** g: a games row or { home, away, primetime, homeJersey, awayJersey }. Returns { home, away }: what each side wears. */
+/**
+ * g: a games row or { home, away, primetime, homeJersey, awayJersey }. Returns { home, away }: what each side wears.
+ * Always home and away, also when those two look alike: the league's rule. Only a choice for a primetime game changes it.
+ */
 export function jerseysFor(g) {
-  const chosen = (team, j) => (g.primetime && j && hasKit(team, j) ? j : null);
-  const picks = { home: chosen(g.home, g.homeJersey ?? g.home_jersey), away: chosen(g.away, g.awayJersey ?? g.away_jersey) };
-  const clear = (j) => !looksAlike(g.home, j.home, g.away, j.away);
-  const normal = { home: picks.home ?? 'home', away: picks.away ?? 'away' };
-  if (clear(normal)) return normal;
-  const kept = INSTEAD.map((j) => ({ home: picks.home ?? j.home, away: picks.away ?? j.away }));
-  return kept.find((j) => hasKit(g.home, j.home) && hasKit(g.away, j.away) && clear(j)) ?? normal;
+  const wears = (side) => {
+    const chosen = g[`${side}Jersey`] ?? g[`${side}_jersey`];
+    return g.primetime && chosen && hasKit(g[side], chosen) ? chosen : side;
+  };
+  return { home: wears('home'), away: wears('away') };
 }
 
 /**
- * May this side wear this jersey? Returns null, or why not in a sentence. The other side never has to change for it.
- * name: (code) -> the team's name.
+ * May this side wear this jersey ('normal' = its home or away one) against what the other side wears now?
+ * Returns null, or why not in a sentence. name: (code) -> the team's name.
  */
 export function whyNot(g, side, jersey, name = (c) => c) {
   const other = side === 'home' ? 'away' : 'home';
-  const label = JERSEYS[jersey]?.toLowerCase();
-  if (!g.primetime) return 'Alternates and color rush are for primetime games. This game is home and away jerseys.';
-  if (!hasKit(g[side], jersey)) return `${name(g[side])} don't have ${jersey === 'alternate' ? 'an alternate' : `a ${label}`} jersey in the arena yet.`;
-  const was = jerseysFor(g);
-  const after = jerseysFor({ home: g.home, away: g.away, primetime: true, [`${side}Jersey`]: jersey, [`${other}Jersey`]: g[`${other}Jersey`] ?? g[`${other}_jersey`] });
-  if (looksAlike(g.home, after.home, g.away, after.away) || (after[other] !== was[other] && after[other] !== other)) {
-    const whose = (c) => `${name(c)}'${/s$/.test(name(c)) ? '' : 's'}`;
-    return `${whose(g[side])} ${label} looks too much like ${whose(g[other])} ${JERSEYS[was[other]].toLowerCase()} jersey.`;
-  }
-  return null;
+  const wanted = jersey === 'normal' ? side : jersey;
+  const label = JERSEYS[wanted]?.toLowerCase();
+  if (wanted !== side && !g.primetime) return 'Alternates and color rush are for primetime games. This game is home and away jerseys.';
+  if (!hasKit(g[side], wanted)) return `${name(g[side])} don't have ${wanted === 'alternate' ? 'an alternate' : `a ${label}`} jersey in the arena yet.`;
+  const theirs = jerseysFor(g)[other];
+  if (wanted === side && theirs === other) return null; // home against away is always allowed
+  if (!looksAlike(g[side], wanted, g[other], theirs)) return null;
+  const whose = (c) => `${name(c)}'${/s$/.test(name(c)) ? '' : 's'}`;
+  return `${whose(g[side])} ${label} looks too much like ${whose(g[other])} ${JERSEYS[theirs].toLowerCase()} jersey.`;
 }

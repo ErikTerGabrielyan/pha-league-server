@@ -19,7 +19,7 @@ No body. This season's games that still have to be played, soonest first, up to 
 
 `names` holds every name the arena may know the team by, in small letters.
 
-`jerseys` is what each side wears: `home`, `away`, `alternate` or `color_rush`, by side. Follow it exactly and lock it. It can be something else than home and away in a normal game too, when the two would look alike. In a `primetime` game each side may also change to its own alternate or color rush in the arena until the game starts. `alike` lists this game's pairs that are too hard to tell apart, as `[homeJersey, awayJersey]`: refuse a pick that would make one. It can be empty. A missing field means home and away, not primetime. See [JERSEYS.md](JERSEYS.md).
+`jerseys` is what each side wears: `home`, `away`, `alternate` or `color_rush`, by side. Follow it exactly and lock it. In a `primetime` game each side may also change to its own alternate or color rush in the arena until the game starts. `alike` lists this game's pairs that are too hard to tell apart, as `[homeJersey, awayJersey]`: refuse a primetime pick that would make one. Home against away is always allowed, even when it's in the list. It can be empty. A missing field means home and away, not primetime. See [JERSEYS.md](JERSEYS.md).
 
 ## /v1/arena/game
 `{ "gameId" }`. Answers `{ now, season, delays, game }`. `game` is the row above plus:
