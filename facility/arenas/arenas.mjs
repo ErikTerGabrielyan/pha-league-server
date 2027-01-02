@@ -5,8 +5,9 @@ const sgn=[-1,1]
 function plaza(k,c,m,c2){ // everyone walks in from here: fans spawn at 0,59,-280, referees and media at -5,59,-147
  k.g='Plaza';k.bb(0,56.6,-235,110,2,130,c,{m});for(let i=-2;i<=2;i++)k.bb(i*18,58.6,-235,1,.12,128,c2,{m,nc:1});k.g='Shell'}
 function faceWalls(k,c,m,trim,glow){ // thin skins over the field walls, no collisions so the ball still hits the real wall
- k.g='WallSkin';for(const s of sgn){k.box(0,10.2,s*93.7+ (s<0?1.1:0),238,20.4,.15,c,{m,nc:1});k.box(0,19.6,s*93.6+(s<0?1.1:0),238,1.2,.3,trim,{nc:1,m:glow?'Neon':'SmoothPlastic'})
-  for(const z of sgn)k.box(s*119.75,10.2,z*54,.15,20.4,77,c,{m,nc:1}),k.box(s*119.7,19.6,z*54,.3,1.2,77,trim,{nc:1,m:glow?'Neon':'SmoothPlastic'})}k.g='Shell'}
+ k.g='WallSkin';for(const s of sgn){ // flush with the real faces (z 94.0, x 119.95): the walls stay where they are and as high as they are
+  k.box(0,10.2,s*93.97,238,20.4,.05,c,{m,nc:1});k.box(0,19.6,s*93.95,238,1.2,.05,trim,{nc:1,m:glow?'Neon':'SmoothPlastic'})
+  for(const z of sgn)k.box(s*119.92,10.2,z*54,.05,20.4,77,c,{m,nc:1}),k.box(s*119.9,19.6,z*54,.05,1.2,77,trim,{nc:1,m:glow?'Neon':'SmoothPlastic'})}k.g='Shell'}
 const lanternRow=(k,a,b,n,sag,f)=>{let pr=a;for(let i=1;i<=n;i++){const t=i/n,p=V.lerp(a,b,t);p[1]-=Math.sin(Math.PI*t)*sag;k.beam(pr,p,.15,.15,'#20180f',{nc:1});if(i<n)f(p,i);pr=p}}
 // ======================= TORONTO WIZARDS : THE GRAND OBSERVATORY =====================================================
 export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W='#f4f1ff',G='#e0b45a',ST='#6d6391',DK='#3b3361'
@@ -30,7 +31,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
   for(const x of[-96,-48,0,48,96]){if(s<0&&!x)continue;k.sign(x,72,s*164.6,17,23,s>0?180:0,'banner')}
  }
  // end terraces beside the team boxes
- for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:12,y0:20.5,seat:(r)=>r%4===3?W:S,step:ST,stepM:'Slate',secs:()=>2,fanC,skirt:3})
+ for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%4===3?W:S,step:ST,stepM:'Slate',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?P:S,step:ST,stepM:'Slate',secs:()=>6,fanC,skirt:20,fans:.5})
   // board niche: two pillars, a stone frame and the crest star
   for(const z of sgn){k.bb(s*193,50,z*83,16,92,14,DK,{m:'Brick'});k.bb(s*193,142,z*83,19,3,17,G,{m:'Metal'});k.cone(s*193,145,z*83,9,26,8,P,{m:'ClayRoofTiles'});k.ball(s*193,172,z*83,1.8,G,{m:'Neon'})}
@@ -39,7 +40,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
   const c=[s*190,156,0],u=22,v=8;for(const q of[0,1,2,3]){const a=q*Math.PI/2,b=a+Math.PI/4,d=a-Math.PI/4;const pt=(an,r)=>[c[0],c[1]+Math.sin(an)*r,Math.cos(an)*r];k.tri(pt(a,u),pt(b,6),pt(d,6),W,{m:'Neon',th:1.6});k.tri(c,pt(b,6),pt(d,6),W,{m:'Neon',th:1.6})}
  }
  // walkways round the towers, so you can walk the whole bowl
- k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*139,28,z*115,42,6,42,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'});k.bb(s*150.5,16,0,17,4.4,74,DK,{m:'Slate'});k.bb(s*157.7,18,0,1.6,20.8,190,DK,{m:'Slate'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,DK,{m:'Brick'})}k.g='Shell'
+ k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*140.8,28,z*115,38.4,6,42,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'});k.bb(s*150.5,16,0,17,4.4,74,DK,{m:'Slate'});k.bb(s*157.7,18,0,1.6,20.8,190,DK,{m:'Slate'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,DK,{m:'Brick'})}k.g='Shell'
  // four wizard towers with bent pointed hats
  for(const sx of sgn)for(const sz of sgn){const x=sx*152,z=sz*134;k.cyl(x,18,z,27,92,'#8d7fb0',{m:'Brick'});for(const y of[36,62,92])k.cyl(x,y,z,28.2,2.2,G,{m:'Metal'})
   for(let i=0;i<10;i++){const a=i/10*6.283;k.box(x+Math.cos(a)*27,76,z+Math.sin(a)*27,5,13,1.4,'#ffcf70',{m:'Neon',nc:1,r:[0,90-a*57.2958,0]});k.bb(x+Math.cos(a)*27.5,110,z+Math.sin(a)*27.5,7,6,4,ST,{m:'Brick',r:[0,90-a*57.2958,0]})}
@@ -72,7 +73,7 @@ export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',B
   for(let i=-4;i<=4;i++){const x=i*26;k.box(x,98,s*149,11,22,.8,'#ff8b2a',{m:'Neon',nc:1});k.arch([x,86,s*148.6],[1,0,0],13,32,1.6,1.6,IR,{m:'Slate',nc:1,n:4});k.beam([x,86,s*148.3],[x,117,s*148.3],.8,.8,B,{nc:1});for(const q of[94,102])k.beam([x-6,q,s*148.3],[x+6,q,s*148.3],.8,.8,B,{nc:1})}
   k.bb(0,112,s*152,264,5,8,IR,{m:'Slate'});for(let i=-5;i<=5;i++){const x=i*26;k.bb(x,112,s*152,6,20,8,BR,{m:'Brick'});k.cone(x,132,s*152,5,24,4,B,{m:'Slate',a0:45})}
  }
- for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:12,y0:20.5,seat:(r)=>r%3?O:W,step:IR,stepM:'Cobblestone',secs:()=>2,fanC,skirt:3})
+ for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%3?O:W,step:IR,stepM:'Cobblestone',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?B:O,step:IR,stepM:'Cobblestone',secs:()=>6,fanC,skirt:20,fans:.55})
   for(const z of sgn){k.bb(s*188,18,z*112,38,120,34,BR,{m:'Brick'});k.bb(s*188,138,z*112,42,4,38,IR,{m:'Slate'});k.arch([s*168.4,60,z*112],[0,0,1],18,56,3,2.4,IR,{m:'Slate',nc:1});k.box(s*169,84,z*112,.6,44,15,'#ff7a1a',{m:'Neon',nc:1});for(const q of[-4.5,0,4.5])k.beam([s*168.4,62,z*112+q],[s*168.4,108,z*112+q],.9,.9,B,{nc:1});for(const q of[74,88,100])k.beam([s*168.4,q,z*112-8],[s*168.4,q,z*112+8],.9,.9,B,{nc:1})
    k.cone(s*188,142,z*112,25,70,4,B,{m:'Slate',a0:45,th:1});for(const a of sgn)for(const c of sgn)k.cone(s*188+a*18,142,z*112+c*16,4,26,4,IR,{m:'Slate',a0:45})}}
@@ -92,7 +93,7 @@ export function PHI(){const k=new Kit(23),O='#ff6a00',B='#17130f',IR='#2b2622',B
  k.g='Shell';{const x=196;k.arch([x,128,0],[0,0,1],70,78,8,10,BR,{m:'Brick',n:6});k.bb(x,128,0,12,4,92,IR,{m:'Slate'});k.beam([x,192,-26],[x,192,26],4,4,'#4a3020',{m:'Wood'});const R=(y,r)=>k.ring([x,y,0],r,12);k.loft([R(146,19),R(152,15.5),R(170,11),R(180,8),R(186,2)],'#a8702c',{m:'Metal',th:.8});let p=[x-17,147,4];for(const q of[[-15.5,154,1.5],[-13.5,160,5],[-12,168,2]]){const n=[x+q[0],q[1],q[2]];k.beam(p,n,1,1,O,{m:'Neon',nc:1});p=n}k.ball(x,146,0,4,IR,{m:'Metal'});for(const z of sgn)k.cone(x,142,z*42,7,46,4,B,{m:'Slate',a0:45});k.light(x-26,160,0,O,1,90)}
  // chandeliers and ghosts over the field
  k.g='Sky';for(const[x,y,r]of[[-58,138,24],[58,138,24],[0,152,32]]){k.hoop([x,y,0],r,18,1.6,2.6,G,{m:'Metal',nc:1});k.hoop([x,y+12,0],r*.55,14,1.3,2,G,{m:'Metal',nc:1});for(let i=0;i<18;i++){const a=i/18*6.283;k.cyl(x+Math.cos(a)*r,y+1.5,Math.sin(a)*r,.8,4,W,{nc:1});k.ell(x+Math.cos(a)*r,y+7.5,Math.sin(a)*r,1.7,4.4,1.7,O,{m:'Neon',nc:1});if(i%3===0){k.rod([x+Math.cos(a)*r,y,Math.sin(a)*r],[x+Math.cos(a)*r*.55,y+12,Math.sin(a)*r*.55],.3,IR,{nc:1})}}k.rod([x,y+12,0],[x,230,0],.5,IR,{nc:1});for(let i=0;i<4;i++){const a=i*1.57;k.rod([x+Math.cos(a)*r*.55,y+12,Math.sin(a)*r*.55],[x,y+40,0],.3,IR,{nc:1})}k.light(x,y-8,0,'#ffa04d',1.3,150)}
- for(let i=0;i<9;i++){const x=k.rnd(-110,110),z=k.pick(sgn)*k.rnd(45,88),y=k.rnd(112,138);k.ell(x,y,z,7,9,6,'#ffe3c4',{t:.35,nc:1,m:'Neon'});for(let j=0;j<3;j++)k.ell(x-2-j*2.2,y-4-j*3,z,5-j,6,4-j,'#ffcf9e',{t:.5+j*.1,nc:1,m:'Neon'});for(const q of sgn)k.ell(x+q*1.5,y+1,z-Math.sign(z)*2.9,1.4,2.2,.8,'#1a0d05',{nc:1})}
+ for(let i=0;i<9;i++){const x=k.rnd(-110,110),z=k.pick(sgn)*k.rnd(45,88),y=k.rnd(117,140);k.ell(x,y,z,7,9,6,'#ffe3c4',{t:.35,nc:1,m:'Neon'});for(let j=0;j<3;j++)k.ell(x-2-j*2.2,y-4-j*3,z,5-j,6,4-j,'#ffcf9e',{t:.5+j*.1,nc:1,m:'Neon'});for(const q of sgn)k.ell(x+q*1.5,y+1,z-Math.sign(z)*2.9,1.4,2.2,.8,'#1a0d05',{nc:1})}
  k.g='Shell';plaza(k,IR,'Cobblestone',O);k.arch([0,58.6,-176],[1,0,0],34,50,5,6,IR,{m:'Slate'});for(const s of sgn){k.bb(s*26,58,-178,11,46,11,BR,{m:'Brick'});k.cone(s*26,104,-178,8,30,4,B,{m:'Slate',a0:45})}
  return{k,name:'Philadelphia Phantoms',code:'PHI',title:'THE HAUNTED OPERA HOUSE',env:{top:'#07060c',mid:'#2a1420',hor:'#a2431a',stars:.35,sun:'#ffc9a0',sunI:1.0,sunP:[110,230,-60],hemiS:'#b98a78',hemiG:'#4a2c1c',hemiI:1.1,ground:'#1d1814',gm:'Cobblestone',fog:'#3a1b14',flood:1.5},colors:{post:'#1e1e1e',a:'#1e1e1e',b:'#ff8c00',wall:'#3a2a24',box:'#1e1815'},cams:{seat:[[112,66,118],[-60,76,-20],68],field:[[70,6,-30],[-150,92,8],72]}}}
 // ======================= EDMONTON ELDERS : THE HALL OF KINGS ========================================================
@@ -116,7 +117,7 @@ export function EDM(){const k=new Kit(37),B='#1f4fb8',N='#14306f',G='#f0b429',ST
   // back wall of the hall, stained glass, snow on the ledges
   k.bb(0,42,s*172,268,82,5,DS,{m:'Brick'});for(let i=0;i<4;i++){const x=-89+i*59.5;k.sign(x,94,s*169,26,40,s>0?180:0,'glassEDM',{th:.5});k.arch([x,72,s*168.6],[1,0,0],29,46,2,2,G,{m:'Metal',nc:1,round:true,n:5})}
   k.bb(0,124,s*172,272,4,10,ST,{m:'Marble'});k.bb(0,128,s*172,272,1.6,11,SN,{m:'Snow'})}
- for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:12,y0:20.5,seat:(r)=>r%5===4?G:B,step:ST,stepM:'Marble',secs:()=>2,fanC,skirt:3})
+ for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%5===4?G:B,step:ST,stepM:'Marble',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?N:B,step:ST,stepM:'Marble',secs:()=>6,fanC,skirt:20,fans:.55})
   for(const z of sgn){k.bb(s*190,18,z*112,40,124,32,DS,{m:'Brick'});k.bb(s*190,142,z*112,45,4,37,ST,{m:'Marble'});k.bb(s*190,146,z*112,44,2,36,SN,{m:'Snow'});for(const a of[-1,0,1])for(const c of sgn){k.bb(s*190+a*17,146,z*112+c*14,8,9,7,DS,{m:'Brick'});k.bb(s*190+a*17,155,z*112+c*14,8.4,1,7.4,SN,{m:'Snow'})}k.sign(s*169.4,98,z*112,22,60,s>0?-90:90,'banner');k.cyl(s*166,60,z*96,3,3,G,{m:'Metal'});k.ell(s*166,67,z*96,5,10,5,'#ffb52e',{m:'Neon',nc:1});k.light(s*156,70,z*96,'#ffb04a',.7,70)}
   k.bb(s*197,131,0,8,8,160,ST,{m:'Marble'});k.bb(s*196,139,0,12,1.6,164,G,{m:'Metal'})
@@ -133,7 +134,7 @@ export function EDM(){const k=new Kit(37),B='#1f4fb8',N='#14306f',G='#f0b429',ST
 // ======================= KYOTO KITSUNE : THE NINE TAILS SHRINE ======================================================
 export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',CM='#f8ead2',WD='#8a5a35',DW='#4a2d1c',TL='#3c4653',GD='#e7b54a',GR='#6ba04c';const fanC=[PK,PK,CM,CM,R,'#ffffff']
  faceWalls(k,'#f3e2c6','WoodPlanks',R)
- k.g='WallSkin';for(const s of sgn)for(let i=-9;i<=9;i++)k.box(i*13,10,s*93.5+(s<0?1.1:0),1.2,20,.3,DW,{m:'Wood',nc:1});k.g='Shell'
+ k.g='WallSkin';for(const s of sgn)for(let i=-9;i<=9;i++)k.box(i*13,10,s*93.94,1.2,20,.05,DW,{m:'Wood',nc:1});k.g='Shell'
  const cherry=(x,y,z,s=1)=>{k.g='Trees';const t=[x+k.rnd(-2,2)*s,y+11*s,z+k.rnd(-2,2)*s];k.rod([x,y-1,z],t,1.7*s,'#4d3326',{m:'Wood'});for(let i=0;i<5;i++){const a=i*1.257+k.rnd(.5),r=k.rnd(7,10)*s,q=[t[0]+Math.cos(a)*r,t[1]+k.rnd(3,7)*s,t[2]+Math.sin(a)*r];k.rod(t,q,.7*s,'#4d3326',{m:'Wood',nc:1});for(let b=0;b<4;b++)k.ell(q[0]+k.rnd(-5,5)*s,q[1]+k.rnd(-2,4)*s,q[2]+k.rnd(-5,5)*s,k.rnd(7,11)*s,k.rnd(5,8)*s,k.rnd(7,11)*s,k.pick([PK,LP,'#ffb6d3','#f7a3c6']),{m:'Grass',nc:1})}k.ell(t[0],t[1]+10*s,t[2],17*s,11*s,17*s,LP,{m:'Grass',nc:1});k.g='Shell'}
  // curved tiled roof, long axis along dir x
  const roof=(x,y,z,lx,lz,h,ry=0,c=TL)=>{const rot=(a,b,d)=>ry?[x+d,y+b,z+a]:[x+a,y+b,z+d];const pr=[[0,h],[.34,h*.5],[.7,h*.16],[1,.05*h]];for(const s of sgn)for(let i=0;i<3;i++){const[a0,b0]=pr[i],[a1,b1]=pr[i+1],e0=lx/2*(.82+.18*a0),e1=lx/2*(.82+.18*a1),up=i===2?h*.14:0;k.quad(rot(-e0,b0,s*a0*lz/2),rot(e0,b0,s*a0*lz/2),rot(e1,b1+0,s*a1*lz/2),rot(-e1,b1+0,s*a1*lz/2),c,{m:'ClayRoofTiles',th:1});
@@ -155,9 +156,9 @@ export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',
   k.bb(0,95,s*146,84,10,40,CM,{m:'WoodPlanks'})
  }
  // ends: garden hillside with flat grass terraces to sit on, trees and stone lanterns
- for(const s of sgn){for(const z of sgn){k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:11,y0:20.5,seat:(r)=>r%2?CM:PK,step:GR,stepM:'Grass',secs:()=>2,fanC,skirt:3,fans:.6,bench:true})
-   k.bb(s*138,20,z*124,50,20,58,GR,{m:'Grass'});k.bb(s*146,38,z*128,44,12,52,GR,{m:'Grass'});k.bb(s*168,40,z*110,40,18.4,90,GR,{m:'Grass'})
-   cherry(s*128,40,z*106,1.25);cherry(s*142,50,z*128,1.5);cherry(s*166,58,z*104,1.7);cherry(s*168,58,z*142,1.6);cherry(s*130,40,z*132,1.1)
+ for(const s of sgn){for(const z of sgn){k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:11,y0:20.5,seat:(r)=>r%2?CM:PK,step:GR,stepM:'Grass',secs:()=>2,fanC,skirt:3,fans:.6,bench:true})
+   k.bb(s*140.5,20,z*125,45,20,58,GR,{m:'Grass'});k.bb(s*146,38,z*128,44,12,52,GR,{m:'Grass'});k.bb(s*168,40,z*110,40,18.4,90,GR,{m:'Grass'})
+   cherry(s*138,40,z*114,1.25);cherry(s*142,50,z*128,1.5);cherry(s*166,58,z*104,1.7);cherry(s*168,58,z*142,1.6);cherry(s*130,40,z*132,1.1)
    for(const q of[104,118]){k.cyl(s*122,40,z*q,1.2,5,'#8f8b86',{m:'Slate'});k.bb(s*122,45,z*q,4,3.4,4,'#ffe6ae',{m:'Neon'});k.cone(s*122,48.4,z*q,4,3,4,'#8f8b86',{m:'Slate',a0:45})}
    fox(s*150,58,z*64,s>0?-Math.PI/2:Math.PI/2,1.15)}
   k.tier({segs:end(s,-52,52,158),rows:8,y0:42,rise:2,seat:(r,si,c)=>c%2?CM:PK,step:GR,stepM:'Grass',secs:()=>4,fanC,skirt:22,fans:.6,bench:true})
@@ -169,7 +170,7 @@ export function KYO(){const k=new Kit(41),R='#d3222a',PK='#f59ac0',LP='#ffd0e2',
  k.g='Shell';k.bb(214,56,0,40,3,70,'#a7a29b',{m:'Slate'});// five storey pagoda at the far end
  for(let i=0;i<5;i++){const y=128+i*19,w=50-i*6;k.bb(212,y-4,0,w*.62,14,w*.62,i%2?CM:R,{m:'WoodPlanks'});const c=[212,y+9,0],A=k.ring(c,w*.78,4,45),Bq=k.ring([212,y+13,0],w*.5,4,45),C2=k.ring([212,y+19,0],w*.3,4,45);k.loft([A,Bq,C2],TL,{m:'ClayRoofTiles',th:1});for(let q=0;q<4;q++){k.beam(A[q],Bq[q],1.4,1.4,GD,{m:'Metal'});lantern(A[q][0],A[q][1]-3.4,A[q][2],.8)}}k.bb(212,57,0,34,70,34,CM,{m:'WoodPlanks'});k.rod([212,222,0],[212,250,0],1,GD,{m:'Metal'});for(let i=0;i<5;i++)k.cyl(212,226+i*4,0,3.2-i*.4,.8,GD,{m:'Metal'})
  // lantern strings over the field, drifting petals
- k.g='Sky';for(const x of[-75,0,75])lanternRow(k,[x,128,-122],[x*.9,128,122],13,16,(p,i)=>lantern(p[0],p[1]-3.4,p[2],1.15,i%2?'w':R));for(let i=0;i<230;i++)k.box(k.rnd(-170,170),k.rnd(24,150),k.pick(sgn)*k.rnd(60,160),.9,.12,.7,k.pick([PK,LP]),{nc:1,g:'Petals',r:[k.rnd(360),k.rnd(360),k.rnd(360)]})
+ k.g='Sky';for(const x of[-75,0,75])lanternRow(k,[x,128,-122],[x*.9,128,122],13,16,(p,i)=>lantern(p[0],p[1]-3.4,p[2],1.15,i%2?'w':R));for(let i=0;i<230;i++)k.box(k.rnd(-170,170),k.rnd(30,150),k.pick(sgn)*k.rnd(98,170),.9,.12,.7,k.pick([PK,LP]),{nc:1,g:'Petals',r:[k.rnd(360),k.rnd(360),k.rnd(360)]})
  k.g='Shell';for(let i=0;i<7;i++){const a=.45+i*.9;k.cone(Math.cos(a)*620,30,Math.sin(a)*620,210,120+k.rnd(70),7,i%2?'#7f9bb0':'#6b8a86',{m:'Grass',nc:1,g:'Backdrop'})}
  {const f=[-760,20,-330];k.loft([k.ring(f,330,10),k.ring([f[0],160,f[2]],150,10)],'#8ea3bd',{nc:1,g:'Backdrop',m:'Slate',th:2});k.loft([k.ring([f[0],160,f[2]],150,10),k.ring([f[0],250,f[2]],52,10),k.ring([f[0],258,f[2]],8,10)],'#f4f4f8',{nc:1,g:'Backdrop',m:'Snow',th:2})}
  plaza(k,'#b9ab98','Slate',R);for(let i=0;i<7;i++)torii(0,58.6,-178-i*17,34,34,false);for(const s of sgn)for(let i=0;i<3;i++)cherry(s*40,58,-195-i*38,1.5)
@@ -180,7 +181,7 @@ export function NOR(){const k=new Kit(53),GN='#5cff00',LG='#b6ff6a',BK='#15161a'
  const spike=(x,y,z,r,h,lx=0,lz=0,c=RK)=>{const n=5,a0=k.rnd(72);k.loft([k.ring([x,y,z],r,n,a0),k.ring([x+lx*.45,y+h*.5,z+lz*.45],r*.55,n,a0+14),[[x+lx,y+h,z+lz]]],[c,R2],{m:'Basalt',th:1})}
  const dead=(x,y,z,s=1)=>{k.g='Trees';let p=[x,y-1,z],r=1.9*s;for(let i=0;i<4;i++){const q=[p[0]+k.rnd(-4,4)*s,p[1]+12*s,p[2]+k.rnd(-4,4)*s];k.rod(p,q,r,'#1b1714',{m:'Wood'});if(i)for(const w of sgn){const a=k.rnd(6.28),l=k.rnd(8,15)*s,e=[q[0]+Math.cos(a)*l,q[1]+k.rnd(3,8)*s,q[2]+Math.sin(a)*l];k.rod(q,e,r*.42,'#1b1714',{m:'Wood',nc:1});k.rod(e,[e[0]+Math.cos(a+.8)*l*.5,e[1]+6*s,e[2]+Math.sin(a+.8)*l*.5],r*.2,'#1b1714',{m:'Wood',nc:1})}p=q;r*=.72}k.g='Shell'}
  // stands hacked into a canyon: broken ledges at different heights and angles
- const ledge=(s,x0,x1,z,y,rows,ang,rise=1.7,glow)=>{const L=x1-x0,mx=(x0+x1)/2,c=Math.cos(ang),n=Math.sin(ang);k.tier({segs:d=>[[[mx-L/2*c,s*(z+d)-n*L/2],[mx+L/2*c,s*(z+d)+n*L/2]]],rows,y0:y,rise,seat:(r,si,c)=>r%4===3?GN:(c%2?'#23252b':'#303239'),step:RK,stepM:'Basalt',secs:()=>Math.max(1,Math.round(L/32)),fanC,skirt:6,fans:.62});k.bb(mx,y-9,s*(z-.4),L*.98,9.4,2,RK,{m:'Basalt',r:[0,-ang*57.3*1,0]});if(glow)k.box(mx,y+.8,s*(z-1.5),L*.9,.7,.5,GN,{m:'Neon',nc:1,r:[0,-ang*57.3,0]})}
+ const ledge=(s,x0,x1,z,y,rows,ang,rise=1.7,glow)=>{const L=x1-x0,mx=(x0+x1)/2,c=Math.cos(ang),n=Math.sin(ang);k.tier({segs:d=>[[[mx-L/2*c,s*(z+d)-n*L/2],[mx+L/2*c,s*(z+d)+n*L/2]]],rows,y0:y,rise,seat:(r,si,c)=>r%4===3?GN:(c%2?'#23252b':'#303239'),step:RK,stepM:'Basalt',secs:()=>Math.max(1,Math.round(L/32)),fanC,skirt:6,fans:.62});k.bb(mx,y-9,s*(z+.9),L*.98,9.4,2,RK,{m:'Basalt',r:[0,-ang*57.3*1,0]});if(glow)k.box(mx,y+.8,s*(z-1.5),L*.9,.7,.5,GN,{m:'Neon',nc:1,r:[0,-ang*57.3,0]})}
  for(const s of sgn){ledge(s,-119,-42,96,20.5,11,0,1.5);ledge(s,-40,38,96,20.5,8,0,1.5);ledge(s,40,119,96,20.5,13,0,1.5)
   ledge(s,-40,38,126,42,9,0,2.1,1);ledge(s,-124,-46,137,48,9,-s*.1,2.2,1);ledge(s,46,124,143,52,8,s*.1,2.2,1)
   k.bb(0,18,s*178,300,58,44,BK,{m:'Basalt'})
@@ -188,9 +189,9 @@ export function NOR(){const k=new Kit(53),GN='#5cff00',LG='#b6ff6a',BK='#15161a'
   for(let i=0;i<13;i++){const x=-150+i*25+k.rnd(-5,5),h=k.rnd(58,110);spike(x,58,s*(178+k.rnd(-4,10)),k.rnd(14,21),h,k.rnd(-14,14),-s*k.rnd(8,30));if(i%2){let p=[x,58,s*160];for(let j=0;j<4;j++){const q=[p[0]+k.rnd(-7,7),p[1]+k.rnd(8,15),p[2]+s*k.rnd(0,1.5)];k.beam(p,q,.9,.9,GN,{m:'Neon',nc:1});p=q}}}
   for(const x of[-122,-41,39,122]){spike(x,20,s*(118+ (Math.abs(x)>60?4:0)),8,42,k.rnd(-4,4),0);k.cyl(x+(x<0?7:-7),42,s*116,2.4,2,BK,{m:'Metal'});for(let j=0;j<3;j++)k.ell(x+(x<0?7:-7)+k.rnd(-1,1),47+j*2.6,s*116,4.4-j,7,4.4-j,j?LG:GN,{m:'Neon',nc:1})}
   for(let i=0;i<5;i++)dead(-130+i*65+k.rnd(-10,10),58,s*(168+k.rnd(8)),1.25);k.light(-60,60,s*110,GN,.45,110);k.light(70,60,s*110,GN,.45,110)}
- for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:z*s>0?13:10,y0:20.5,seat:(r)=>r%4===3?GN:'#2b2d34',step:RK,stepM:'Basalt',secs:()=>2,fanC,skirt:3})
+ for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:z*s>0?13:10,y0:20.5,seat:(r)=>r%4===3?GN:'#2b2d34',step:RK,stepM:'Basalt',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?'#23252b':(r%3?'#303239':GN),step:RK,stepM:'Basalt',secs:()=>6,fanC,skirt:20,fans:.6})
-  for(const z of sgn){k.bb(s*156,16,z*134,66,40,66,BK,{m:'Basalt'});for(let j=0;j<5;j++)spike(s*(150+k.rnd(-18,26)),50,z*(122+k.rnd(0,26)),k.rnd(12,20),k.rnd(50,100),-s*k.rnd(0,18),-z*k.rnd(0,18));dead(s*130,54,z*112,1.3);k.bb(s*200,20,z*96,40,60,60,BK,{m:'Basalt'});spike(s*196,78,z*92,24,80,0,-z*10);k.light(s*130,64,z*104,GN,.3,80)}}
+  for(const z of sgn){k.bb(s*156,16,z*134,66,40,66,BK,{m:'Basalt'});for(let j=0;j<5;j++)spike(s*(150+k.rnd(-18,26)),50,z*(122+k.rnd(0,26)),k.rnd(12,20),k.rnd(50,100),-s*k.rnd(0,18),-z*k.rnd(0,18));dead(s*146,54,z*124,1.3);k.bb(s*200,20,z*96,40,60,60,BK,{m:'Basalt'});spike(s*196,78,z*92,24,80,0,-z*10);k.light(s*130,64,z*104,GN,.3,80)}}
  // the Nightmare: a horse's head of black rock rising over the board, burning mane, eyes from the jersey
  k.g='Nightmare';{const X=200,f=-1;const H=(y,rx,rz,dx)=>[...Array(10)].map((_,i)=>{const t=(i+.5)/10*6.283;return[X+dx*f+Math.cos(t)*rx,y,Math.sin(t)*rz]}),HC='#3d414c',H2='#2c2f38'
   k.loft([H(128,15,17,22),H(137,19,23,22),H(150,17,20,18),H(168,19,25,12),H(186,24,37,8),H(202,22,34,2),H(214,13,21,-4),H(219,5,10,-8)],[HC,H2,HC,H2,HC,H2,HC],{m:'Basalt',th:1.4,nc:1})
@@ -217,18 +218,17 @@ export function PHX(){const k=new Kit(67),P='#6a1fd0',D='#33106e',C='#19d3ff',LC
  const brazier=(x,y,z,s=1)=>{k.cyl(x,y,z,1.2*s,5*s,G,{m:'Metal'});k.cyl(x,y+5*s,z,3.4*s,1.6*s,G,{m:'Metal'});k.ell(x,y+10*s,z,5*s,10*s,5*s,C,{m:'Neon',nc:1,t:.1});k.ell(x,y+9*s,z,2.8*s,6*s,2.8*s,W,{m:'Neon',nc:1})}
  const crystal=(x,y,z,r,h,c=C,lx=0,lz=0,o={})=>{k.loft([[[x-lx*.2,y-h*.35,z-lz*.2]],[]].slice(0,0).concat([k.ring([x,y,z],r,6)],[[[x+lx,y+h*.65,z+lz]]]),c,{m:'Glass',nc:1,th:.6,t:.15,...o});k.loft([k.ring([x,y,z],r,6),[[x-lx*.4,y-h*.35,z-lz*.4]]],P,{m:'Glass',nc:1,th:.6,t:.1,...o})}
  // amphitheatre: sides bow outward in great arcs of sandstone
- for(const s of sgn){const cz=-s*150,a=s>0?[61.5,118.5]:[-118.5,-61.5];const ar=arc(0,cz,249,a[0],a[1],8);
-  k.bb(0,17,s*98,240,3.5,10,SS,{m:'Sandstone'})
+ for(const s of sgn){const cz=-s*258,a=s>0?[72.8,107.2]:[-107.2,-72.8];
   // flat floor between the straight wall and the curve
-  k.bb(0,18,s*112,236,2.6,32,SS,{m:'Sandstone'});k.tier({segs:side(s,-118,118,96),rows:3,y0:20.5,seat:()=>C,step:SS,stepM:'Sandstone',secs:()=>7,fanC,fans:.65})
-  k.tier({segs:d=>arc(0,cz,254,a[0]+2.5,a[1]-2.5,8)(d),rows:16,y0:25,rise:2,seat:(r,si)=>r===7?C:(si%2?P:'#7d3be0'),step:SS,stepM:'Sandstone',secs:()=>1,fanC,skirt:5,fans:.6})
+  k.bb(0,18,s*113,236,2.6,32,SS,{m:'Sandstone'});k.tier({segs:side(s,-118,118,96),rows:3,y0:20.5,seat:()=>C,step:SS,stepM:'Sandstone',secs:()=>7,fanC,fans:.65})
+  k.tier({segs:d=>arc(0,cz,380,a[0],a[1],8)(d),rows:16,y0:25,rise:2,seat:(r,si)=>r===7?C:(si%2?P:'#7d3be0'),step:SS,stepM:'Sandstone',secs:()=>1,fanC,skirt:5,fans:.6})
   // colonnade with a Greek key frieze round the rim
-  const rim=arc(0,cz,307,a[0]+1,a[1]-1,12)(0);for(const[[p,q],i]of rim.map((e,i)=>[e,i])){const ry=-Math.atan2(q[1]-p[1],q[0]-p[0])*57.2958,L=Math.hypot(q[0]-p[0],q[1]-p[1]),m=[(p[0]+q[0])/2,(p[1]+q[1])/2];k.box(m[0],56,m[1],L+1,4,14,S2,{m:'Sandstone',r:[0,ry,0]});col(p[0],58,p[1],2.6,34);k.box(m[0],95,m[1],L+1.5,7,9,MB,{m:'Marble',r:[0,ry,0]});k.sign(m[0],95,m[1]-s*4.9,L,6,(s>0?180:0)+ry,'key',{th:.3});k.box(m[0],99.4,m[1],L+2,2,11.5,G,{m:'Metal',r:[0,ry,0]});if(i%2)k.sign(m[0],76,m[1]+s*1,13,24,(s>0?180:0)+ry,'banner')}
-  for(const x of[-112,-56,56,112])brazier(x,23,s*121,1.3);k.light(-80,60,s*120,C,.7,100);k.light(80,60,s*120,C,.7,100)
+  const rim=arc(0,cz,433,a[0]+.8,a[1]-.8,12)(0);for(const[[p,q],i]of rim.map((e,i)=>[e,i])){const ry=-Math.atan2(q[1]-p[1],q[0]-p[0])*57.2958,L=Math.hypot(q[0]-p[0],q[1]-p[1]),m=[(p[0]+q[0])/2,(p[1]+q[1])/2];k.box(m[0],56,m[1],L+1,4,14,S2,{m:'Sandstone',r:[0,ry,0]});col(p[0],58,p[1],2.6,34);k.box(m[0],95,m[1],L+1.5,7,9,MB,{m:'Marble',r:[0,ry,0]});k.sign(m[0],95,m[1]-s*4.9,L,6,(s>0?180:0)+ry,'key',{th:.3});k.box(m[0],99.4,m[1],L+2,2,11.5,G,{m:'Metal',r:[0,ry,0]});if(i%2)k.sign(m[0],76,m[1]+s*1,13,24,(s>0?180:0)+ry,'banner')}
+  for(const x of[-84,-30,30,84])brazier(x,20.6,s*107.5,1.2);k.light(-80,60,s*120,C,.7,100);k.light(80,60,s*120,C,.7,100)
   // stepped pyramid shoulders outside
   for(const x of sgn)for(let i=0;i<6;i++)k.bb(x*158,i?54+i*9:16,s*(146),70-i*10,i?9:47,64-i*9,i%2?SS:S2,{m:'Sandstone'});for(const x of sgn){brazier(x*158,108,s*146,2.4);}
  }
- for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:12,y0:20.5,seat:(r)=>r%4===3?W:C,step:SS,stepM:'Sandstone',secs:()=>2,fanC,skirt:3})
+ for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),122),rows:12,y0:20.5,seat:(r)=>r%4===3?W:C,step:SS,stepM:'Sandstone',secs:()=>2,fanC,skirt:3})
   k.tier({segs:end(s,-94,94,158),rows:9,y0:39,rise:2,seat:(r,si,c)=>c%2?P:'#7d3be0',step:SS,stepM:'Sandstone',secs:()=>6,fanC,skirt:20,fans:.6})
   for(const z of sgn){for(const q of[84,97])col(s*188,57,z*q,4.4,78);k.bb(s*188,54,z*91,26,4,34,S2,{m:'Sandstone'})}
   k.bb(s*190,135,0,18,9,212,MB,{m:'Marble'});k.sign(s*180.6,139.5,0,206,7.5,s>0?-90:90,'keylong',{th:.4});k.bb(s*190,144,0,22,2.4,216,G,{m:'Metal'})}

@@ -41,7 +41,6 @@ for p in A['parts']:
 I=[1,0,0,0,1,0,0,0,1]
 for c in core:
     g=c['g']
-    if g in('ribbon','rail'):continue
     x,y,z,*r=c['cf'];pos=[x+262.8,y-821.4,z-114.5];col=c['col'];m=c['m'].split('.')[-1];m=m if m in KN else 'SmoothPlastic';s=c['s'];sh='Wedge' if c['c']=='WedgePart' else 'Cylinder' if 'Cylinder' in c['sh'] else 'Ball' if 'Ball' in c['sh'] else 'Block'
     def hl(h):return [int(h[i:i+2],16)/255 for i in(1,3,5)]
     if g=='posts':col=hl(C['post']) if x<-262 else [.92,.94,.96]
@@ -53,7 +52,7 @@ for c in core:
         if c['n']=='Screen':signs.append(dict(sign='screen',pos=[pos[0]-math.copysign(.3,pos[0]),pos[1],pos[2]],size=[149,49,1],R=None,sg=math.copysign(1,pos[0])));continue
         if c['n'].startswith('Leg'):continue
         col=[.05,.05,.08]
-    if g=='lineH' or g=='lineA':pass
+    if g=='ribbon':col=[.05,.05,.07] if 'Back' in c['n'] else hl(C['a'] if code not in('NOR','PHI') else C['b'])
     add(sh,pos,s,r,col,m,c['t'] if c['t']>.05 else 0)
 for x,z,a,b in[(0,-580,1800,820),(0,580,1800,820),(-550,0,700,360),(550,0,700,360),(-165,-140,80,60),(-165,140,80,60),(165,-140,80,60),(165,140,80,60)]:add('Block',[x,55.5 if a>90 else 37,z],[a,2 if a>90 else 36,b],I,E['ground'],E['gm'],0)
 add('Block',[0,-2,0],[420,1,360],I,E['ground'],E['gm'],0)

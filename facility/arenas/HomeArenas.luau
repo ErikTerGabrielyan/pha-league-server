@@ -10,6 +10,9 @@ local M = {}
 local current, moved, painted, added = nil, {}, {}, {}
 local LOOK = {"ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "FogColor", "FogStart", "FogEnd"}
 
+-- part of the inside, the same in every arena: the barrier, and the ribbon boards and railing on top of the field walls
+local INSIDE = {FanBarrier = true, RibbonBoard = true, FrontRailing = true}
+
 local function stadium() return workspace:WaitForChild("Main"):WaitForChild("Stadium") end
 local function stash(inst) table.insert(moved, {inst, inst.Parent}) inst.Parent = M.stash end
 
@@ -43,7 +46,7 @@ function M.load(key)
 		local i = st:FindFirstChild(n)
 		if i then stash(i) end
 	end
-	for _, i in ipairs(bowl:GetChildren()) do if i.Name ~= "FanBarrier" then stash(i) end end
+	for _, i in ipairs(bowl:GetChildren()) do if not INSIDE[i.Name] then stash(i) end end
 	local wall = src:GetAttribute("WallColor")
 	if wall then
 		for _, p in ipairs(st:GetChildren()) do
