@@ -491,6 +491,15 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('owners').setDescription('Read who applied to own a team').addStringOption((o) => o.setName('player').setDescription('Show one application in full').setMaxLength(20)))
     .addSubcommand((s) => s.setName('close').setDescription('Stop signups and make the list the draft pool'))
     .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription("Sign up a player whose Roblox account can't link Discord")
+        .addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(21))
+        .addStringOption((o) => o.setName('position').setDescription('Where they want to play').setRequired(true).addChoices(...POSITIONS.map((p) => ({ name: p, value: p }))))
+        .addStringOption((o) => o.setName('backup').setDescription('A second position').addChoices(...BACKUPS.map((p) => ({ name: p, value: p }))))
+        .addBooleanOption((o) => o.setName('played_before').setDescription('Have they played in the league before? (default no)'))
+    )
+    .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
     ),
 

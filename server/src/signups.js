@@ -72,10 +72,12 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
   /**
    * Sign up, or change a signup. Sending the same one twice is safe. Left out, oldNames and backup stay as saved, so an
    * older hub can't wipe them. An empty backup takes it away (Roblox can't send null).
+   * byStaff: staff add somebody whose Roblox account can't link Discord. It works while signups are closed too, and
+   * never changes a signup that is already there.
    */
-  async function add({ user, name, position, experience, note, oldNames, backup } = {}) {
+  async function add({ user, name, position, experience, note, oldNames, backup } = {}, { byStaff = false } = {}) {
     const { season, open } = await round();
-    if (!open) throw new LeagueError('signups_closed', `Signups for ${season} aren't open.`);
+    if (!open && !byStaff) throw new LeagueError('signups_closed', `Signups for ${season} aren't open.`);
     const id = String(user ?? '');
     const player = String(name ?? '').trim();
     if (!/^\d{1,20}$/.test(id)) throw new LeagueError('bad_request', 'Missing user.');
@@ -93,8 +95,9 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
     if (text.length > NOTE_MAX) throw new LeagueError('bad_request', `Keep the note under ${NOTE_MAX} characters.`);
     const why = await blocked(id);
     if (why) throw new LeagueError('forbidden', why);
-    if (!(await db('account_links').where({ roblox_user_id: id }).first())) throw new LeagueError('not_linked', 'Link your Discord first, then sign up.');
+    if (!byStaff && !(await db('account_links').where({ roblox_user_id: id }).first())) throw new LeagueError('not_linked', 'Link your Discord first, then sign up.');
     const before = await find(id);
+    if (byStaff && before) throw new LeagueError('duplicate', `${before.player_name} is already signed up for ${season}.`);
     const second = backup === undefined ? before?.backup : backup;
     const had = oldNamesOf(before);
     const names = oldNames === undefined || oldNames === null ? had : [...typed.values()];
