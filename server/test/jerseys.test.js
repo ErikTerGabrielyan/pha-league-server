@@ -113,6 +113,9 @@ test('the arena, the hub and the website all get the jerseys and the primetime f
   assert.deepEqual(pick((await arena.list()).games.find((x) => x.id === g.id)), want);
   assert.deepEqual(pick((await arena.game(g.id)).game), want);
   assert.deepEqual(pick((await createHub({ db, league, office, linking, arenaGames: arena }).view('100')).schedule.find((x) => x.id === g.id)), want);
+  assert.deepEqual((await arena.list()).games.find((x) => x.home.code === 'PHI').alike, [['away', 'away'], ['alternate', 'home']]);
+  const { alike } = (await arena.game(g.id)).game;
+  assert.deepEqual(alike, [['home', 'away'], ['away', 'away']], 'Kyoto pink against Toronto white');
   const live = (await league.publicLive()).games;
   assert.deepEqual(pick(live.find((x) => x.id === g.id)), want);
   assert.deepEqual(pick(live.find((x) => x.home === 'PHI')), { primetime: false, jerseys: { home: 'home', away: 'away' } });

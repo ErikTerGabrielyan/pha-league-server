@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { LeagueError, notPlayedYet } from './league.js';
 import { config } from './config.js';
-import { jerseysFor } from './kits.js';
+import { alikePairs, jerseysFor } from './kits.js';
 
 const MIN = 60_000;
 const LATE_MS = 6 * 3600_000; // a game this long after its time, with no result, leaves the arena's list
@@ -85,6 +85,7 @@ export function createArenaGames({ db, league, office, settings, now = () => Dat
     status: g.status,
     primetime: !!g.primetime,
     jerseys: jerseysFor(g),
+    alike: alikePairs(g.home, g.away),
     home: side(teams[g.home], g.home),
     away: side(teams[g.away], g.away),
   });

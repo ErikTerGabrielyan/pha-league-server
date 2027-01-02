@@ -21,6 +21,12 @@ export const specialKits = (team) => SPECIAL.filter((j) => hasKit(team, j));
 /** Are two teams hard to tell apart in these jerseys? */
 export const looksAlike = (teamA, jerseyA, teamB, jerseyB) => pairs.has(`${teamA}:${jerseyA} ${teamB}:${jerseyB}`);
 
+/** Every [homeJersey, awayJersey] of two teams that is too hard to tell apart, from the jerseys they have. */
+export const alikePairs = (home, away) => {
+  const has = (team) => Object.keys(JERSEYS).filter((j) => hasKit(team, j));
+  return has(home).flatMap((h) => has(away).filter((a) => looksAlike(home, h, away, a)).map((a) => [h, a]));
+};
+
 /** g: a games row or { home, away, primetime, homeJersey, awayJersey }. Returns { home, away }: what each side wears. */
 export function jerseysFor(g) {
   const chosen = (team, j) => (g.primetime && j && hasKit(team, j) ? j : null);

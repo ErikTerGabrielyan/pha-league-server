@@ -3,7 +3,7 @@
 // Every change also fires an event ('schedule', 'offer', 'transaction') that the bot turns into Discord posts and DMs.
 import { EventEmitter } from 'node:events';
 import { LeagueError, TO_PLAY, notPlayedYet } from './league.js';
-import { JERSEYS, SPECIAL, jerseysFor, looksAlike, whyNot } from './kits.js';
+import { JERSEYS, SPECIAL, jerseysFor, whyNot } from './kits.js';
 import { tally, unfair } from './season-balance.js';
 
 export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
@@ -189,8 +189,9 @@ export function createOffice(db, league, linking, opts = {}) {
     // A chosen jersey stays with its team, and goes when the game is no longer primetime.
     const [home, away] = swap ? [g.away, g.home] : [g.home, g.away];
     let worn = swap ? [g.away_jersey, g.home_jersey] : [g.home_jersey, g.away_jersey];
-    const next = jerseysFor({ home, away, primetime: flag, homeJersey: worn[0], awayJersey: worn[1] });
-    if (looksAlike(home, next.home, away, next.away)) worn = [null, null]; // fine against their white, not against their black
+    // Fine against their white isn't fine against their black: a choice the new sides don't allow goes.
+    const next = { home, away, primetime: flag, homeJersey: worn[0], awayJersey: worn[1] };
+    if (['home', 'away'].some((side) => next[`${side}Jersey`] && whyNot({ ...next, [`${side}Jersey`]: null }, side, next[`${side}Jersey`]))) worn = [null, null];
     await db('games').where({ id: g.id }).update({ home, away, primetime: flag, home_jersey: flag ? worn[0] : null, away_jersey: flag ? worn[1] : null, updated_at: now() });
     const game = gameOut(await db('games').where({ id: g.id }).first());
     const warnings = await worse(Number(g.season), was);
