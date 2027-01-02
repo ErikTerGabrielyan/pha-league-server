@@ -447,7 +447,13 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		end
 		C.applyLeagueTeams()
 		C.ensureStats()
-		if not r.stay then returning = {data = d, placed = {}} elseif returning then returning.data = d end
+		returning = {data = d, placed = {}}
+		if r.stay then -- same game, same server: whoever is on their team keeps the place they have now; only the others are still to come back
+			for _, row in ipairs(d.rows) do
+				local p = Players:GetPlayerByUserId(row.id)
+				if p and p.Team and p.Team.Name == row.side then returning.placed[row.id] = true end
+			end
+		end
 		settleIn()
 	end
 

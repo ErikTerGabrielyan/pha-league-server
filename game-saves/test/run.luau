@@ -323,6 +323,32 @@ test("an official who also plays can restore, go back to their team, and resume 
 	b.say(boss, "/cancelrestore") M.run(1) yes(b.last(boss):find("Only officials", 1, true), "not once it's playing")
 end)
 
+test("a playing manager goes to Refs to rewind their own running game, twice, and gets their job and box back", function()
+	local a = A.game({jobId = "aaaa-1"})
+	local boss, teams = a.p.HomeLeft, a.service("Teams")
+	yes(a.ask(a.setup, a.ref, "setManager", "Home", 102).ok, "HomeLeft plays and manages")
+	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
+	local c = code(a)
+	local good = newest(c).n
+	M.as(a, function() a.sb.HomeScore.Value = 99 end) M.run(12)
+	local function rewind()
+		M.as(a, function() boss.Team = teams.Refs end) M.run(1)
+		eq(a.setup:GetAttribute("HomeManager"), 0, "the job empties on Refs")
+		restore(a, c, "#" .. good, boss) if score(a) ~= "3-0" or a.D.state ~= "GameRestored" then restore(a, c, "#" .. good, boss) end
+		eq(a.D.state, "GameRestored", a.last(boss)) eq(score(a), "3-0", "score")
+		M.run(3)
+		M.as(a, function() boss.Team = teams.Home end) M.run(2)
+		eq(a.setup:GetAttribute("HomeManager"), 102, "manager again") eq(boss:GetAttribute("LeagueManager"), "Home", "shown as manager")
+	end
+	rewind()
+	M.as(a, function() a.sb.HomeScore.Value = 50 end)
+	rewind() -- picks again while it waits
+	a.say(boss, "/resume") A.to(a, "Live", 60) M.run(1)
+	eq(a.D.leagueLineup.Home.left, 102, "their box") eq(a.D.leagueLineup.Home.tip, 101, "the others keep theirs")
+	eq(a.setup:GetAttribute("AwayManager"), 205, "the other manager") eq(a.TM.getKeeper("Home"), a.p.HomeGK, "keeper")
+	yes(boss:GetAttribute("LeagueBench") ~= true and a.p.HomeBench:GetAttribute("LeagueBench") == true, "on the field, and the sub is back on the bench")
+end)
+
 test("players who come back late get their team, box and stats", function()
 	local a = A.game({jobId = "aaaa-1"})
 	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
