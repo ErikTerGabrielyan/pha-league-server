@@ -2,6 +2,7 @@
 -- What each person in the hall gets for themselves: the big moment when they're picked, a way to their team's section,
 -- and choosing the position teams see.
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = script.Parent
@@ -55,8 +56,19 @@ local function faceStage()
 	local camera = workspace.CurrentCamera
 	if humanoid.Sit and camera and camera.CameraType == Enum.CameraType.Custom then
 		local eye = root.Position + Vector3.new(0, 2, 0)
-		local way = (STAGE - eye).Unit
+		local goal = STAGE
+		if humanoid.SeatPart and humanoid.SeatPart.Parent and humanoid.SeatPart.Parent.Name == "Seats" then
+			-- Never looking up from the rows: that would swing the camera down behind the seats.
+			eye += humanoid.CameraOffset
+			goal = Vector3.new(STAGE.X, math.min(STAGE.Y, eye.Y), STAGE.Z)
+		end
+		local way = (goal - eye).Unit
+		-- On phones Roblox turns the camera back to where it was on the next frame, unless it's ours for that frame. Nothing
+		-- here can stop in between, so it always goes back to Roblox, even if they stand up or respawn right then.
+		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.lookAt(eye - way * 11, eye + way)
+		RunService.RenderStepped:Wait()
+		camera.CameraType = Enum.CameraType.Custom
 	end
 end
 

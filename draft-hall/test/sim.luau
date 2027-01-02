@@ -818,11 +818,13 @@ check(w.act(fan, "crowd") and taken.CFrame == where and fan.Character.Humanoid.S
 local eyes, me = fc.workspace.CurrentCamera, Mock.data(fc.game:GetService("Players").LocalPlayer).extra
 me.Character = fan.Character
 eyes.CameraType, eyes.CFrame = roblox.Enum.CameraType.Custom, roblox.CFrame.new(0, 60, 200) * roblox.CFrame.Angles(0, math.pi, 0)
-press(fc.gui, "Take a seat")
-Mock.advance(2)
-check(eyes.CFrame.LookVector.Z < -0.9, "the camera turns to the stage")
 fc.game:GetService("Players").LocalPlayer.CharacterAdded:fire(fan.Character)
 Mock.advance(0.1)
+press(fc.gui, "Take a seat")
+Mock.advance(2)
+w.frames(2)
+check(eyes.CFrame.LookVector.Z < -0.9, "the camera turns to the stage")
+check(eyes.CameraType == roblox.Enum.CameraType.Custom, "and goes back to following them")
 check(fan.Character.Humanoid.CameraOffset.Y == 4, "and looks over the rows behind")
 me.Character = nil
 check(not ec.gui.DraftScreenFarLeft:FindFirstChild("nothing") and texts(ec.gui.DraftScreenFarRight):find("LATEST PICKS") and texts(ec.gui.DraftScreenFarLeft):find("STAR CAP"), "the two far screens have views of their own")
