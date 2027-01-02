@@ -15,9 +15,10 @@ test('the history runs through Season 30 and every champion has a final', () => 
 });
 
 test('nicknames and misspellings count for the real player', () => {
-  for (const n of ['lillard', 'RSC', 'scoduer', '8/20', 'ReallySaltyCrackers67.00']) assert.equal(player(n), undefined, n);
+  for (const n of ['lillard', 'RSC', 'scoduer', '8/20', 'ReallySaltyCrackers67.00', 'bobe_rt(downsetment)']) assert.equal(player(n), undefined, n);
   assert.equal(total(player('buklau_01'), 'f', 'pts'), 1657);
-  assert.equal(total(player('ReallySaltyCrackers'), 'gk', 'sv'), 2871);
+  assert.equal(player('bobe_rt').f.find((r) => r.s === 14).pts, 112);
+  assert.equal(total(player('ReallySaltyCrackers'), 'gk', 'sv'), 3062); // with the 191 under archangxel in S19
 });
 
 test('profiles build from the corrected history', () => {
@@ -31,4 +32,15 @@ test('a Hall of Famer whose class and team were never written down still counts'
   assert.equal(all.find({ name: 'Arciinin' }).hof, 14);
   assert.equal(all.find({ name: 'LunarRyan' }).hof, 13);
   assert.equal(data.hof.length, 26);
+});
+
+test('everyone named on a championship roster or team photo has the title', () => {
+  const { find } = buildProfiles(data);
+  const titles = (name) => find({ name }).titles.map((t) => t.s).sort((a, b) => a - b);
+  assert.deepEqual(data.champRosters['28'], ['GoatedErik', 'Optibloxxer', 'toncah', 'nihaIszn', 'HonorableMatthew9000', 'Teal_NOOB', 'm4rkllee', 'chloetraoyl']);
+  assert.ok(titles('GoatedErik').includes(28));
+  assert.deepEqual(titles('ReallySaltyCrackers'), [4, 6, 8, 19, 22]); // written as archangxel in S4, S6, S8 and S19
+  assert.deepEqual(titles('306mystic'), [6, 13, 20, 30]);
+  assert.equal(player('archangxel'), undefined);
+  for (const [s, names] of Object.entries(data.champRosters)) assert.equal(new Set(names.map((n) => find({ name: n }).key ?? find({ name: n }).name)).size, names.length, `S${s} lists someone twice`);
 });

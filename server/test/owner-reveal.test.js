@@ -23,15 +23,16 @@ const quiet = { log() {}, warn() {}, error() {} };
 test('the owner: career, trophies, and titles the history can prove', () => {
   const c = ownerCard(feed, 'TOR', erik);
   assert.deepEqual(has(c, 'mvp'), [13, 17, 18, 23]);
-  // Seasons 28 and 29 have no title roster, but Erik owned one champion and was Finals MVP for both.
+  // Season 28 has its title team. Season 29 has none, but Erik was Finals MVP for the champions.
   assert.deepEqual(has(c, 'champion'), [12, 13, 14, 21, 24, 26, 28, 29, 30]);
   assert.deepEqual(c.owner.here, [27, 28, 29], 'the test season is left out');
   assert.equal(c.owner.career.find((s) => s.label === 'Points').value, 2765);
   assert.deepEqual(c.notes, []);
   // A teammate's title that can't be proved is left out, and staff are told.
-  const mate = ownerCard(feed, 'TOR', { id: null, name: 'toncah' });
-  assert.ok(!has(mate, 'champion')?.includes(28));
-  assert.ok(mate.notes.some((n) => /Season 28/.test(n)));
+  const mate = ownerCard(feed, 'TOR', { id: null, name: 'Arciinin' });
+  assert.ok(!has(mate, 'champion')?.includes(29));
+  assert.ok(mate.notes.some((n) => /Season 29/.test(n)));
+  assert.ok(has(ownerCard(feed, 'TOR', { id: null, name: 'toncah' }), 'champion').includes(28));
 });
 
 test('the team: titles, Finals, record and awards, also after a new name', () => {
