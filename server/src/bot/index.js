@@ -35,8 +35,8 @@ import { handleLogos } from './logo-commands.js';
 import { createReveals } from '../owner-reveal.js';
 import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.js';
 import { handleHistory } from './history-commands.js';
-import { handleSignups } from './signup-commands.js';
 import { freeAgencyAutocomplete, handleFreeAgency, handleFreeAgencyButton, handleWaivers, wireFreeAgency } from './free-agency-commands.js';
+import { handleSignups, handleSignupsButton } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
 import { handleGuides, refreshGuides } from './guides.js';
 import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
@@ -379,6 +379,13 @@ export async function startBot({ linking, league, db, office, backups = null, me
     }
     if (interaction.isButton() && interaction.customId.startsWith('fa:') && office) {
       return handleFreeAgencyButton(interaction, { office }).catch((err) => logger.error('[bot] free agency button failed', err));
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('signups:') && settings && league) {
+      return handleSignupsButton(interaction, { signups: createSignups({ db, settings }), settings, league }).catch((err) => {
+        logger.error('[bot] signups button failed', err);
+        const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
+        return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
+      });
     }
     if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
       return handleDeleteSeasonButton(interaction, { seasonDelete, portal, block }).catch((err) => logger.error('[bot] delete season button failed', err));

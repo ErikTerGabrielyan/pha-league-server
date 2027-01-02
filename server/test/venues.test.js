@@ -174,3 +174,47 @@ test('each place a facility runs in has its own servers, and an older hub keeps 
   assert.equal((await post('/v1/venues/claim', { psid: old, user: '555' })).id, 'DCP');
   assert.equal((await enter('100', 'DCP', { staff: true, place: 'nope' })).status, 400);
 });
+
+test('teams challenge each other, and a yes lets the visitors in for two hours', async () => {
+  clock += 24 * 3600_000;
+  const act = (user, action, more = {}) => post('/v1/hub/action', { user, action, ...more });
+  await status('100', 'private');
+  const between = async (team, other) => (await beat([], { job: 'x' + team, team })).teams.find((t) => t.id === other).scrim;
+  assert.equal((await enter('400')).status, 403, 'the facility is private');
+  assert.equal((await act('999', 'facility_challenge', { otherTeamId: 'DCP' })).status, 403, 'only teams can challenge');
+  assert.equal((await act('400', 'facility_challenge', { otherTeamId: 'NYH' })).status, 400, 'not your own team');
+  assert.equal((await act('400', 'facility_answer', { otherTeamId: 'DCP', accept: true })).status, 400, 'nothing to answer');
+  const asked = await act('400', 'facility_challenge', { otherTeamId: 'DCP' });
+  assert.equal(asked.status, 200);
+  assert.match(asked.message, /nobody is at their facility/);
+  assert.equal(await between('DCP', 'NYH'), 'asked_you');
+  assert.equal(await between('NYH', 'DCP'), 'waiting');
+  assert.equal((await act('400', 'facility_answer', { teamId: 'DCP', otherTeamId: 'NYH', accept: true })).status, 403, "a team can't answer for the other");
+  assert.equal((await act('100', 'facility_answer', { otherTeamId: 'NYH', accept: false })).status, 200);
+  assert.equal((await enter('400')).status, 403, 'a no changes nothing');
+  assert.equal((await act('400', 'facility_challenge', { otherTeamId: 'DCP' })).status, 400, 'not again right after a no');
+  clock += 5 * 60_000;
+  await act('400', 'facility_challenge', { otherTeamId: 'DCP' });
+  assert.match((await act('100', 'facility_answer', { otherTeamId: 'NYH', accept: true })).message, /Scrimmage on/);
+  assert.equal(await between('DCP', 'NYH'), 'coming');
+  assert.equal(await between('NYH', 'DCP'), 'go');
+  assert.equal((await enter('400')).status, 200);
+  assert.equal((await facility('400')).canJoin, true);
+  assert.deepEqual((await beat(['400'])).roles['400'], { role: 'guest', team: 'NYH' });
+  assert.equal((await enter('100', 'NYH')).status, 403, "the host doesn't get into the visitors' place");
+  assert.equal((await enter('999')).status, 403, 'nor does anyone else');
+  clock += 2 * 3600_000 + 1;
+  assert.equal((await enter('400')).status, 403);
+  // a challenge runs out, and two that cross become a scrimmage
+  await act('400', 'facility_challenge', { otherTeamId: 'DCP' });
+  clock += 16 * 60_000;
+  assert.equal(await between('DCP', 'NYH'), null);
+  await act('400', 'facility_challenge', { otherTeamId: 'DCP' });
+  assert.match((await act('100', 'facility_challenge', { otherTeamId: 'NYH' })).message, /Scrimmage on/);
+});
+
+test('a facility hears its guest list', async () => {
+  await post('/v1/hub/action', { user: '100', action: 'facility_invite', guestId: '999', name: 'Newbie' });
+  const { guests } = await beat(['100']);
+  assert.deepEqual(guests.find((g) => g.id === '999'), { id: '999', name: 'Newbie', minutes: 720 });
+});

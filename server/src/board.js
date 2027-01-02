@@ -3,6 +3,7 @@
 // Full contract: docs/VENUES-API.md.
 import { notPlayedYet } from './league.js';
 import { createSettings } from './settings.js';
+import { robloxLogo } from './default-logos.js';
 
 const KEEP_MS = 5_000; // every menu reads the same copy
 const LATE_MS = 3 * 3600_000; // a game that should have started stays on the list this long
@@ -20,7 +21,7 @@ export function createBoard({ db, league, venues, signups, weeks, settings = cre
     const { number: season } = await league.currentSeason();
     // Test seasons are for nobody, the same rule as in the hub: visitors see that a season is coming, and arenas to play in.
     const testing = !row || !!row.is_test;
-    const teams = Object.fromEntries((await db('teams')).map((t) => [t.code, { id: t.code, name: t.name, short: t.nick ?? t.code, color: t.primary_color ?? null, color2: t.secondary_color ?? null, logo: t.logo_asset_id ?? null }]));
+    const teams = Object.fromEntries((await db('teams')).map((t) => [t.code, { id: t.code, name: t.name, short: t.nick ?? t.code, color: t.primary_color ?? null, color2: t.secondary_color ?? null, logo: robloxLogo(t) }]));
     const arenas = venues.arenas();
     const found = testing
       ? []

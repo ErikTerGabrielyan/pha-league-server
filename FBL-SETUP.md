@@ -100,6 +100,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Open season signups | `/signups open` |
 | See who signed up | `/signups list` |
 | Read who applied to own a team | `/signups owners`, and `/signups owners player:` for one in full |
+| Empty the signup list and start over | `/signups clear`. It shows how many it covers and asks whether to clear the owner applications too |
+| Put back the list you cleared last | `/signups undo-clear` |
 | See how the board's star vote is going | `/star-votes status` |
 | End the star vote | `/star-votes close` (see below) |
 | Close signups and draft from that list | `/signups close` |

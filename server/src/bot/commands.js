@@ -607,7 +607,9 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
-    ),
+    )
+    .addSubcommand((s) => s.setName('clear').setDescription('Empty the whole list (asks first, and can be undone)'))
+    .addSubcommand((s) => s.setName('undo-clear').setDescription('Put back the list that was cleared last')),
 
   new SlashCommandBuilder()
     .setName('cap')
