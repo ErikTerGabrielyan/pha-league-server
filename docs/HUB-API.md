@@ -39,6 +39,7 @@ Everything one Front Office screen needs, for one player.
                                  // The move also has "postpone" (true: no new time wanted, "at" is the old time) and
                                  // "instead" (the time this one answers, or null for a first request)
   }],
+  "featured": null,              // this week's Game of the Week with a player from each team, see docs/MEDIA.md. Missing on older servers
   "postponed": [],               // games without a time, same shape, "at" is the old time. Missing on older servers
   "nextRelease": { "week": 4, "at": 1767830400000 },   // when the next hidden week comes out by itself, or null
   "offers": [{                   // pending offers this player can see

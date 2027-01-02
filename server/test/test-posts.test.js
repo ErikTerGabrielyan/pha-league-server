@@ -22,7 +22,7 @@ import { MARK, createTestPosts, marked } from '../src/bot/test-posts.js';
 const seed = (f) => JSON.parse(fs.readFileSync(new URL(`../seed/${f}`, import.meta.url), 'utf8'));
 const quiet = { log() {}, warn() {}, error() {} };
 const ERIK = '26400141', KEY = 'k'.repeat(32);
-const KINDS = ['signup', 'draft', 'sign', 'release', 'trade', 'signrelease', 'hire', 'lft', 'lfp', 'block', 'pickcard', 'recap', 'matchup', 'weekly'];
+const KINDS = ['signup', 'draft', 'sign', 'release', 'trade', 'signrelease', 'hire', 'lft', 'lfp', 'block', 'pickcard', 'recap', 'matchup', 'featured', 'weekly'];
 const saved = {};
 let db, media, settings, testPosts, server, base, online = true, failDraw = false, failSend = null, lacks = [], officeEvents = 0, drawn = [];
 const touched = []; // anything asked of Discord besides the channels

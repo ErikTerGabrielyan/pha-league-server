@@ -16,6 +16,7 @@ results read from #league-games, and `/import-results` alike.
 | `/media/games/<gameId>/boxscore.png` | Box score |
 | `/media/games/<gameId>/potg.png` | Player of the Game |
 | `/media/games/<gameId>/recap.json` | Headline, recap and storylines |
+| `/media/game-of-the-week.png` | This week's Game of the Week (404 when there isn't one) |
 | `/media/week.png` | Players of the Week (cached for an hour) |
 | `/media/standings.png` | Current standings (cached for an hour) |
 
@@ -37,6 +38,7 @@ post again. The bot needs Send Messages, Embed Links and Attach Files in that ch
 | --- | --- |
 | Matchup preview | up to 3 hours before a game on `/schedule`: records, streaks, the season series, players to watch |
 | Recap | after the game: the three images above, with league storylines |
+| Game of the Week | Mondays at noon Eastern, see below |
 | Weekly roundup | Mondays at noon Eastern: Players of the Week, standings, and the week in a few lines |
 
 A game is covered when the current season isn't a test season, both teams are in the league now, and the result matches a game on
@@ -45,7 +47,8 @@ Anything the arena calls a scrimmage never reaches the server as a result. `/med
 starts once `/new-season` makes a real one.
 
 - `/media status`: the switch, and the last posts and skipped games with the reason
-- `/media preview`: see a recap, matchup or roundup privately, test season or not
+- `/media feature`: choose the Game of the Week yourself. Leave the game empty to go back to the automatic pick
+- `/media preview`: see a recap, matchup, roundup or the Game of the Week privately, test season or not
 - `/media post`: post a skipped game by hand
 - `/media off`
 
@@ -57,6 +60,32 @@ Owners can put a game on `/schedule` between themselves with `/gm game`, and tho
 off the schedule or set the arena to Scrimmage.
 
 Results now point at their schedule entry (`games.schedule_id`), and a played entry leaves `/schedule list`, the hub and `/public/live`.
+
+### Game of the Week
+
+`server/src/featured.js` picks one game a week (Monday to Sunday, Eastern) from the released schedule and keeps it. It weighs how good both
+teams are (half), how even they are (a fifth) and the best player on each side (the rest). Until a team has played 5 games, the star
+ratings on its roster stand in for part of its record. The pick waits for Monday noon, and until nobody has touched that week's games for
+30 minutes, unless the first one starts within 2 hours. Nothing is picked in a test season.
+
+The graphic shows one player from each team with their averages per game (`server/src/watch.js`): the best line this season among players
+in at least a third of the team's games. Before that, the highest rated player on the roster, with the averages of the last season they
+played at least 3 games in, labeled with that season. The same two players are on the game day, starting soon and tip-off graphics, and those
+carry a Game of the Week tag when it's that game.
+
+It's one post a week. If the game moves within the week, the post is edited. If it's postponed, cancelled or moved to another week, another
+game is picked and the post changes to it. When the pick is made under 3 hours before the game, only the game day post goes out.
+
+The hub (`featured` in `GET /v1/hub`) and the website (`featured` in `GET /public/live`) get the same pick, or null, even while `/media` is off:
+
+```jsonc
+{ "title": "Game of the Week", "gameId": "S31-...", "at": 1801612800000, "week": 2, "venue": null, "status": "scheduled",   // scheduled | live | final
+  "away": { "id": "PHX", "name": "Phoenix Prophecy", "record": "5-1", "place": "1st", "score": null,   // record and place are null before their first game; score is set once final
+    "player": { "id": "123", "name": "Someone", "stars": 4.5, "pos": "F", "season": null, "games": 6,   // or null. season: which older season the numbers are from
+      "perGame": [{ "key": "pts", "label": "Points", "value": 7.5 }] } },   // svp is a percentage
+  "home": { /* the same */ },
+  "image": "/media/game-of-the-week.png" }   // on this server, public
+```
 
 ### Storylines
 

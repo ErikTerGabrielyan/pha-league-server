@@ -20,6 +20,8 @@
   .band { flex: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 56px; }
   .band .who { font: 800 34px/1 "Shoulders"; letter-spacing: .5px; }
   .band .who small { display: block; margin-bottom: 8px; font: 800 20px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+  .band .who .line { margin-top: 10px; font: 600 24px/1 "Barlow"; color: var(--muted); text-transform: uppercase; }
+  .band .who .line b { font-weight: 800; color: #fff; }
   .band .who.r { text-align: right; }
   .band .clock { text-align: center; padding: 0 60px; }
   .band .clock b { display: block; font: 900 104px/1 "Shoulders"; }
@@ -37,15 +39,15 @@ const side = (code, cls) => {
     ${FBL.badge(t, 270)}<div class="city">${E(t.city || "")}</div><div class="nick">${E(t.nick || t.name)}</div>
     <div class="rec">${s.gp ? E(s.record) : "Season opener"}</div></div>`;
 };
-// One line per team: who to watch, or nothing before anyone has played.
+// Who to watch on each team, with their averages.
 const watch = (code, cls) => {
-  const p = d.sides[code].scorer;
-  return `<div class="who ${cls}">${p ? `<small>Player to watch</small>${E(p.name)}` : ""}</div>`;
+  const p = d.sides[code].star;
+  return `<div class="who ${cls}">${p ? `<small>Player to watch</small>${E(p.name)}${p.stats.length ? `<div class="line">${FBL.statline(p)}</div>${p.season ? `<div class="line">${E(p.season)}</div>` : ""}` : ""}` : ""}</div>`;
 };
 document.getElementById("card").innerHTML = `
   <div class="topbar">
     <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">${d.started ? "Tip-off" : "Starting soon"}</span></div>
-    <div class="ctx">${E(d.stage)}</div>
+    <div class="ctx">${E(d.stage)}</div>${d.featured ? `<span class="pill volt" style="margin-left:24px">Game of the Week</span>` : ""}
     <div class="right">${d.venue ? `<span class="pill">${E(d.venue)}</span>` : ""}</div>
   </div>
   <div class="hero">${side(d.away, "away")}

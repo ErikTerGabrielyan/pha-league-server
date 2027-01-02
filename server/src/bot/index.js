@@ -242,7 +242,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
   const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
-  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, logger }) : null;
+  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, featured: desk?.featured, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];

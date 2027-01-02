@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { winnerOf } from './league.js';
 import { buildProfiles } from './profiles.js';
+import { createWatch } from './watch.js';
 
 const gunzip = promisify(zlib.gunzip);
 const key = (s) => String(s ?? '').trim().toLowerCase();
@@ -16,9 +17,15 @@ const MILESTONES = {
 };
 const STAT = { pts: 'points', ast: 'assists', sv: 'saves', int: 'interceptions' };
 const owns = (name) => `${name}${/s$/i.test(name) ? "'" : "'s"}`;
+/** "7.5 points, 2 assists and 3 takeaways a game", with the season when it's an older one. */
+export function perGame(star) {
+  const parts = star.stats.filter((s) => s.key !== 'svp' && s.value > 0).map((s) => `${s.value} ${s.value === 1 ? s.label.toLowerCase().replace(/^goals /, 'goal ').replace(/s$/, '') : s.label.toLowerCase()}`);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join('');
+  return `${list} a game${star.season ? ` in ${star.season}` : ''}`;
+}
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function createStorylines({ db, league, logger = console }) {
+export function createStorylines({ db, league, logger = console, watch = createWatch({ league }) }) {
   const names = async () => Object.fromEntries((await league.listTeams(db, { all: true })).map((t) => [t.code, t]));
 
   /** Every final of a season up to a moment, oldest first. */
@@ -240,14 +247,16 @@ export function createStorylines({ db, league, logger = console }) {
         sums.set(key(p.name), s);
       }
       const list = [...sums.values()];
+      const star = await watch.star(Number(game.season), code, f.gp).catch((err) => void logger.warn(`[media] player to watch for ${code}: ${err.message}`));
       const per = (v, gp) => Math.round((v / gp) * 10) / 10;
       const scorer = list.filter((p) => p.pts > 0).sort((a, b) => b.pts - a.pts)[0];
       const keeper = list.filter((p) => p.sv > 0).sort((a, b) => b.sv - a.sv)[0];
       sides[code] = {
-        record: f.record, gp: f.gp, streak: f.streak, pd: f.pd,
+        record: f.record, gp: f.gp, w: f.w, streak: f.streak, pd: f.pd,
         scored: f.gp ? per(all.filter((x) => has(x, code)).reduce((a, x) => a + (x.home === code ? x.home_score : x.away_score), 0), f.gp) : null,
         scorer: scorer ? { name: scorer.name, pts: scorer.pts, per: per(scorer.pts, scorer.gp) } : null,
         keeper: keeper ? { name: keeper.name, sv: keeper.sv, pct: Math.round((keeper.sv / (keeper.sv + keeper.ga)) * 100) } : null,
+        star: star ?? null,
       };
     }
     const wins = (t) => meetings.filter((x) => winnerCode(x) === t).length;
@@ -265,7 +274,10 @@ export function createStorylines({ db, league, logger = console }) {
       notes.push(`${lead}${lw ? ` ${lw === away ? A : H} won the last one ${Math.max(lastG.home_score, lastG.away_score)}-${Math.min(lastG.home_score, lastG.away_score)}.` : ''}`);
     } else if (all.length) notes.push('It is their first meeting of the season.');
     if (!sides[away].gp && !sides[home].gp) notes.push('Both teams are playing their first game of the season.');
-    for (const code of [away, home]) if (sides[code].scorer) notes.push(`Watch ${sides[code].scorer.name}: ${sides[code].scorer.per} points a game for ${teams[code]?.name ?? code}.`);
+    for (const code of [away, home]) {
+      const s = sides[code].star;
+      if (s?.stats.some((x) => x.value > 0)) notes.push(`Watch ${s.name} of ${teams[code]?.name ?? code}: ${perGame(s)}.`);
+    }
     const season = await db('seasons').where({ number: Number(game.season) }).first();
     return { id: game.id, home, away, startsAt: Number(game.starts_at), venue: game.venue ?? null, stage: season?.name ?? `Season ${game.season}`, teams: { [away]: teams[away] ?? { code: away, name: away }, [home]: teams[home] ?? { code: home, name: home } }, sides, notes: notes.slice(0, 5) };
   }

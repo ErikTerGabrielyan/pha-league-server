@@ -18,7 +18,7 @@ let timesOn = null;
 /** For /health: whether staff have picked a game times channel, as of the last look. Null before the first. */
 export const gameTimesOn = () => timesOn;
 
-export function createReminders({ db, league, linking, settings, media = null, logger = console, now = () => Date.now() }) {
+export function createReminders({ db, league, linking, settings, media = null, featured = null, logger = console, now = () => Date.now() }) {
   let client = null;
   let timer = null;
 
@@ -161,7 +161,7 @@ export function createReminders({ db, league, linking, settings, media = null, l
     const pings = ping && !started ? [g.away, g.home].map((c) => pingFor(c, sides[c], teams, channel)) : [];
     let file = null;
     try {
-      if (media) file = await media.renderMatchup({ ...(await media.storylines.matchup(g, { until: now() })), started }, 'tipoff');
+      if (media) file = await media.renderMatchup({ ...(await media.storylines.matchup(g, { until: now() })), started, featured: !!(await featured?.is(g.id)) }, 'tipoff');
     } catch (err) {
       logger.warn(`[reminders] no tip-off graphic: ${err.message}`);
     }

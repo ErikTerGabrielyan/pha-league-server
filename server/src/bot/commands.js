@@ -398,8 +398,9 @@ export const commandDefinitions = [
       s
         .setName('preview')
         .setDescription('See one, only you, without posting it')
-        .addStringOption((o) => o.setName('what').setDescription('Which post').setRequired(true).addChoices({ name: 'Recap after a game', value: 'recap' }, { name: 'Matchup before a game', value: 'matchup' }, { name: 'Weekly roundup', value: 'weekly' }))
+        .addStringOption((o) => o.setName('what').setDescription('Which post').setRequired(true).addChoices({ name: 'Recap after a game', value: 'recap' }, { name: 'Matchup before a game', value: 'matchup' }, { name: 'Weekly roundup', value: 'weekly' }, { name: 'Game of the Week', value: 'featured' }))
     )
+    .addSubcommand((s) => s.setName('feature').setDescription('Choose the Game of the Week yourself').addStringOption((o) => o.setName('game').setDescription('The game. Leave empty to go back to the automatic pick').setAutocomplete(true)))
     .addSubcommand((s) => s.setName('post').setDescription('Post one finished game yourself, such as one it skipped').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()

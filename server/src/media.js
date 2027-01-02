@@ -16,7 +16,9 @@ import { createRequire } from 'node:module';
 import { config } from './config.js';
 import { createSettings, cardWanted } from './settings.js';
 import { createLogos } from './logos.js';
+import { createStats } from './stats.js';
 import { createStorylines } from './storylines.js';
+import { createWatch } from './watch.js';
 
 const require = createRequire(import.meta.url);
 const MEDIA_ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'media');
@@ -124,7 +126,7 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
   return removed;
 }
 
-export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null, addLogoUrls = createLogos({ logger }) } = {}) {
+export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null, stats = createStats({ league }), addLogoUrls = createLogos({ logger }) } = {}) {
   const r = () => {
     if (renderer) return renderer;
     const mb = memoryLimitMb();
@@ -134,7 +136,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   const adapter = () => load('pipeline/from-result.js');
   const writer = () => recapWriter ?? load('pipeline/recap.js');
   const inflight = new Map();
-  const storylines = createStorylines({ db, league, logger });
+  const storylines = createStorylines({ db, league, logger, watch: createWatch({ league, stats }) });
 
   async function teamRegistry() {
     const out = {};
@@ -330,6 +332,32 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
+  /**
+   * The Game of the Week (src/featured.js). m: featured.current(). Drawn again when anything on it changes, or with force.
+   * sample: for previews, in a file of its own so the public picture stays the real pick.
+   */
+  async function renderFeatured(m, { force = false, sample = false } = {}) {
+    const file = path.join(dir, sample ? 'featured-sample.png' : 'featured.png');
+    const stamp = `${looksVersion()} ${crypto.createHash('sha1').update(JSON.stringify(m)).digest('hex')}`;
+    if (!sample && !force && fs.existsSync(file) && fs.existsSync(`${file}.version`) && fs.readFileSync(`${file}.version`, 'utf8') === stamp) return file;
+    const teams = {}, avatars = {};
+    for (const code of [m.away, m.home]) {
+      const t = m.teams[code];
+      const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+      teams[code] = rest;
+      const star = m.sides[code].star;
+      if (star) avatars[code] = poseFor(star.name);
+    }
+    const unseen = [m.away, m.home].filter((c) => m.sides[c].star && !avatars[c]);
+    if (unseen.length && config.robloxLookup !== false) {
+      const faces = await load('avatars.js').headshots(unseen.map((c) => ({ id: m.sides[c].star.id, name: m.sides[c].star.name })), { body: true });
+      unseen.forEach((c, i) => (avatars[c] = faces[i]));
+    }
+    await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars }, file, { avatars: false });
+    if (!sample) fs.writeFileSync(`${file}.version`, stamp);
+    return file;
+  }
+
   /** The two images of the weekly roundup: Players of the Week from these games, and the standings. */
   async function renderRoundup({ until, only }) {
     const files = [];
@@ -504,7 +532,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
-  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
+  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
@@ -598,7 +626,7 @@ export function wireMedia(client, { office, league, db, logger = console, media 
 }
 
 /** Express routes for previews. Never renders for a game that isn't final. */
-export function mediaRoutes(app, media, logger = console) {
+export function mediaRoutes(app, media, logger = console, featured = null) {
   const send = (res, file) => res.set('Cache-Control', 'public, max-age=300').sendFile(path.resolve(file));
   app.get('/media/games/:id/:file', async (req, res) => {
     const file = String(req.params.file);
@@ -621,6 +649,16 @@ export function mediaRoutes(app, media, logger = console) {
       send(res, out.file);
     } catch (err) {
       logger.warn(`[media] draft ${season}/${overall}: ${err.message}`);
+      res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
+    }
+  });
+  app.get('/media/game-of-the-week.png', async (_req, res) => {
+    try {
+      const m = await featured?.current();
+      if (!m) return res.status(404).json({ error: 'not_found', message: 'There is no Game of the Week right now.' });
+      send(res, await media.renderFeatured(m));
+    } catch (err) {
+      logger.warn(`[media] game of the week: ${err.message}`);
       res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
     }
   });

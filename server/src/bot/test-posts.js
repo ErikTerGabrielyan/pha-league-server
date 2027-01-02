@@ -31,6 +31,7 @@ const KINDS = {
   pickcard: { label: 'Draft pick card', home: 'picks' },
   recap: { label: 'Game recap', home: 'media', needs: ['toTeam'] },
   matchup: { label: 'Game day', home: 'media', needs: ['toTeam'] },
+  featured: { label: 'Game of the week', home: 'media', needs: ['toTeam'] },
   weekly: { label: 'Week in review', home: 'media', needs: ['toTeam'] },
 };
 const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
@@ -166,6 +167,7 @@ export function createTestPosts({ client, league, media, settings, desk, rendere
     },
     recap: (x) => deskPost(x, 'recap', { any: true }),
     weekly: (x) => deskPost(x, 'weekly'),
+    featured: ({ box, team, toTeam }) => desk.preview('featured', { game: { id: 'TEST', season: SEASON.number, home: team.code, away: toTeam.code, starts_at: Date.now() + 3600_000, venue: null } }).then((m) => box.channel.send(m)),
     matchup: ({ box, team, toTeam }) => desk.preview('matchup', { game: { id: 'TEST', season: SEASON.number, home: team.code, away: toTeam.code, starts_at: Date.now() + 3600_000, venue: null } }).then((m) => box.channel.send(m)),
   };
   /** The server as the Transfer Portal and trade block see it: one channel, with the name they look for. */

@@ -15,7 +15,7 @@ import { createPortal } from './portal.js';
 import { createTradeBlock } from './trade-block.js';
 import { createSeasonSchedule } from './season-schedule.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }) }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
 
   function offerText(o, teamName) {
@@ -54,6 +54,9 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return `${t.type} ${t.player}`;
     }
   }
+
+  /** The Game of the Week. Never worth failing the whole screen over. */
+  const featuredView = async () => (featured ? featured.view().catch((err) => void console.warn(`[hub] game of the week: ${err.message}`)) : null) ?? null;
 
   async function view(user, { staff = false } = {}) {
     const rid = String(user ?? '');
@@ -139,6 +142,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       freeAgents,
       schedule,
       postponed,
+      featured: await featuredView(),
       nextRelease: nextWeek ? { week: nextWeek.week, at: nextWeek.at } : null,
       offers,
       transactions,

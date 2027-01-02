@@ -37,7 +37,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -258,6 +258,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     pub.get('/live', async (_req, res, next) => {
       try {
         const feed = await league.publicLive();
+        feed.featured = (await featured?.view().catch((err) => void logger.warn(`[api] game of the week: ${err.message}`))) ?? null;
         res.json(live ? await live.decorate(feed) : feed);
       } catch (err) {
         next(err);
@@ -271,7 +272,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
   }
 
   // Post-game graphics previews (src/media.js).
-  if (media) mediaRoutes(app, media, logger);
+  if (media) mediaRoutes(app, media, logger, featured);
 
   app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
 
