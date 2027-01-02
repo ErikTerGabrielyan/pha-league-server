@@ -169,6 +169,21 @@ test('usage works without tracking, leaves out games with lost minutes, and test
   assert.ok(!(await analytics.players({ season: 'all' })).players.some((p) => p.name === 'KYOone'));
 });
 
+test('while the current season is a test, nothing shows unless that season is asked for', async () => {
+  await db('seasons').where({ number: 1 }).update({ is_current: false });
+  await db('seasons').where({ number: 0 }).update({ is_current: true });
+  try {
+    const own = createAnalytics({ db, league });
+    const now = await own.players();
+    assert.deepEqual([now.season, now.players.length, now.league.games], [null, 0, 0]);
+    await assert.rejects(own.player({ name: 'SampleSniper' }), { code: 'no_player' });
+    assert.ok((await own.players({ season: 1 })).players.length > 0);
+  } finally {
+    await db('seasons').where({ number: 0 }).update({ is_current: false });
+    await db('seasons').where({ number: 1 }).update({ is_current: true });
+  }
+});
+
 test('a corrected or deleted result changes the answer', async () => {
   const id = games[0].result;
   const total = (await analytics.players()).league.games;
