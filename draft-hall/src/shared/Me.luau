@@ -159,9 +159,29 @@ function Me.set(newState: any)
 	end
 end
 
+-- In the rows, the seats behind sit right where the camera wants to be, so it goes up over them.
+local function raiseInRows(character: Model)
+	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
+	if not humanoid then
+		return
+	end
+	local function look()
+		local seat = humanoid.SeatPart
+		local rows = seat ~= nil and seat.Parent ~= nil and seat.Parent.Name == "Seats"
+		humanoid.CameraOffset = if rows then Vector3.new(0, 4, 0) else Vector3.zero
+	end
+	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(look)
+	look()
+end
+
 function Me.start(screen: ScreenGui, addButton: (string, () -> ()) -> TextButton, say: (string, Color3) -> ())
 	gui = screen
 	toast = say
+	local me = Players.LocalPlayer
+	me.CharacterAdded:Connect(raiseInRows)
+	if me.Character then
+		task.spawn(raiseInRows, me.Character)
+	end
 	seatButton = addButton("Go to your section", function()
 		ask("section", nil, faceStage)
 	end);

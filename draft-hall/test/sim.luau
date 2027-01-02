@@ -821,6 +821,9 @@ eyes.CameraType, eyes.CFrame = roblox.Enum.CameraType.Custom, roblox.CFrame.new(
 press(fc.gui, "Take a seat")
 Mock.advance(2)
 check(eyes.CFrame.LookVector.Z < -0.9, "the camera turns to the stage")
+fc.game:GetService("Players").LocalPlayer.CharacterAdded:fire(fan.Character)
+Mock.advance(0.1)
+check(fan.Character.Humanoid.CameraOffset.Y == 4, "and looks over the rows behind")
 me.Character = nil
 check(not ec.gui.DraftScreenFarLeft:FindFirstChild("nothing") and texts(ec.gui.DraftScreenFarRight):find("LATEST PICKS") and texts(ec.gui.DraftScreenFarLeft):find("STAR CAP"), "the two far screens have views of their own")
 check(w.act(erik, "set", { key = "farleft", value = "callers" }) and w.screen.farleft == "callers", "which the host can change")
