@@ -23,7 +23,7 @@
   .chip svg { width: 22px; height: 22px; margin-right: 3px; vertical-align: -3px; }
   .chip.y { border-color: var(--volt); color: var(--volt); }
   .stats { margin-top: auto; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; margin-right: 40px; background: rgba(7,9,13,.72); border-top: 4px solid var(--a); }
-  .stats div { padding: 18px 0 16px 22px; border-right: 1px solid var(--line); }
+  .stats div { min-width: 0; padding: 18px 0 16px var(--pad, 22px); border-right: 1px solid var(--line); }
   .stats div:last-child { border-right: 0; }
   .stats b { display: block; font: 900 62px/1 "Shoulders"; color: #fff; }
   .stats small { font: 700 16px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
@@ -164,7 +164,12 @@ function bodyCrop(img) {
     img.complete && img.naturalWidth ? go() : (img.onload = go, img.onerror = () => done());
   });
 }
-Promise.all([...document.querySelectorAll("img[data-body]")].map(bodyCrop)).then(() => document.fonts.ready).then(() => {
+Promise.all([...document.querySelectorAll("img[data-body]")].map(bodyCrop)).then(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => null)))).then(() => {
+  // A long career has wide numbers. They all shrink together until the strip fits its box.
+  const strip = document.querySelector(".stats"), nums = [...strip.querySelectorAll("b")];
+  const tight = () => [...strip.querySelectorAll(":scope > div:not(.cap) > *")].some((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right > x.parentElement.getBoundingClientRect().right - 4; });
+  if (tight()) strip.style.setProperty("--pad", "12px");
+  for (let s = 62; s > 30 && tight(); s -= 2) { for (const b of nums) b.style.fontSize = s + "px"; for (const x of strip.querySelectorAll("div:not(.cap) small")) x.style.cssText = "font-size:14px;letter-spacing:0"; }
   // Three long award names shrink to fit beside the photo.
   const row = document.querySelector(".won");
   if (row) { const w = row.scrollWidth; if (w > row.clientWidth) row.style.transform = `scale(${row.clientWidth / w})`; }

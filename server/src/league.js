@@ -895,6 +895,9 @@ export function createLeague(db, opts = {}) {
       base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick, ...(t.logo ? { logo: t.logo } : {}) };
     }
 
+    // The history names teams in words, so a team that got a new name keeps its old ones here.
+    for (const n of await db('team_names')) ((base.pastNames ??= {})[n.code] ??= []).push(n.name_key);
+
     // Current roster from the database.
     const roster = await activeRoster(season);
     if (roster.length > 0 || base.rosters?.[season]) {

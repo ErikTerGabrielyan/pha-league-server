@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { buildProfiles } from '../src/profiles.js';
 import { TROPHIES, trophyCase } from '../src/trophies.js';
 
 test('every trophy has its picture', () => {
@@ -22,4 +23,17 @@ test('each award shows once, most important first, and one without a trophy come
   ]);
   assert.equal(won[2].note, 'Class 6');
   assert.deepEqual(trophyCase({}), []);
+});
+
+test('a title without a list of winners counts for the owner, and a Finals MVP who played there', () => {
+  const row = (name, t) => ({ name, f: [{ s: 2, t, gp: 5, pts: 1 }] });
+  const feed = {
+    teams: { AAA: { name: 'New Name' }, BBB: { name: 'Bees' } }, pastNames: { AAA: ['old name'] },
+    players: [row('Star', 'AAA'), row('Mate', 'AAA'), row('Boss', 'BBB'), row('Guest', 'BBB')],
+    champions: [{ s: 2, team: 'Old Name', owner: 'Boss', mvp: 'Star', coMvp: 'Guest' }, { s: 1, team: 'Bees', owner: 'Boss', mvp: 'Star' }],
+    champRosters: { 1: ['Mate'] },
+  };
+  const { find } = buildProfiles(feed);
+  const titles = (name) => find({ name }).titles.map((t) => t.s);
+  assert.deepEqual(['Star', 'Mate', 'Boss', 'Guest'].map(titles), [[2], [1], [2], []]); // a listed season goes by its list
 });

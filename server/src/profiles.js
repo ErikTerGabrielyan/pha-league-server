@@ -87,6 +87,14 @@ export function buildProfiles(data) {
   for (const [s, names] of Object.entries(data.champRosters ?? {})) {
     for (const name of new Set(names.map((x) => get(x)))) name?.titles.push({ s: Number(s), team: champion[s]?.team ?? null });
   }
+  // A title with no list of who won it: being the champion's owner, or Finals MVP while playing for them, settles it.
+  const codesOf = (name) => Object.keys(data.teams ?? {}).filter((c) => key(data.teams[c].name) === key(name) || (data.pastNames?.[c] ?? []).some((n) => key(n) === key(name)));
+  for (const c of data.champions ?? []) {
+    if (data.champRosters?.[c.s]?.length) continue;
+    const known = (n) => (n ? byKey.get(key(display.get(key(n)) ?? n)) : null);
+    const mvps = [c.mvp, c.coMvp].map(known).filter((p) => p?.rows.some((r) => r.s === Number(c.s) && codesOf(c.team).includes(r.t)));
+    for (const p of new Set([known(c.owner), ...mvps].filter(Boolean))) p.titles.push({ s: Number(c.s), team: c.team ?? null });
+  }
   for (const [s, lists] of Object.entries(data.allstars ?? {})) {
     for (const p of new Set(lists.flatMap((l) => l.players ?? []).map((x) => get(x)))) {
       if (!p) continue;

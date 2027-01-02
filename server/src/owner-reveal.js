@@ -38,10 +38,8 @@ export function ownerCard(feed, code, owner) {
   const titles = new Set((p?.titles ?? []).map((t) => t.s));
   for (const c of feed.champions ?? []) {
     if (titles.has(Number(c.s)) || feed.champRosters?.[c.s]?.length) continue;
-    // No list of who won this one. Being the champion's owner, or Finals MVP while playing for them, settles it.
-    const there = played(c.s).includes(codeOf(c.team));
-    if (same(c.owner) || ((same(c.mvp) || same(c.coMvp)) && there)) titles.add(Number(c.s));
-    else if (there) notes.push(`${p.name} played for ${c.team} in Season ${c.s}, which they won, but the history has no list of that title team. It isn't counted.`);
+    // No list of who won this one, and nothing else settles it (profiles.js).
+    if (played(c.s).includes(codeOf(c.team))) notes.push(`${p.name} played for ${c.team} in Season ${c.s}, which they won, but the history has no list of that title team. It isn't counted.`);
   }
   const won = new Map();
   const give = (icon, s) => won.set(icon, [...(won.get(icon) ?? []), Number(s)]);
@@ -169,8 +167,6 @@ export function createReveals({ db, league, office, media, settings, now = () =>
   async function draw(team) {
     const { t, r } = await entry(team);
     const feed = await league.publicLeague();
-    feed.pastNames = {};
-    for (const n of await db('team_names')) (feed.pastNames[n.code] ??= []).push(n.name_key);
     const card = ownerCard(feed, t.code, { id: r.id, name: r.name });
     const row = await db('teams').where({ code: t.code }).first();
     const current = row.owner_roblox_id ? String(row.owner_roblox_id) : null;
