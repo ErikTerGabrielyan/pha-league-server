@@ -10,7 +10,7 @@ import { createLeague } from '../src/league.js';
 import { createLinking } from '../src/linking.js';
 import { createOffice } from '../src/office.js';
 import { createHub } from '../src/hub.js';
-import { createMedia } from '../src/media.js';
+import { createMedia, inUniform } from '../src/media.js';
 import { createSettings } from '../src/settings.js';
 import { createDesk } from '../src/media-desk.js';
 import { createFeatured, rankGames, weekOf } from '../src/featured.js';
@@ -176,4 +176,33 @@ test('the player to watch: best per game this season, older numbers by rating be
   const before = await watch(['vet', 'rated', 'new']).star(31, 'PHI', 0);
   assert.deepEqual([before.name, before.season, before.stats[0].value], ['rated', 'Season 29', 2], 'not the test season');
   assert.deepEqual([(await watch(['new']).star(31, 'PHI')).stats, await watch([]).star(31, 'PHI')], [[], null]);
+});
+
+test('players are shown in uniform: their own picture in the kit, or a faceless player in it, never their everyday avatar', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uniforms-'));
+  fs.mkdirSync(path.join(root, 'PHI'));
+  fs.writeFileSync(path.join(root, 'PHI', '1-home.webp'), 'home');
+  assert.deepEqual(inUniform({ id: '1' }, 'PHI', 'home', root), { src: '../assets/uniforms/PHI/1-home.webp', size: 4 });
+  assert.equal(inUniform({ id: '1' }, 'PHI', 'away', root).src, '../assets/uniforms/PHI/1-home.webp', 'the other kit beats no kit');
+  fs.writeFileSync(path.join(root, 'PHI', '1-away.webp'), 'away!');
+  assert.equal(inUniform({ id: '1' }, 'PHI', 'away', root).src, '../assets/uniforms/PHI/1-away.webp');
+  assert.equal(inUniform({ id: '1' }, 'TOR', 'home', root), null, 'a traded player needs a picture in the new kit');
+  for (const p of [null, { id: null }, { id: '../PHI/1' }]) assert.equal(inUniform(p, 'PHI', 'home', root), null);
+
+  await add('TOR', 'PHI', MON + 2 * DAY);
+  clock = MON + HOUR;
+  await featured.refresh();
+  const lookup = config.robloxLookup, real = globalThis.fetch;
+  config.robloxLookup = true;
+  globalThis.fetch = async () => assert.fail('no avatar is looked up');
+  try {
+    await media.renderFeatured(await featured.current());
+  } finally {
+    Object.assign(config, { robloxLookup: lookup });
+    globalThis.fetch = real;
+  }
+  const [name, drawn] = rendered.at(-1);
+  assert.equal(name, 'featured');
+  assert.deepEqual(drawn.avatars, { PHI: null, TOR: null });
+  assert.deepEqual(drawn.kits, { PHI: '../assets/jerseys/philadelphia_away_kit.png', TOR: '../assets/jerseys/toronto_home_kit.png' });
 });

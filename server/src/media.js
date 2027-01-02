@@ -338,26 +338,26 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
    */
   function renderFeatured(m, { force = false, sample = false } = {}) {
     const file = path.join(dir, sample ? 'featured-sample.png' : 'featured.png');
-    const stamp = `${looksVersion()} ${crypto.createHash('sha1').update(JSON.stringify(m)).digest('hex')}`;
+    const sides = { [m.away]: 'away', [m.home]: 'home' };
+    // The uniform pictures count too, so a new one is drawn in as soon as it's here.
+    const worn = Object.entries(sides).map(([code, side]) => inUniform(m.sides[code].star, code, side));
+    const stamp = `${looksVersion()} ${crypto.createHash('sha1').update(JSON.stringify([m, worn])).digest('hex')}`;
     if (!sample && !force && fs.existsSync(file) && fs.existsSync(`${file}.version`) && fs.readFileSync(`${file}.version`, 'utf8') === stamp) return Promise.resolve(file);
     // The picture is public, so many people can ask for the same new one at once: they all wait for one drawing.
     const key = `featured:${file}:${stamp}`;
     if (inflight.has(key)) return inflight.get(key);
     const job = (async () => {
-      const teams = {}, avatars = {};
+      const teams = {}, avatars = {}, kits = {};
       for (const code of [m.away, m.home]) {
         const t = m.teams[code];
         const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
         teams[code] = rest;
-        const star = m.sides[code].star;
-        if (star) avatars[code] = poseFor(star.name);
+        // Always in uniform: their own picture in the kit, or else a faceless player the template draws in it. Never the
+        // avatar in its own clothes.
+        kits[code] = kitOf(code, sides[code]);
+        avatars[code] = inUniform(m.sides[code].star, code, sides[code])?.src ?? null;
       }
-      const unseen = [m.away, m.home].filter((c) => m.sides[c].star && !avatars[c]);
-      if (unseen.length && config.robloxLookup !== false) {
-        const faces = await load('avatars.js').headshots(unseen.map((c) => ({ id: m.sides[c].star.id, name: m.sides[c].star.name })), { body: true });
-        unseen.forEach((c, i) => (avatars[c] = faces[i]));
-      }
-      await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars }, file, { avatars: false });
+      await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars, kits }, file, { avatars: false });
       if (!sample) fs.writeFileSync(`${file}.version`, stamp);
       return file;
     })().finally(() => inflight.delete(key));
@@ -683,6 +683,25 @@ export function mediaRoutes(app, media, logger = console, featured = null) {
   }
 }
 
+/**
+ * A player's picture in their team's uniform: media/assets/uniforms/<TEAM>/<Roblox user id>-<home|away>.webp, made with
+ * scripts/cut-captures.py. Without one for this side, the team's other uniform. size: so a replaced picture is noticed.
+ */
+export function inUniform(player, code, side, root = path.join(MEDIA_ROOT, 'assets', 'uniforms')) {
+  if (!/^\d+$/.test(String(player?.id ?? '')) || !/^\w+$/.test(code)) return null;
+  for (const kit of [side, side === 'home' ? 'away' : 'home']) {
+    const name = `${code}/${player.id}-${kit}.webp`;
+    const size = fs.statSync(path.join(root, name), { throwIfNoEntry: false })?.size;
+    if (size) return { src: `../assets/uniforms/${name}`, size };
+  }
+  return null;
+}
+/** The flat picture of a team's home or away kit, or null for a team without one. */
+function kitOf(code, side) {
+  const kits = require(path.join(MEDIA_ROOT, 'config', 'teams.json'))[code]?.kits;
+  const kit = kits?.[side] ?? kits?.home;
+  return kit ? `../assets/jerseys/${kit}.png` : null;
+}
 function poseFor(name) {
   const d = path.join(MEDIA_ROOT, 'assets', 'renders', String(name).toLowerCase());
   const pose = ['throw_side', 'stride_hold', 'arm_up'].find((f) => fs.existsSync(path.join(d, `${f}.png`)));

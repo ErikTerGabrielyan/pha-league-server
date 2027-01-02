@@ -73,7 +73,7 @@ async function renderNow(template, data, outPath, { scale = 1.5, avatars = true 
       window.__DATA__ = d;
     }, data);
     await page.goto("file://" + path.join(__dirname, "templates", `${template}.html`), { waitUntil: "load" });
-    await page.waitForFunction("window.__RENDERED__ === true", { timeout: 20000 });
+    await page.waitForFunction("window.__RENDERED__ === true", { timeout: 60000 });
     await page.evaluate(() => Promise.all([...document.images].map((i) => (i.complete ? 0 : new Promise((r) => (i.onload = i.onerror = r))))));
     const card = await page.$("#card");
     if (outPath) fs.mkdirSync(path.dirname(outPath), { recursive: true });

@@ -73,6 +73,23 @@ in at least a third of the team's games. Before that, the highest rated player o
 played at least 3 games in, labeled with that season. The same two players are on the game day, starting soon and tip-off graphics, and those
 carry a Game of the Week tag when it's that game.
 
+#### Players in uniform
+
+Both players are always shown in the kit their team wears in that game. Roblox only hands out a picture of an avatar in its own clothes,
+so the server uses, in this order:
+
+1. The player's own avatar in uniform, from `server/media/assets/uniforms/<TEAM>/<Roblox user id>-<home|away>.webp`. If only the other
+   kit is there, that one.
+2. A faceless player drawn in the team's kit (`server/media/templates/figure3d.js`), with a goalkeeper pose for goalkeepers. This works
+   for every team with a kit picture, and in the team's colors without one.
+
+The pictures in 1 come from Roblox Studio. Capture each player in a still pose twice, once on pure black and once on pure white, named
+`<TEAM>-<Roblox user id>-<home|away>-<black|white>.png`. Then, with `pip install pillow numpy`:
+
+    python3 scripts/cut-captures.py <folder of captures>
+
+Commit the new files and deploy. A traded player needs a capture in the new team's kit.
+
 It's one post a week. If the game moves within the week, the post is edited. If it's postponed, cancelled or moved to another week, another
 game is picked and the post changes to it. When the pick is made under 3 hours before the game, only the game day post goes out.
 
