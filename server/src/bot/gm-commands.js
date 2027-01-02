@@ -93,7 +93,7 @@ export async function handleGm(interaction, { office, league, linking, logos = n
       let id;
       if (typed) {
         // Picked from the list it's an ID. Typed by hand it's a name.
-        const free = (await office.freeAgents()).find((f) => f.robloxUserId === typed || f.name.toLowerCase() === typed.trim().toLowerCase());
+        const free = (await office.freeAgents({ viewer: actor.robloxUserId })).find((f) => f.robloxUserId === typed || f.name.toLowerCase() === typed.trim().toLowerCase());
         if (!free) throw new LeagueError('bad_player', `${typed} isn't a free agent with a linked Discord account.`);
         id = free.robloxUserId;
       } else if (member) {
@@ -208,7 +208,7 @@ export async function gmAutocomplete(interaction, { office, league, linking }) {
       .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.primetime ? ' · primetime' : ''}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
   } else if (focused.name === 'player' && interaction.commandName === 'gm' && interaction.options.getSubcommand() === 'sign') {
     const { number: season } = await league.currentSeason();
-    const found = (await office.freeAgents()).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 25);
+    const found = (await office.freeAgents({ viewer: (await whoIs(interaction, linking)).robloxUserId })).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 25);
     choices = await Promise.all(found.map(async (f) => ({ name: `${f.name} · ${starText(await league.lastStars(season, f.name))}`, value: f.robloxUserId })));
   } else if (focused.name === 'player' && interaction.commandName === 'gm' && interaction.options.getSubcommand() === 'claim') {
     choices = (await office.freeAgency.status()).players.filter((p) => p.closesAt).map((p) => ({ name: `${p.name} · ${starText(p.stars)} · ${p.position}`, value: p.id }));
