@@ -192,3 +192,7 @@ player holding up the team's jersey together, made from their Roblox avatars. Pr
 
 A Roblox server can't send its own screenshot out. A player's client can take one with CaptureService, but only
 uploads it as a Roblox asset after the player agrees to a prompt, so the photo is recreated from the avatars instead.
+
+## Team logos
+
+A team's badge on every graphic is its logo if it has one, else its jersey. An owner's approved pick (`/gm logo`) wins. Otherwise it's the `logoUrl` in `media/config/teams.json`, a file in `media/assets/logos`. Only teams whose logo Erik has approved have a `logoUrl` there: so far Toronto. Draft cards still show the jersey being held up.

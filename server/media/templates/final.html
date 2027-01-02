@@ -93,7 +93,7 @@ const potgLine = P.pos === "GK"
   : [["PTS", P.pts], ["AST", P.ast], ["SHOTS", `${P.sm}-${P.sa}`], ["SH%", FBL.shp(P)], ["INT", P.int]];
 const side = (t, cls) => `<div class="side ${cls} ${t === L ? "loser" : ""}" style="--c:${FBL.wash(t)};--a:${accent(t)};--ink:${FBL.ink(FBL.wash(t))};color:var(--ink)">
   <div class="wash"></div><div class="stripe"></div>
-  ${FBL.badge(t, 150)}
+  ${FBL.badge(t, t.logoUrl ? 215 : 150)}
   <div class="tag">${d.neutral ? "&nbsp;" : cls === "home" ? "Home" : "Away"}</div>
   <div class="city">${FBL.esc(t.city || "")}</div>
   <div class="nick">${FBL.esc(t.nick || t.name)}</div>
