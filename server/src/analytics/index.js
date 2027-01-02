@@ -72,7 +72,12 @@ export function createAnalytics({ db, league, stats = null, now = () => Date.now
 
   // ---------------------------------------------------------------- one season, worked out
   async function seasonOf(v) {
-    if (v === undefined || v === null || v === '') return (await league.currentSeason()).number;
+    if (v === undefined || v === null || v === '') {
+      const s = await league.currentSeason();
+      // The league keeps test seasons from the public, so until a real one starts there is nothing to show unless it's asked for.
+      const test = await db('seasons').where({ number: s.number, is_test: true }).first('number');
+      return test ? 'none' : s.number;
+    }
     if (v === 'all') return 'all';
     const s = Number(v);
     if (!Number.isInteger(s)) throw new LeagueError('bad_request', 'season must be a number or "all".');
@@ -96,7 +101,8 @@ export function createAnalytics({ db, league, stats = null, now = () => Date.now
     return promise;
   }
 
-  async function build(season) {
+  async function build(s) {
+    const season = s === 'none' ? -1 : s; // no game has it
     const tests = db('seasons').where({ is_test: true }).select('number');
     const games = await db('games').where({ status: 'final' }).modify((q) => (season === 'all' ? q.whereNotIn('season', tests) : q.where({ season }))).select('id', 'season', 'home', 'away', 'starts_at');
     const byId = new Map(games.map((g) => [g.id, g]));
@@ -173,7 +179,7 @@ export function createAnalytics({ db, league, stats = null, now = () => Date.now
       if (s.defender && s.gap < 25) s.defender.guarded.push(s);
       tally(zones[s.zone], s);
     }
-    const b = { season, games: games.length, tracked: games_, byId, people, shots, lineups, model, zones };
+    const b = { season: s === 'none' ? null : s, games: games.length, tracked: games_, byId, people, shots, lineups, model, zones };
     b.rows = [...people.values()].map((p) => summary(p)).filter((r) => r.games > 0 || r.minutes > 0);
     tags(b);
     b.byKey = new Map(b.rows.map((r) => [key(r.name), r]));

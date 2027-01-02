@@ -49,7 +49,8 @@ Playmaker (assist share), Ball Hawk (takeaways and interceptions per minute), Lo
 
 ## Addresses
 
-Public and read-only, like `/public/league`. `season` is a number, `all` (test seasons left out) or empty for the current one.
+Public and read-only, like `/public/league`. `season` is a number, `all` (test seasons left out) or empty for the current one. While the
+current season is a test, the empty form answers `season: null` with no players; a test season's numbers only come when asked for by number.
 
 | Address | Answer |
 |---|---|
