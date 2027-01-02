@@ -91,6 +91,14 @@ test("two games at once each have their own server, without its job ID, and the 
   assert.deepEqual((await venues.view('5')).arenas, []);
 });
 
+test('a live game nobody plays any more goes away, and one that is hosted or still updated stays', async () => {
+  const live = (id, updated_at) => ({ id, season: 1, week: 1, home: 'TOR', away: 'DCP', status: 'live', starts_at: clock - 120 * HOUR, updated_at });
+  await db('games').insert([...Array.from({ length: 25 }, (_, i) => live(`crash${i}`, clock - 119 * HOUR)), live('hosted', clock - 119 * HOUR), live('fresh', clock - HOUR)]);
+  await beat('a3', { live: true, home: 'Toronto', away: 'DC Phantoms', scheduleId: 'hosted' });
+  assert.deepEqual((await look()).games.map((g) => g.id), ['fresh', 'hosted', 'late', 'later', 'far']);
+  await db('games').where({ status: 'live' }).del();
+});
+
 test('staff can change when games open', async () => {
   await createSettings(db).set('arena_games', { openMinutes: 15 });
   const g = (await look()).games[0];

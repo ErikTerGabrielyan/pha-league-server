@@ -22,7 +22,7 @@ export function createBoard({ db, league, venues, signups, weeks, settings = cre
     const testing = !row || !!row.is_test;
     const teams = Object.fromEntries((await db('teams')).map((t) => [t.code, { id: t.code, name: t.name, short: t.nick ?? t.code, color: t.primary_color ?? null, color2: t.secondary_color ?? null, logo: t.logo_asset_id ?? null }]));
     const arenas = venues.arenas();
-    const rows = testing
+    const found = testing
       ? []
       : await db('games')
           .where({ season })
@@ -30,8 +30,7 @@ export function createBoard({ db, league, venues, signups, weeks, settings = cre
           .where((q) => q.where('status', 'live').orWhere('starts_at', '>', now() - LATE_MS))
           .where(notPlayedYet(db))
           .orderBy('starts_at')
-          .orderBy('id')
-          .limit(GAMES_MAX);
+          .orderBy('id');
 
     // Which arena hosts which game: the ID it reports, or else the same two teams at about the right time. One arena, one game.
     const host = new Map(); // game id -> arena
@@ -42,12 +41,14 @@ export function createBoard({ db, league, venues, signups, weeks, settings = cre
       taken.add(a.job);
     };
     const official = arenas.filter((a) => a.game && !a.game.scrimmage);
-    for (const g of rows) give(g, official.find((a) => !taken.has(a.job) && a.game.scheduleId === String(g.id)));
-    for (const g of rows) {
+    for (const g of found) give(g, official.find((a) => !taken.has(a.job) && a.game.scheduleId === String(g.id)));
+    for (const g of found) {
       if (host.has(g.id) || Math.abs(Number(g.starts_at) - now()) > NEAR_MS) continue;
       const pair = [teams[g.home]?.name, teams[g.away]?.name];
       give(g, official.find((a) => !taken.has(a.job) && !a.game.scheduleId && ((same(a.game.home, pair[0]) && same(a.game.away, pair[1])) || (same(a.game.home, pair[1]) && same(a.game.away, pair[0])))));
     }
+    // An arena that crashed mid-game leaves its game "live" for good: without an arena it only stays while something still updates it.
+    const rows = found.filter((g) => g.status !== 'live' || host.has(g.id) || Number(g.updated_at) > now() - LATE_MS).slice(0, GAMES_MAX);
     const minutes = Number((await settings.get('arena_games'))?.openMinutes ?? OPEN_MINUTES);
     const opensMs = (Number.isFinite(minutes) ? minutes : OPEN_MINUTES) * 60_000;
     const next = testing ? null : (await weeks.hidden()).find((w) => w.at);
