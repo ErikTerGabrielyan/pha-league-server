@@ -24,6 +24,7 @@
   "secondary": "#FFFFFF",
   "accent": "#FFFFFF",
   "jersey": "toronto_home_kit",
+  "logoUrl": "../assets/logos/TOR.webp",
   "kits": {
    "home": "toronto_home_kit",
    "away": "toronto_away_kit"

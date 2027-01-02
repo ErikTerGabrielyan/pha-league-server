@@ -750,7 +750,7 @@ function singleTeamZone(team, id) {
       <path d="M1177 93L1180 81V119L1168 163H1158Z"
             fill="${secondary}"/>
 
-      ${type(team.code, 953, 91, 301, 135, {
+      ${team.logoUrl ? crest(team, 953, 86, 140) : type(team.code, 953, 91, 301, 135, {
         family: "Big Shoulders Display",
         weight: 900,
         color,
@@ -764,6 +764,11 @@ function singleTeamZone(team, id) {
         height: 48
       })}
     </g>`;
+}
+
+// A team's logo in place of its code, for teams that have one.
+function crest(team, x, y, size) {
+  return `<image href="${team.logoUrl}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
 }
 
 function signupZone(record, id) {
@@ -833,7 +838,7 @@ function tradeZone(from, to, id) {
       <path d="M1168 16H1180V58L1156 146H1133Z"
             fill="${to.secondary}" opacity=".85"/>
 
-      ${type(from.code, 844, 77, 133, 96, {
+      ${from.logoUrl ? crest(from, 844, 76, 108) : type(from.code, 844, 77, 133, 96, {
         family: "Big Shoulders Display",
         weight: 900,
         color: fromCode,
@@ -841,7 +846,7 @@ function tradeZone(from, to, id) {
         skew: -7
       })}
 
-      ${type(to.code, 1066, 77, 137, 96, {
+      ${to.logoUrl ? crest(to, 1066, 76, 108) : type(to.code, 1066, 77, 137, 96, {
         family: "Big Shoulders Display",
         weight: 900,
         color: toCode,

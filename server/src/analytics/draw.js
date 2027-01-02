@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { looksVersion, mediaDir, memoryLimitMb, pruneCache } from '../media.js';
+import { looksVersion, mediaDir, memoryLimitMb, pickedLogos, pruneCache } from '../media.js';
 import { combosCard, mapCard, usageCard } from './pictures.js';
 
 const require = createRequire(import.meta.url);
@@ -13,9 +13,10 @@ export function createDrawing({ league, db, render = null }) {
   async function look() {
     const { lookupTeam } = require('../../media/pipeline/from-result.js');
     const teams = {};
+    const picked = await pickedLogos(db);
     for (const t of await league.listTeams(db, { all: true })) {
       const { code: _code, ...team } = lookupTeam(t.name, { [t.name.toLowerCase()]: t });
-      teams[t.code] = team;
+      teams[t.code] = picked[t.code] ? { ...team, logoUrl: picked[t.code] } : team;
     }
     return teams;
   }
