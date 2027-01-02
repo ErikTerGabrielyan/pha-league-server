@@ -320,6 +320,32 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   }
 
 
+  /** A place for one drawing, so two made at once (a preview and a real post, say) can't swap pictures. Old ones are deleted. */
+  function ownFile(name) {
+    pruneCache(path.join(dir, 'cards'), 20 * 1024 * 1024);
+    const file = path.join(dir, 'cards', crypto.randomUUID(), name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    return file;
+  }
+
+  /** A beat writer's picture (src/writers.js): rankings, wire or mike. The caller deletes it with clean(). */
+  async function renderCard(template, data) {
+    const teams = {};
+    for (const t of await league.listTeams(db, { all: true })) {
+      const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+      teams[t.code] = rest;
+    }
+    const file = ownFile(`${template}.png`);
+    const clean = () => fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    try {
+      await r().render(template, { ...data, league: config.leagueShort, teams }, file, { avatars: false });
+    } catch (err) {
+      clean();
+      throw err;
+    }
+    return { file, clean };
+  }
+
   /** The card shown before a game. Not cached: the records on it change with every result. */
   async function renderMatchup(m, template = 'matchup') {
     const teams = {};
@@ -328,7 +354,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
       teams[code] = rest;
     }
-    const file = path.join(dir, `${template}.png`);
+    const file = ownFile(`${template}.png`);
     await r().render(template, { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
     return file;
   }
@@ -397,7 +423,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const files = [];
     for (const [template, name, data] of [['potg-week', 'roundup-week.png', await weekData({ until, only })], ['standings', 'roundup-standings.png', await standingsData()]]) {
       if (!data) continue;
-      const file = path.join(dir, name);
+      const file = ownFile(name);
       await r().render(template, data, file, { avatars: config.robloxLookup !== false });
       files.push(file);
     }
@@ -574,7 +600,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
-  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderOwner, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
+  return { renderCard, renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderOwner, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
