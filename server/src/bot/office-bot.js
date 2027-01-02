@@ -63,7 +63,7 @@ export function offerSummary(o, teams = {}) {
     case 'game':
       return o.instead ? `${name(o.fromTeam)} can't do ${ts(o.instead)}. They offer ${name(o.toTeam)} ${ts(o.at)} instead.` : `${name(o.fromTeam)} want to play ${name(o.toTeam)} on ${ts(o.at)}${o.venue ? ` at ${o.venue}` : ''}.`;
     case 'brand':
-      return `${name(o.fromTeam)} want to change their ${[o.name && `name to **${o.name}**`, (o.primary || o.secondary) && `colors to ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `logo to [image ${o.logo}](https://create.roblox.com/store/asset/${o.logo})`].filter(Boolean).join(', ')}.`;
+      return `${name(o.fromTeam)} want to change their ${[o.name && `name to **${o.name}**`, (o.primary || o.secondary) && `colors to ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `logo to [image ${o.logo}](https://create.roblox.com/store/asset/${o.logo})`, o.picture && 'logo to the one in the picture'].filter(Boolean).join(', ')}.`;
     default:
       return `${name(o.fromTeam)} sent an offer.`;
   }
@@ -95,7 +95,7 @@ export function postPlainPick(client, ev, ctx = {}) {
   return postMove(client, embed, [moveOf(transaction, team, ev.robloxUserId, { round: ev.round, pick: ev.overall })], ctx);
 }
 
-export function wireOfficeEvents(client, { office, league, linking, settings = null, media = null, gameTimes = async () => '', logger = console }) {
+export function wireOfficeEvents(client, { office, league, linking, settings = null, media = null, logos = null, gameTimes = async () => '', logger = console }) {
   const bars = { media, settings, logger };
   // Changes to games, and games two teams agreed on, go to #game-times once staff picked that channel. Planned games and
   // weeks always go to #schedule.
@@ -186,6 +186,7 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
   office.events.on('offer', async (ev) => {
     const o = ev.offer;
     if (ev.action !== 'made' || ev.counter) void refresh();
+    if (o.kind === 'brand') void logos?.tidy().catch((e) => logger.warn(`[logos] ${e.message}`));
     if (ev.action === 'no_room') {
       try {
         const maker = await office.makerOf(o);
@@ -222,6 +223,12 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
         ],
         components: [offerButtons(o.id, '', o.kind)],
       };
+      if (o.picture) {
+        const p = await logos?.picture(o.picture);
+        if (!p) return;
+        payload.embeds[0].setImage('attachment://logo.png');
+        return void (await remember(o, await send(client, await logos.staffChannel(), { ...payload, files: [{ attachment: p.image, name: 'logo.png' }] })));
+      }
       if (o.kind === 'brand') return void (await remember(o, await send(client, config.staffChannelId || config.logChannelId, payload)));
       for (const id of await office.answerersOf(o)) {
         try {
@@ -260,12 +267,20 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
         const role = guild.roles.cache.find((r) => r.name === before.name);
         if (role) await role.edit({ name: after.name, color: hex(after.primary), reason: `${config.leagueShort} team change` }).catch((e) => logger.warn(`[bot] could not update the ${before.name} role: ${e.message}`));
       }
-      const what = [before.name !== after.name && `Now called **${after.name}**`, (before.primary !== after.primary || before.secondary !== after.secondary) && 'New colors', before.logo !== after.logo && 'New logo'].filter(Boolean);
+      const what = [before.name !== after.name && `Now called **${after.name}**`, (before.primary !== after.primary || before.secondary !== after.secondary) && 'New colors', (before.picture !== after.picture || (after.logo && before.logo !== after.logo)) && 'New logo'].filter(Boolean);
       await send(client, config.transactionsChannelId, {
         embeds: [new EmbedBuilder().setColor(hex(after.primary)).setAuthor({ name: `${theme.brand}  ·  TEAM CHANGE` }).setTitle(before.name).setDescription(what.join('\n') || 'Updated').setFooter({ text: theme.footer }).setTimestamp()],
       });
     } catch (e) {
       logger.warn('[bot] team change post failed', e.message);
+    }
+    if (!logos || !after.picture || after.picture === before.picture) return;
+    try {
+      const r = await logos.publish(after.code);
+      const p = await logos.picture(after.picture);
+      if (!r.done && p) await send(client, await logos.staffChannel(), { content: `**${after.name}** have their new logo in Discord graphics. ${r.why}`, files: [{ attachment: p.image, name: `${after.code}.png` }] });
+    } catch (e) {
+      logger.warn(`[logos] ${after.code}: ${e.message}`);
     }
   });
 

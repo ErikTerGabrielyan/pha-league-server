@@ -666,14 +666,14 @@ export function createOffice(db, league, linking, opts = {}) {
   }
 
   /** An owner asks to rename the team or change its colors or logo. League staff answer, because it shows everywhere. */
-  async function offerBrand({ team, name, primary, secondary, logo, actor = {} }) {
+  async function offerBrand({ team, name, primary, secondary, logo, picture, actor = {} }) {
     const t = await league.getTeam(team);
     await assertCanManage(actor, t.code);
-    const patch = await league.teamPatch({ team: t, name, primary, secondary, logo });
+    const patch = await league.teamPatch({ team: t, name, primary, secondary, logo, picture });
     await expireOld();
     if (await db('offers').where({ kind: 'brand', from_team: t.code, status: 'pending' }).first()) throw new LeagueError('duplicate', 'Your last team change is still waiting for league staff. Withdraw it first to send another.');
     const { number: season } = await league.currentSeason();
-    const payload = { name: patch.name ?? null, primary: patch.primary_color ?? null, secondary: patch.secondary_color ?? null, logo: patch.logo_asset_id ?? null };
+    const payload = { name: patch.name ?? null, primary: patch.primary_color ?? null, secondary: patch.secondary_color ?? null, logo: picture ? null : patch.logo_asset_id ?? null, picture: patch.logo_picture_id ?? undefined };
     const offer = await insertOffer({ season, kind: 'brand', from_team: t.code, made_by: byLabel(actor), payload, expires_at: now() + 14 * 24 * 3600 * 1000 });
     emit('offer', { action: 'made', offer, team: t });
     return offer;
@@ -783,7 +783,7 @@ export function createOffice(db, league, linking, opts = {}) {
       const name = async (code) => (await league.getTeam(code)).name;
       message = `Game on: ${await name(game.away)} at ${await name(game.home)}, ${fmtTime(game.startsAt)}.`;
     } else if (o.kind === 'brand') {
-      const result = await league.editTeam({ team: o.from_team, name: p.name, primary: p.primary, secondary: p.secondary, logo: p.logo });
+      const result = await league.editTeam({ team: o.from_team, name: p.name, primary: p.primary, secondary: p.secondary, logo: p.logo, picture: p.picture });
       emit('brand', { ...result, via: 'offer' });
       message = `${result.after.name} is updated.`;
     }

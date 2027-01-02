@@ -235,6 +235,7 @@ export function createLeague(db, opts = {}) {
       primary: t.primary_color,
       secondary: t.secondary_color,
       logo: t.logo_asset_id ?? null, // Roblox image ID, only when someone set one
+      picture: t.logo_picture_id ?? null, // the logo its owner picked (team-logos.js), once approved
       discordRoleId: t.discord_role_id,
     }));
   }
@@ -1048,9 +1049,9 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Admin: rename a team or change its colors. The code stays the same, since rosters and games use it. */
-  async function editTeam({ team, name, primary, secondary, logo }) {
+  async function editTeam({ team, name, primary, secondary, logo, picture }) {
     const t = await getTeam(team);
-    const patch = await teamPatch({ team: t, name, primary, secondary, logo });
+    const patch = await teamPatch({ team: t, name, primary, secondary, logo, picture });
     await db.transaction(async (trx) => {
       await trx('teams').where({ code: t.code }).update({ ...patch, edited_at: now() });
       if (patch.name && keyOf(patch.name) !== keyOf(t.name)) {
@@ -1062,7 +1063,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Checks a name, color or logo change and returns the columns it would write. */
-  async function teamPatch({ team: t, name, primary, secondary, logo }) {
+  async function teamPatch({ team: t, name, primary, secondary, logo, picture }) {
     const patch = {};
     if (name !== null && name !== undefined && String(name).trim()) {
       const n = String(name).trim().replace(/\s+/g, ' ');
@@ -1079,6 +1080,13 @@ export function createLeague(db, opts = {}) {
       const id = String(logo).trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:www\.|create\.)?roblox\.com\/\S*?)?(\d{5,20})(?:[/?#]\S*)?$/i)?.[1];
       if (!id) throw new LeagueError('bad_request', 'Give the logo as a Roblox image ID, like 1234567890.');
       patch.logo_asset_id = id;
+      patch.logo_picture_id = null;
+    }
+    if (picture) {
+      const p = await db('team_logos').where({ id: Number(picture), team: t.code }).first('id', 'roblox_id');
+      if (!p) throw new LeagueError('bad_image', 'That picture is gone. Pick the logo again.');
+      // The old logo's Roblox image goes with it. The new one follows when it's on Roblox.
+      Object.assign(patch, { logo_picture_id: p.id, logo_asset_id: p.roblox_id ?? null });
     }
     if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name, color or logo.');
     return patch;

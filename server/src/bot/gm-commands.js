@@ -4,6 +4,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
 import { LeagueError } from '../league.js';
 import { theme } from './theme.js';
 import { startTrade, tradeStep } from './gm-pickers.js';
+import { handleGmLogo, handleLogoButton } from './logo-commands.js';
 import { NO_ROOM, isStaff, offerButtons, offerSummary, wearText } from './office-bot.js';
 
 const starText = (s) => (s === null || s === undefined ? 'not rated' : `${s}★`);
@@ -55,7 +56,7 @@ Picking somebody sends the offer. They're only released if the player signs.`, c
   }
 }
 
-export async function handleGm(interaction, { office, league, linking }) {
+export async function handleGm(interaction, { office, league, linking, logos = null }) {
   const sub = interaction.options.getSubcommand();
   const opt = (n) => interaction.options.getString(n);
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -75,7 +76,13 @@ export async function handleGm(interaction, { office, league, linking }) {
         .setDescription(shown.map((o, i) => `**${i + 1}.** ${offerSummary(o, teams)}${o.releaseNames && o.canWithdraw ? ` Releases ${o.releaseNames.join(' and ')} if they sign.` : ''}${o.held ? `\n⏸️ On hold. ${NO_ROOM}` : ''}\nExpires <t:${Math.floor(o.expiresAt / 1000)}:R>`).join('\n\n'))
         .setFooter({ text: all.length > shown.length ? `Showing ${shown.length} of ${all.length}` : theme.footer });
       const rows = shown.map((o, i) => (o.canAnswer && !(o.canWithdraw && o.kind !== 'brand') ? offerButtons(o.id, `${i + 1}. `, o.kind) : withdrawButton(o.id, `${i + 1}. `)));
-      return say('', { embeds: [embed], components: rows });
+      // Staff answer a logo with the picture in front of them.
+      const files = [];
+      for (const [i, o] of shown.entries()) {
+        const p = o.picture && (await logos?.picture(o.picture));
+        if (p) files.push({ attachment: p.image, name: `offer-${i + 1}.png` });
+      }
+      return say('', { embeds: [embed], components: rows, files });
     }
 
     const team = await myTeam(interaction, office, actor);
@@ -120,6 +127,7 @@ export async function handleGm(interaction, { office, league, linking }) {
       return say(`Request sent. ${offerSummary(o, teams)}`);
     }
     if (sub === 'jersey') return say(await wearText(league, await office.chooseJersey({ id: opt('game'), team, jersey: opt('jersey'), actor })));
+    if (sub === 'logo') return await handleGmLogo(interaction, { logos, team, league, actor });
     if (sub === 'team') {
       const o = await office.offerBrand({ team, name: opt('name'), primary: opt('color'), secondary: opt('color2'), logo: opt('logo'), actor });
       return say(`Sent to league staff. ${offerSummary(o, teams)} It changes once they approve it.`);
@@ -141,10 +149,11 @@ function withdrawButton(id, prefix = '') {
 }
 
 /** The Release and Withdraw buttons, and the menu of who to release for a signing. Checks again who is pressing and whether it is still allowed. */
-export async function handleGmButton(interaction, { office, linking }) {
+export async function handleGmButton(interaction, { office, linking, logos = null }) {
   const [, what, id, team, role] = interaction.customId.split(':');
   try {
     const actor = await whoIs(interaction, linking);
+    if (what === 'logo') return await handleLogoButton(interaction, { logos, actor });
     if (what === 'release') {
       const r = await office.releasePlayer({ robloxUserId: id, actor });
       return interaction.update({ content: `**${r.transaction.player}** was released.`, components: [], embeds: [] });

@@ -32,7 +32,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
     if (o.kind === 'game') return `${from} ${o.instead ? 'offer' : 'want to play'} ${teamName(o.toTeam)}${o.instead ? ' another time for their game:' : ' on'} ${fmtTime(o.at)}${o.venue ? ` at ${o.venue}` : ''}`;
     if (o.kind === 'brand') {
-      const what = [o.name && `the name ${o.name}`, (o.primary || o.secondary) && `the colors ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `the logo ${o.logo}`].filter(Boolean);
+      const what = [o.name && `the name ${o.name}`, (o.primary || o.secondary) && `the colors ${[o.primary, o.secondary].filter(Boolean).join(' and ')}`, o.logo && `the logo ${o.logo}`, o.picture && 'a new logo (staff can see and answer it in Discord)'].filter(Boolean);
       return `${from} ask league staff for ${what.join(', ')}`;
     }
     if (o.kind === 'move' && o.postpone) return `${from} ask ${teamName(o.toTeam)} to postpone their game${o.was ? ` on ${fmtTime(o.was)}` : ''}`;
@@ -111,7 +111,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       gameId: o.gameId,
       at: ['move', 'game'].includes(o.kind) ? o.at ?? null : undefined,
       canCounter: o.canAnswer && ['move', 'game'].includes(o.kind),
-      canAnswer: o.canAnswer,
+      canAnswer: o.canAnswer && !o.picture, // a picked logo is answered in Discord, where staff can see it
       canWithdraw: o.canWithdraw,
       expiresAt: o.expiresAt,
     }));
@@ -203,6 +203,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
         return o.postpone ? `Asked ${names(o.toTeam)} to postpone the game instead.` : `Offered ${names(o.toTeam)} ${fmtTime(o.at)} instead.`;
       }
       case 'answer': {
+        if (body.accept && (await office.offersFor(actor)).some((o) => o.id === String(body.offerId) && o.picture)) throw new LeagueError('bad_request', 'Answer this one in Discord, where you can see the logo.');
         const { message } = await office.answerOffer({ id: body.offerId, accept: !!body.accept, actor });
         return message;
       }

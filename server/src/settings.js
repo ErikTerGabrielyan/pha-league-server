@@ -52,6 +52,10 @@ export function createSettings(db) {
   };
   const setWriters = async (patch) => set('writers', { ...(await writers()), ...patch });
 
+  /** Owners picking their team's logo (src/team-logos.js). channel: where staff answer. */
+  const teamLogos = async () => ({ open: false, channel: '', ...(await get('team_logos')) });
+  const setTeamLogos = async (patch) => set('team_logos', { ...(await teamLogos()), ...patch });
+
   /** Game reminders. hours before the game, lastCall minutes before it (0 = none), players a team needs. */
   const reminders = async () => ({ on: false, channel: '', hours: 6, lastCall: 30, players: 4, ...(await get('reminders')) });
   const setReminders = async (patch) => set('reminders', { ...(await reminders()), ...patch });
@@ -67,7 +71,7 @@ export function createSettings(db) {
   };
   const setMoveBars = async (patch) => set('move_bars', { ...(await moveBars()), ...patch });
 
-  return { writers, setWriters, moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  return { teamLogos, setTeamLogos, writers, setWriters, moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */

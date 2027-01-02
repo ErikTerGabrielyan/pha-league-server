@@ -78,6 +78,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Keep a channel for posts from the game and the bot | `/channel-lock lock` (`status` lists them, `unlock` opens one). See below |
 | Delete a finished test season | `/delete-season`, after `/new-season`. It shows what goes and what stays, and deletes only when you press the button. It saves a full copy first. Real seasons and the current one are refused |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
+| Let owners pick their team's logo | `/logos open` with a private staff channel. `/logos close` stops it |
 | Save a copy of the league | `/backup now` |
 | Go back to a saved copy | `/backup restore` |
 
@@ -193,6 +194,7 @@ Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` 
 | Wear an alternate or color rush in primetime | `/gm jersey` |
 | Release a player | `/gm release` |
 | Ask for a new team name, colours or logo | `/gm team` |
+| Pick the team's logo, once staff open it | `/gm logo` |
 
 They need a linked Roblox account. Offers can be answered in Discord or in the hub, whichever is easier.
 
