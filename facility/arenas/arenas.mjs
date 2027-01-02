@@ -40,7 +40,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
   const c=[s*190,156,0],u=22,v=8;for(const q of[0,1,2,3]){const a=q*Math.PI/2,b=a+Math.PI/4,d=a-Math.PI/4;const pt=(an,r)=>[c[0],c[1]+Math.sin(an)*r,Math.cos(an)*r];k.tri(pt(a,u),pt(b,6),pt(d,6),W,{m:'Neon',th:1.6});k.tri(c,pt(b,6),pt(d,6),W,{m:'Neon',th:1.6})}
  }
  // walkways round the towers, so you can walk the whole bowl
- k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*140.8,28,z*115,38.4,6,42,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'});k.bb(s*150.5,16,0,17,4.4,74,DK,{m:'Slate'});k.bb(s*157.7,18,0,1.6,20.8,190,DK,{m:'Slate'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,DK,{m:'Brick'})}k.g='Shell'
+ k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*140.8,28,z*115,38.4,6,42,ST,{m:'Slate'});k.bb(x*119.9,28,z*116,3.8,6,40,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'});k.bb(s*150.5,16,0,17,4.4,74,DK,{m:'Slate'});k.bb(s*157.7,18,0,1.6,20.8,190,DK,{m:'Slate'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,DK,{m:'Brick'})}k.g='Shell'
  // four wizard towers with bent pointed hats
  for(const sx of sgn)for(const sz of sgn){const x=sx*152,z=sz*134;k.cyl(x,18,z,27,92,'#8d7fb0',{m:'Brick'});for(const y of[36,62,92])k.cyl(x,y,z,28.2,2.2,G,{m:'Metal'})
   for(let i=0;i<10;i++){const a=i/10*6.283;k.box(x+Math.cos(a)*27,76,z+Math.sin(a)*27,5,13,1.4,'#ffcf70',{m:'Neon',nc:1,r:[0,90-a*57.2958,0]});k.bb(x+Math.cos(a)*27.5,110,z+Math.sin(a)*27.5,7,6,4,ST,{m:'Brick',r:[0,90-a*57.2958,0]})}
