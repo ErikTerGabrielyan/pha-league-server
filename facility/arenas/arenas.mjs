@@ -203,11 +203,11 @@ export function NOR(){const k=new Kit(53),GN='#5cff00',LG='#b6ff6a',BK='#15161a'
    for(let j=0;j<3;j++)k.ell(x(44),143+j*5,z*(13+j*5),5-j,7,5-j,LG,{m:'Neon',t:.45+j*.15,nc:1})
    for(let i=0;i<17;i++){const t=i/16,y=218-t*78,zz=z*(18+Math.sin(t*2.2)*34+t*12),h=k.rnd(20,38);k.ellb([X+12,y-6,zz],[X+18,y+h*(1-t*.3),zz+z*h*(.35+t*.5)],8,10,i%3?GN:LG,{m:'Neon',nc:1,t:.05})}}
   for(let i=0;i<7;i++)k.ellb([X+4,212,(i-3)*4],[X+12,244-Math.abs(i-3)*5,(i-3)*7],7,8,i%2?GN:LG,{m:'Neon',nc:1,t:.05})
-  k.light(X-95,160,-45,'#d8ffd0',2.4,170);k.light(X-95,160,45,'#d8ffd0',2.4,170)}
+  k.light(X-70,185,0,"#e4ffe0",1.6,150);k.light(X-95,160,-45,'#d8ffd0',2.4,170);k.light(X-95,160,45,'#d8ffd0',2.4,170)}
  // far end: the moon caught in a crown of thorns
  k.g='Shell';k.ball(-330,250,-40,46,'#eaffd8',{m:'Neon',nc:1,g:'Backdrop'});for(let i=0;i<9;i++){const z=-84+i*21;spike(-202,128,z,11,46+ (i%2)*26-Math.abs(i-4)*3,8,0)}k.bb(-200,124,0,14,6,190,BK,{m:'Basalt'})
  // hanging thorns and lamps above the field
- k.g='Sky';for(const z of sgn){let p=[-150,140,z*70];for(let i=1;i<=12;i++){const q=[-150+i*25,128+Math.sin(i*1.3)*12+Math.abs(i-6)*2,z*(66+Math.cos(i*1.7)*14)];k.rod(p,q,2.2,'#17130f',{m:'Wood',nc:1});const e=[q[0]+k.rnd(-4,4),q[1]-11,q[2]+k.rnd(-4,4)];k.rod(q,e,.8,'#17130f',{m:'Wood',nc:1});if(i%2){k.rod(q,[q[0],q[1]-9,q[2]],.15,BK,{nc:1});k.ell(q[0],q[1]-12,q[2],4,6,4,GN,{m:'Neon',nc:1})}p=q}}
+ k.g='Sky';for(const z of sgn){let p=[-150,140,z*70];for(let i=1;i<=7;i++){const q=[-150+i*25,128+Math.sin(i*1.3)*12+Math.abs(i-6)*2,z*(66+Math.cos(i*1.7)*14)];k.rod(p,q,2.2,'#17130f',{m:'Wood',nc:1});const e=[q[0]+k.rnd(-4,4),q[1]-11,q[2]+k.rnd(-4,4)];k.rod(q,e,.8,'#17130f',{m:'Wood',nc:1});if(i%2){k.rod(q,[q[0],q[1]-9,q[2]],.15,BK,{nc:1});k.ell(q[0],q[1]-12,q[2],4,6,4,GN,{m:'Neon',nc:1})}p=q}}
  k.g='Shell';plaza(k,RK,'Basalt',GN);for(const s of sgn){spike(s*24,58,-178,10,62,-s*18,0);spike(s*40,58,-184,9,44,-s*6,0)}
  return{k,name:'Northern Nightmares',code:'NOR',title:'THE BLACK HOLLOW',env:{top:'#020406',mid:'#0c1f1a',hor:'#245c2a',stars:.9,sun:'#cfe8d8',sunI:1.25,sunP:[-170,230,-60],hemiS:'#86a894',hemiG:'#26382a',hemiI:1.15,ground:'#111316',gm:'Basalt',fog:'#10261c',flood:1.5},colors:{post:'#1a1a1a',a:'#1a1a1a',b:'#07ff07',wall:'#2b2d34',box:'#16171b'},cams:{seat:[[-112,64,112],[70,84,-22],70],field:[[-66,6,-34],[150,88,10],72]}}}
 // ======================= PHOENIX PROPHECY : THE TEMPLE OF THE ORACLE =================================================
