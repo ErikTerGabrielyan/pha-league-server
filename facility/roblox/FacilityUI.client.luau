@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local TextChatService = game:GetService("TextChatService")
+local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local gui = script.Parent
 local folder = RS:WaitForChild("Facility")
@@ -46,7 +47,7 @@ local bt = label(button, 40, 9, 88, 22, "FACILITY", 15, YEL, ITALIC, Enum.TextXA
 local plus = label(button, 132, 8, 20, 24, "+", 20, WHT, HEAVY, Enum.TextXAlignment.Center)
 
 ---------------------------------------------------------------- the panel
-local PW, PH = 420, 410
+local PW, PH = 420, 424
 local panel = new("Frame", {Name = "FacilityPanel", AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(PW, PH), BackgroundColor3 = BLK, BackgroundTransparency = 0.05, Visible = false, ZIndex = 5}, gui)
 corner(panel, 8) edge(panel)
 local fitScale = new("UIScale", {}, panel)
@@ -73,9 +74,11 @@ btn(panel, PW - 106, 8, 96, 24, "BACK TO HUB", function() ask("hub") end)
 
 label(panel, 10, 40, 300, 16, "WHO CAN JOIN", 12, YEL, ITALIC)
 local choices = {}
-local CW = (PW - 20 - 12) / 3
-for i, s in ipairs({{"private", "PRIVATE", "Your team and guests"}, {"scrim", "LOOKING FOR A SCRIM", "Any league team"}, {"open", "OPEN", "Everyone"}}) do
-	local b = btn(panel, 10 + (i - 1) * (CW + 6), 58, CW, 42, "", function() ask(s[1]) end)
+local cx = 10
+for _, s in ipairs({{"private", "PRIVATE", "Team and guests", 112}, {"scrim", "LOOKING FOR A SCRIM", "Any league team", 164}, {"open", "OPEN", "Everyone", 112}}) do
+	local CW = s[4]
+	local b = btn(panel, cx, 58, CW, 42, "", function() ask(s[1]) end)
+	cx += CW + 6
 	b.Name = s[2]
 	local a = label(b, 4, 5, CW - 8, 16, s[2], 11, WHT, HEAVY, Enum.TextXAlignment.Center)
 	local c = label(b, 4, 22, CW - 8, 14, s[3], 11, GREY, MEDIUM, Enum.TextXAlignment.Center)
@@ -89,18 +92,66 @@ corner(box, 4)
 new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, box)
 btn(panel, PW - 106, 126, 96, 30, "INVITE", function() if ask("invite", box.Text) then box.Text = "" end end, YEL, BLK)
 
-label(panel, 10, 164, 200, 16, "BALL", 12, YEL, ITALIC)
-btn(panel, 10, 182, (PW - 26) / 2, 28, "GIVE ME THE BALL", function() ask("give", "me") end)
-btn(panel, 16 + (PW - 26) / 2, 182, (PW - 26) / 2, 28, "BALL TO THE MIDDLE", function() ask("center") end)
+label(panel, 10, 164, 200, 16, "PRACTICE", 12, YEL, ITALIC)
+for i, s in ipairs({{"GIVE ME BALL", "give", "me"}, {"CENTER BALL", "center"}, {"SHUFFLE", "shuffle"}, {"SWAP SIDES", "swap"}}) do
+	btn(panel, 10 + (i - 1) * 101, 182, 97, 28, s[1], function() ask(s[2], s[3]) end).TextSize = 11
+end
 
-local hereTitle = label(panel, 10, 218, 300, 16, "", 12, YEL, ITALIC)
-local list = new("ScrollingFrame", {Position = UDim2.fromOffset(10, 236), Size = UDim2.fromOffset(PW - 20, PH - 236 - 30), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
+-- the list: who is here, the other teams, or the guests with an invite
+local tab, tabs = "here", {}
+local draw
+for i, s in ipairs({{"here", "HERE NOW"}, {"teams", "SCRIMMAGES"}, {"guests", "GUESTS"}}) do
+	tabs[s[1]] = btn(panel, 10 + (i - 1) * 134, 220, 132, 24, s[2], function() tab = s[1] draw() end)
+	tabs[s[1]].TextSize = 11
+end
+local list = new("ScrollingFrame", {Position = UDim2.fromOffset(10, 250), Size = UDim2.fromOffset(PW - 20, PH - 250 - 30), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
 	ScrollBarImageColor3 = YEL, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y}, panel)
 new("UIListLayout", {Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder}, list)
 
 local WORD = {boss = "In charge", player = "Player", guest = "Guest"}
 local open = false
-local function draw()
+local function read(name) -- a list the server keeps on the folder
+	local ok, v = pcall(HttpService.JSONDecode, HttpService, folder:GetAttribute(name) or "[]")
+	return ok and type(v) == "table" and v or {}
+end
+local function row(i, name)
+	local r = new("Frame", {Name = name, LayoutOrder = i, Size = UDim2.fromOffset(PW - 28, 34), BackgroundColor3 = DARK2, BorderSizePixel = 0}, list)
+	corner(r, 4)
+	return r
+end
+local function empty(text) label(row(1, "Empty"), 8, 0, PW - 44, 34, text, 12, GREY, MEDIUM) end
+local HAS = {private = "Private", scrim = "Wants a scrim", open = "Open"}
+local function drawTeams(teams)
+	local RANK = {asked_you = 1, go = 2, coming = 3, waiting = 4}
+	local function rank(t) return RANK[t.scrim or ""] or t.status == "scrim" and 5 or t.online > 0 and 6 or 7 end
+	table.sort(teams, function(a, b) local x, y = rank(a), rank(b) if x ~= y then return x < y end return a.name < b.name end)
+	for i, t in ipairs(teams) do
+		local r = row(i, t.name)
+		label(r, 8, 2, 196, 18, t.name, 13, WHT, HEAVY)
+		local say = t.scrim == "asked_you" and "Challenges you" or t.scrim == "go" and "Said yes" or t.scrim == "coming" and "Can join you here" or t.scrim == "waiting" and "Waiting for an answer" or HAS[t.status] or "Private"
+		label(r, 8, 18, 196, 14, say .. (t.online > 0 and ", " .. t.online .. " there" or ""), 11, t.scrim and YEL or GREY, MEDIUM)
+		if t.scrim == "asked_you" then
+			btn(r, 212, 3, 84, 28, "ACCEPT", function() ask("accept", t.name) end, YEL, BLK).TextSize = 11
+			btn(r, 300, 3, 88, 28, "DECLINE", function() ask("decline", t.name) end, BLK).TextSize = 11
+		elseif t.scrim == "go" or not t.scrim and t.status ~= "private" and t.online > 0 then
+			if not t.scrim then btn(r, 212, 3, 84, 28, "CHALLENGE", function() ask("challenge", t.name) end, BLK).TextSize = 10 end
+			btn(r, 300, 3, 88, 28, "GO THERE", function() ask("go", t.name) end, YEL, BLK).TextSize = 11
+		elseif not t.scrim then
+			btn(r, 300, 3, 88, 28, "CHALLENGE", function() ask("challenge", t.name) end, BLK).TextSize = 11
+		end
+	end
+	if #teams == 0 then empty("The other teams will show up here soon.") end
+end
+local function drawGuests(guests)
+	for i, g in ipairs(guests) do
+		local r = row(i, g.name)
+		label(r, 8, 0, 190, 34, g.name, 13, WHT, HEAVY)
+		label(r, 200, 0, 90, 34, g.minutes >= 60 and math.floor(g.minutes / 60) .. " h left" or g.minutes .. " min left", 11, GREY, MEDIUM)
+		btn(r, 300, 3, 88, 28, "REMOVE", function() ask("uninvite", g.name) end, RED).TextSize = 11
+	end
+	if #guests == 0 then empty("Nobody has an invite right now.") end
+end
+function draw()
 	local mine = player:GetAttribute("FacilityRole")
 	local runs = mine == "boss" or mine == "player"
 	local name = folder:GetAttribute("Name") or ""
@@ -117,12 +168,17 @@ local function draw()
 		b[1].BackgroundColor3, b[2].TextColor3, b[3].TextColor3 = on and YEL or DARK2, on and BLK or WHT, on and BLK or GREY
 	end
 	for _, r in ipairs(list:GetChildren()) do if r:IsA("Frame") then r:Destroy() end end
-	local all = Players:GetPlayers()
-	hereTitle.Text = "HERE NOW: " .. #all
+	local all, teams, guests = Players:GetPlayers(), read("Teams"), read("Guests")
+	local asking = 0
+	for _, t in ipairs(teams) do if t.scrim == "asked_you" then asking += 1 end end
+	tabs.here.Text = "HERE NOW: " .. #all
+	tabs.teams.Text = asking > 0 and "SCRIMMAGES: " .. asking .. " NEW" or "SCRIMMAGES"
+	tabs.guests.Text = "GUESTS: " .. #guests
+	for k, b in pairs(tabs) do b.BackgroundColor3, b.TextColor3 = k == tab and YEL or DARK2, k == tab and BLK or WHT end
+	if tab == "teams" then drawTeams(teams) return elseif tab == "guests" then drawGuests(guests) return end
 	table.sort(all, function(a, b) return string.lower(a.Name) < string.lower(b.Name) end)
 	for i, p in ipairs(all) do
-		local r = new("Frame", {Name = p.Name, LayoutOrder = i, Size = UDim2.fromOffset(PW - 28, 34), BackgroundColor3 = DARK2, BorderSizePixel = 0}, list)
-		corner(r, 4)
+		local r = row(i, p.Name)
 		local his = p:GetAttribute("FacilityRole")
 		label(r, 8, 0, 138, 34, p.Name, 13, WHT, HEAVY)
 		label(r, 148, 0, 60, 34, WORD[his or ""] or "Joining", 11, GREY, MEDIUM)
@@ -137,6 +193,7 @@ local function draw()
 	end
 end
 -- straight above LEAGUE SETUP and OFFICIALS, whichever of them this player has
+local wasCovered = false
 local function fit()
 	local size = gui.AbsoluteSize
 	local y = 26
@@ -146,6 +203,13 @@ local function fit()
 		if b and b.Visible then y = math.max(y, size.Y - b.AbsolutePosition.Y + 6) end
 	end
 	button.Position = UDim2.new(0, 10, 1, -y)
+	-- LEAGUE SETUP's panel opens over this button: step aside while it's up
+	local setup = player.PlayerGui:FindFirstChild("LeagueSetupUI")
+	local theirs = setup and setup:FindFirstChild("Panel")
+	local covered = theirs ~= nil and theirs.Visible
+	if covered and not wasCovered and open then open = false draw() end
+	wasCovered = covered
+	button.Visible = not covered
 	local s = math.clamp((size.Y - 20) / PH, 0.5, 1)
 	fitScale.Scale = s
 	-- beside the buttons when there isn't room above them
@@ -182,6 +246,6 @@ folder.AttributeChanged:Connect(draw)
 fit()
 draw()
 while true do
-	task.wait(0.5)
+	task.wait(0.2)
 	fit()
 end

@@ -42,7 +42,17 @@ Every arena and facility server, every 20 seconds, and at once when someone join
 }
 ```
 
-Answers `{ "ok": true }`. A facility also hears `status`, `roles` (`{ "<user id>": { "role", "team" } }`) and `message`, the sentence for anyone whose role is null.
+Answers `{ "ok": true }`. A facility also hears `status`, `roles` (`{ "<user id>": { "role", "team" } }`) and `message`, the sentence for anyone whose role is null. For its panel it gets:
+
+```jsonc
+"guests": [{ "id": "999", "name": "Newbie", "minutes": 720 }],        // minutes left on the invite
+"teams": [{ "id": "NYH", "name": "New York Hammers", "status": "scrim", "online": 4, "scrim": "asked_you" }]
+```
+
+`scrim` is what there is between the two teams, seen from this one: `asked_you`, `waiting` (this team asked), `go` (they said yes, this team may visit), `coming` (this team said yes) or null.
+
+## Challenges
+Through `POST /v1/hub/action`, by anyone on the team: `facility_challenge` `{ "otherTeamId" }` and `facility_answer` `{ "otherTeamId", "accept" }`. A challenge waits 15 minutes. After a no, the same team can ask again 5 minutes later. A yes lets the team that asked into the other's facility as guests for 2 hours, even while it's private. Two challenges that cross count as a yes. They are kept in memory, so a restart forgets them.
 
 ## In GET /v1/hub
 ```jsonc

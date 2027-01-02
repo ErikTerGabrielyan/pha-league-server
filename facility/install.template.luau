@@ -31,6 +31,8 @@ local write = {
 		{'((#refs > 0) and ("A ref (" .. table.concat(refs, ", ") .. ") or both Team Managers") or "Both Team Managers")\n			.. " press START GAME.  Managers "', '"Put players on Home and Away, then press START GAME. Nothing here counts.  Managers "'},
 	}),
 	swap(SSS.LeagueClipboard, {{'if STUDIO_TEST and not folder:GetAttribute(side .. "LineupFull") then benchIt = false end', 'if not folder:GetAttribute(side .. "LineupFull") then benchIt = false end -- (team facility) everyone plays unless the clipboard is full'}}),
+	-- a player's settings load a moment after they arrive, and never do in Studio: keep the circle's size until then
+	swap(game:GetService("StarterPack").circleMovement, {{'		local setting = http:JSONDecode(', '		if game.ReplicatedStorage.PlayerData[player.UserId].Settings.Value == "" then return end\n		local setting = http:JSONDecode('}}),
 	-- commands here are temporary: nothing is saved, and the arena's saved admins and bans aren't touched
 	swap(adonis.Settings, {
 		{'settings.DataStore = "Adonis_1"', 'settings.DataStore = "Adonis_Facility"'},
@@ -43,6 +45,12 @@ for _, fn in ipairs(write) do fn() end
 local gone = {}
 local function drop(o) if o then table.insert(gone, o.Name) o:Destroy() end end
 for _, n in ipairs({"LeagueResultsReporter", "LeagueServerLink", "LiveCoverage", "ArenaReport", "PVEye"}) do drop(SSS:FindFirstChild(n)) end
+-- Scripts that send things outside Roblox: reports to a Discord address that is blank, a recorder of everyone's key
+-- presses for the same, and a look-up of where the server is. None is needed here, and requests are on in this place.
+for _, n in ipairs({"ExploitWebhook", "keylogs", "hitboxManager"}) do drop(SSS["Anti Exploit"]:FindFirstChild(n)) end
+for _, n in ipairs({"Stats_Manager", "Location_Manager"}) do drop(SSS.Managers:FindFirstChild(n)) end
+for _, n in ipairs({"Logger", "ScoreBoard"}) do drop(game:GetService("StarterPack"):FindFirstChild(n)) end
+game:GetService("HttpService").HttpEnabled = true -- the league server says whose facility this is
 for _, o in ipairs(workspace:GetChildren()) do -- the door check by group rank: the league server decides who comes in here
 	if o:IsA("Script") and string.find(o.Source, "Your group role must be", 1, true) then drop(o) end
 end
@@ -58,6 +66,7 @@ make("ModuleScript", "VenueLink", SRC.VenueLink, facility)
 make("ModuleScript", "Server-FacilityAdmin", SRC.Admin, adonis.Plugins)
 local ui = Instance.new("ScreenGui")
 ui.Name, ui.ResetOnSpawn, ui.DisplayOrder = "FacilityUI", false, 6
+ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- a new ScreenGui is Global, which hides the panel's contents behind it
 ui.Parent = SG
 make("LocalScript", "Client", SRC.UI, ui)
 workspace:SetAttribute("TeamFacility", true)
