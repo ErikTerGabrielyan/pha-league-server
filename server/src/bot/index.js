@@ -367,7 +367,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
       if (interaction.commandName === 'portal' && portalBot) return await portalBot.staff(interaction);
       if (interaction.commandName === 'trade-block' && blockBot) return await blockBot.command(interaction);
-      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard });
+      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard, settings });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
       if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });

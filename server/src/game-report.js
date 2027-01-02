@@ -9,6 +9,12 @@ const count = (v) => {
 };
 const award = (a) => (a?.name ? { player: String(a.name).slice(0, 40), line: String(a.line ?? '').slice(0, 200) } : undefined);
 
+/** The arena writes "Season 1", and older ones wrote just "1". Anything else, like "Test Season", has no number. */
+export const seasonNumber = (label) => {
+  const n = String(label ?? '').match(/^(?:season\s+)?(\d+)$/i);
+  return n ? Number(n[1]) : null;
+};
+
 export function readGameReport(body) {
   const b = body ?? {};
   const gameId = String(b.gameId ?? '');
@@ -50,7 +56,7 @@ export function readGameReport(body) {
   return {
     gameId,
     seasonLabel,
-    season: seasonLabel && /^\d+$/.test(seasonLabel) ? Number(seasonLabel) : null,
+    season: seasonNumber(seasonLabel),
     teams: [away.name, home.name], // away first, like "Final: A x - y B"
     score: { [away.name]: away.score, [home.name]: home.score },
     overtime: b.overtime === true,

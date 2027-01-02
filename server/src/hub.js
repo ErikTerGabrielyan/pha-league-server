@@ -8,6 +8,7 @@ import { fmtTime } from './office.js';
 import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
 import { createVenues } from './venues.js';
+import { createArenaGames } from './arena-games.js';
 import { createSettings } from './settings.js';
 import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
@@ -15,7 +16,7 @@ import { createPortal } from './portal.js';
 import { createTradeBlock } from './trade-block.js';
 import { createSeasonSchedule } from './season-schedule.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), arenaGames = createArenaGames({ db, league, office, settings: createSettings(db) }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
 
   function offerText(o, teamName) {
@@ -264,5 +265,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, venues, stats, stars, portal, block };
+  return { view, act, venues, arenaGames, stats, stars, portal, block };
 }

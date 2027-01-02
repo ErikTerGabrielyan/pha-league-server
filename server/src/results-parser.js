@@ -12,6 +12,8 @@
 //     Violations 4 | Timeouts 0
 //   footer: Game ID 20261212-010220-0d5832 - logged automatically by the League Server
 
+import { seasonNumber } from './game-report.js';
+
 const TIME = /^\d{1,3}:\d{2}$/;
 const INT = /^\d+$/;
 const PCT = /^(-|\d+(\.\d+)?%)$/;
@@ -84,7 +86,7 @@ export function parseResultEmbed(embed) {
   const [, teamA, scoreA, scoreB, teamB] = final;
   const gameId = all.match(/Game ID\s+([A-Za-z0-9-]+)/)?.[1] ?? null;
   const seasonLabel = all.match(/League game\s*-\s*Season\s+(.+?)\s*(?:\n|$)/)?.[1]?.trim() ?? null;
-  const seasonNum = seasonLabel && /^\d+$/.test(seasonLabel) ? Number(seasonLabel) : null;
+  const seasonNum = seasonNumber(seasonLabel);
   const overtime = /win in overtime|\bOT\b/i.test(all);
   const winner = Number(scoreA) > Number(scoreB) ? teamA : Number(scoreB) > Number(scoreA) ? teamB : null;
 

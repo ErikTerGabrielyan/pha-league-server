@@ -152,6 +152,7 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('skip').setDescription('Dates with no games, e.g. 2027-02-14, 2027-03-07').setMaxLength(500))
     )
     .addSubcommand((s) => s.setName('postpone').setDescription('Staff: postpone a game until the teams agree on a new time').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('join-opens').setDescription("Staff: how long before a game its arena opens").addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before game time (default: 60)').setRequired(true).setMinValue(5).setMaxValue(1440)))
     .addSubcommand((s) => s.setName('weeks').setDescription("Staff: weeks that aren't released yet, and a button to release the next one"))
     .addSubcommand((s) =>
       s
