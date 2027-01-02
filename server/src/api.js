@@ -33,11 +33,16 @@ const STATUS_FOR = {
   season_changed: 409,
   on_team: 409,
   signups_closed: 409,
+  locked: 409,
+  own_team: 409,
+  not_open: 409,
+  not_your_turn: 409,
+  no_league: 404,
   not_signed_up: 409,
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, play = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -181,6 +186,19 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     v1.post('/test-posts/delete', answer((req) => testPosts.clear(req.body ?? {})));
   }
 
+  // ---- Pick'ems and fantasy (contract in docs/PLAY-API.md) ----
+  if (play) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.get('/play', answer((req) => play.view(String(req.query.user ?? ''))));
+    v1.post('/play/action', answer(async (req) => ({ ok: true, message: await play.act(req.body ?? {}) })));
+  }
+
   // ---- Player pages, leaders and award races (contract in docs/STATS-API.md) ----
   if (hub?.stats) {
     const show = (fn) => async (req, res, next) => {
@@ -280,6 +298,15 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+    if (play) {
+      pub.get('/play', async (_req, res, next) => {
+        try {
+          res.json(await play.publicView());
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     if (hub?.board) {
       pub.get('/board', async (_req, res, next) => {
         try {

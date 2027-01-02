@@ -90,6 +90,7 @@ export function createSeasonDelete({ db, league, backups, now = () => Date.now()
     if (!backups?.enabled) throw new LeagueError('no_backup', "I can't save a copy of this database, so I won't delete anything from it.");
     const backup = backups.make('before-delete');
     const replays = await db.schema.hasTable('live_games');
+    const play = await db.schema.hasTable('play_picks'); // pick'ems and fantasy, when they have ever been on
     const counts = {};
     await db.transaction(async (trx) => {
       const s = await target(number, trx);
@@ -104,6 +105,11 @@ export function createSeasonDelete({ db, league, backups, now = () => Date.now()
         if (ids.has(p.ref) || ids.has(p.ref.replace(/@[^@]*$/, ''))) await trx('media_posts').where({ kind: p.kind, ref: p.ref }).del();
       }
       for (const [key, table, of] of PARTS) counts[key] = await of(trx, trx(table), number).del();
+      if (play) {
+        const leagues = trx('play_leagues').where({ season: number }).select('id');
+        for (const t of ['play_roster', 'play_lineups', 'play_trades', 'play_managers']) await trx(t).whereIn('league_id', leagues.clone()).del();
+        for (const t of ['play_leagues', 'play_picks']) await trx(t).where({ season: number }).del();
+      }
       await trx('seasons').where({ number }).del();
 
       await trx('bot_settings').where({ key: `schedule_made:${number}` }).del();
