@@ -41,6 +41,20 @@ Change `SaveName` in Config for each new draft.
 | Team owner or coach | Pick while their team is on the clock, and hand out jerseys |
 | Anyone | Scout players and save a private list; prospects can set the position they prefer |
 
+## The admin commands
+
+The league's own admin system, Adonis, is in `ServerScriptService > Adonis_Loader`, with the admin list from the league server (`Config > Settings`, under Ranks). Admins type `:cmds` in chat for the list, or press `'` for the console. Anyone at level 200 or higher there also gets the draft controls (`Access.CommandLevel` in Config), including people made admin in the game. `Access.Admins` still works on its own, so the draft controls don't depend on Adonis loading.
+
+Two settings differ from the league server, because this place is public: `CreatorPowers` (gives Adonis's maker full admin) and `CodeExecution` (commands that run scripts) are off. It saves its data with its own key. The key isn't in git: to rebuild without losing the admins and bans saved in the game, first copy `settings.DataStoreKey` from the last hall file to `admin/datastore-key.txt`. Adonis loads its code from Roblox asset 7510592873 whenever a server starts, as it does in the league server.
+
+## The door
+
+An invisible door a few steps past the top of the stairs (`HallDoor` in the building) lets in owners, coaches, players, everyone on the draft board, admins, hosts and league staff. Everyone else stays at the top of the stairs, sees how to sign up, and is let in as soon as the league server has them, without rejoining. The server decides, and takes back anyone it finds on the far side.
+
+- The panel's **Doors** tab switches it on or off, lists who isn't on the list, and lets in a guest by name. Guests are remembered until they're removed. Choosing someone for the lottery lets them in too.
+- If the league server can't be reached when a server starts, the door opens by itself after `Doors.OpenAfterSeconds`. If it goes away later, the last list is used.
+- League staff are `Doors.StaffRank` and up in the group, and the user IDs in `Doors.Staff` (the Board of Directors list from the league server).
+
 ## On draft night
 
 - **Scouting** is on everyone's button bar. It searches the players still on the board and updates as picks are made. Starred players go on a private list that is saved between visits. Anyone who gets taken stays on the list, marked with who took them.

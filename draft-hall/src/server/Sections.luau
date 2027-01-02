@@ -217,6 +217,8 @@ local function letGo(humanoid: Humanoid)
 	end
 end
 
+Sections.letGo = letGo
+
 -- Takes someone to a free seat in their team's section.
 function Sections.seat(player: Player): (boolean, string?)
 	local code = api.teamOf(player)

@@ -555,6 +555,10 @@ function Mock.side(place: any, options: any)
 			return assert(options.http, "no network")(r)
 		end,
 	})
+	service("PhysicsService", { -- which pairs of collision groups pass through each other
+		RegisterCollisionGroup = function(_, name) side.groups = side.groups or {} side.groups[name] = {} end,
+		CollisionGroupSetCollidable = function(_, a, b, yes) side.groups[a][b], side.groups[b][a] = yes, yes end,
+	})
 	service("TextService", { FilterStringAsync = function(_, s, id)
 		assert(id, "needs a user")
 		return { GetNonChatStringForBroadcastAsync = function() return (string.gsub(s, "badword", "#######")) end }

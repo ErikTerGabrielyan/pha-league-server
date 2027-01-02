@@ -21,6 +21,7 @@ local Fame = require(script.Parent.Fame)
 local Roles = require(script.Parent.Roles)
 local Backend = require(script.Parent.Backend)
 local Calls = require(script.Parent.Calls)
+local Doors = require(script.Parent.Doors)
 local Engine = require(script.Parent.Engine)
 local Lottery = require(script.Parent.Lottery)
 local Mirror = require(script.Parent.Mirror)
@@ -129,7 +130,7 @@ local function saveNow()
 	end
 	dirty = false
 	local ok, err = pcall(function()
-		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast, calls = Calls.save() })
+		(store :: DataStore):SetAsync(saveName, { draft = draft:save(now()), screen = screen, lastPick = lastPick, positions = positions, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast, calls = Calls.save(), doors = Doors.save() })
 	end)
 	if not ok then
 		dirty = true
@@ -152,6 +153,7 @@ local function loadSaved()
 	if data and data.draft then
 		draft:load(data.draft)
 		Calls.load(data.calls)
+		Doors.load(data.doors)
 		lastPick = data.lastPick
 		positions = data.positions or {}
 		lotteryBalls = data.lotteryBalls or {}
@@ -340,6 +342,31 @@ local function sendChoices(only: Player?)
 		if player.Parent and (only or (choicesSent[player] or "") ~= mine) then
 			choicesSent[player] = mine
 			StateEvent:FireClient(player, "choices", if may then payload else { list = {}, sample = false })
+		end
+	end
+end
+
+-- Admins and hosts get their controls as soon as this server knows who they are, even if that's a while after they join.
+local rolesSent: { [Player]: string } = {}
+local doorsSent: { [Player]: string } = {}
+local function sendControls(player: Player, again: boolean?)
+	local role = Access.role(player, Config)
+	if player.Parent and (again or (rolesSent[player] or "viewer") ~= role) then
+		rolesSent[player] = role
+		StateEvent:FireClient(player, "role", role)
+	end
+	if role == "admin" and player.Parent then
+		local payload = Doors.payload()
+		local key = `{payload.on}{payload.status}`
+		for _, list in { payload.outside, payload.guests } do
+			key ..= "|"
+			for _, p in list do
+				key ..= `{p.id},`
+			end
+		end
+		if again or doorsSent[player] ~= key then
+			doorsSent[player] = key
+			StateEvent:FireClient(player, "doors", payload)
 		end
 	end
 end
@@ -792,6 +819,9 @@ admin("lotteryChoose", function(_, id)
 	if not player then
 		return false, "They aren't in this room."
 	end
+	Doors.guest(tostring(player.UserId), player.Name) -- whoever draws is let in
+	dirty = true
+	Mirror.touch()
 	return Lottery.choose(player)
 end)
 admin("lotteryAuto", function()
@@ -876,6 +906,46 @@ admin("addProspect", function(_, name)
 	send("prospects")
 	return added, message or `{real} is on the board.`
 end)
+-- ---------------------------------------------------------------- the door
+local function doorChanged(ok: boolean, message: string?): (boolean, string?)
+	dirty = true
+	Mirror.touch()
+	for _, player in Players:GetPlayers() do
+		task.spawn(sendControls, player)
+	end
+	return ok, message
+end
+admin("doors", function(_, on)
+	return doorChanged(Doors.set(on == true))
+end)
+admin("letIn", function(_, who)
+	if type(who) ~= "string" then
+		return false, "Type a Roblox username."
+	end
+	-- Someone in this server, by user ID, or anyone by name.
+	for _, player in Players:GetPlayers() do
+		if tostring(player.UserId) == who or string.lower(player.Name) == string.lower(who) then
+			return doorChanged(Doors.guest(tostring(player.UserId), player.Name))
+		end
+	end
+	if not string.match(who, "^[%w_]+$") or #who < 3 or #who > 20 then
+		return false, "Type a Roblox username."
+	end
+	local ok, id = Util.load(Players, "GetUserIdFromName", who)
+	if not ok or not id then
+		return false, `Roblox doesn't know anyone called {who}.`
+	end
+	local okName, current = Util.load(Players, "GetNameFromUserId", id)
+	return doorChanged(Doors.guest(tostring(id), if okName and current then current else who))
+end)
+admin("removeGuest", function(_, id)
+	local drawing = Lottery.state and Lottery.running() and Lottery.state.picker
+	if drawing and drawing.id == id then
+		return false, "They're drawing in the lottery right now."
+	end
+	return doorChanged(Doors.removeGuest(tostring(id)))
+end)
+
 admin("addServer", function()
 	local n = 0
 	for _, p in Players:GetPlayers() do
@@ -1062,7 +1132,14 @@ end
 
 -- What anyone in the hall may do for themselves.
 local personal: { [string]: (Player, any) -> (boolean, any) } = {
+	door = function(player)
+		return Doors.again(player)
+	end,
 	crowd = function(player)
+		if not Doors.allows(player) then
+			Doors.explain(player)
+			return false, nil
+		end
 		Podium.free(player)
 		return Sections.crowd(player)
 	end,
@@ -1176,7 +1253,7 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 	local role = Access.role(player, Config)
 
 	-- Another server is running the draft: this one only shows it.
-	if not Mirror.hosting() and name ~= "hello" and name ~= "list" and name ~= "saveList" and name ~= "section" and name ~= "crowd" then
+	if not Mirror.hosting() and name ~= "hello" and name ~= "list" and name ~= "saveList" and name ~= "section" and name ~= "crowd" and name ~= "door" then
 		if name == "call" then
 			return false, "Calls are only open in the main room."
 		end
@@ -1193,6 +1270,7 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 		if Mirror.hosting() then
 			task.spawn(sendChoices, player)
 		end
+		task.spawn(sendControls, player, true)
 		return true, role
 	end
 	if personal[name] then
@@ -1251,12 +1329,14 @@ Players.PlayerRemoving:Connect(function(player)
 	storeList(player)
 	lists[player], unsaved[player] = nil, nil
 	Access.forget(player)
-	choicesSent[player] = nil
+	Doors.forget(player)
+	choicesSent[player], rolesSent[player], doorsSent[player] = nil, nil, nil
 	allowance[player] = nil
 end)
 
 -- ---------------------------------------------------------------- live league data
 function onLeagueData(data: any)
+	Doors.league(data) -- in every server, whatever the draft is doing
 	if not Mirror.hosting() then
 		return -- the main room passes it on
 	end
@@ -1398,6 +1478,29 @@ local function dressHall()
 	Sections.assign(draft.order)
 	send("draft")
 	task.spawn(Sections.dress)
+	Doors.start(Config.Doors, hall:FindFirstChild("HallDoor", true), {
+		connected = Backend.enabled,
+		refresh = Backend.refresh,
+		letGo = Sections.letGo,
+		show = function(player: Player, data: any)
+			StateEvent:FireClient(player, "moment", { name = "door", data = data })
+		end,
+		-- Anyone with a part in this draft, besides the league's own list.
+		hasPart = function(player: Player): boolean
+			local id = tostring(player.UserId)
+			if Access.role(player, Config) ~= "viewer" or teamOf(player) or draft:findProspect(id) then
+				return true
+			elseif draft.pending and draft.pending.id == id then
+				return true
+			end
+			for _, pick in draft.picks do
+				if pick.id == id then
+					return true
+				end
+			end
+			return Access.staff(player, Config)
+		end,
+	})
 end
 
 -- ---------------------------------------------------------------- more than one server
@@ -1412,7 +1515,7 @@ local function snapshot(): any
 		draft = draft:save(now()), phase = draft.phase, deadline = draft.deadline, cap = draft.cap,
 		teams = shown, active = activeTeams, season = season, positions = positions,
 		lottery = Lottery.state, lotteryBalls = lotteryBalls, lotteryLast = lotteryLast, screen = screen, lastPick = lastPick, spotlight = spotlight,
-		calls = Calls.payload(draft.current), callBook = Calls.save(),
+		calls = Calls.payload(draft.current), callBook = Calls.save(), doors = Doors.save(),
 	}
 end
 
@@ -1428,6 +1531,7 @@ local function showSnapshot(data: any)
 	screen, lastPick, spotlight = data.screen, data.lastPick, data.spotlight
 	shownCalls = data.calls
 	Calls.load(data.callBook)
+	Doors.load(data.doors)
 	send("screen", "rosters", "prospects", "draft", "calls")
 end
 
@@ -1531,6 +1635,14 @@ task.spawn(function()
 				end)
 			end
 			send("draft")
+		end
+	end
+end)
+task.spawn(function()
+	while true do
+		task.wait(2)
+		for _, player in Players:GetPlayers() do
+			task.spawn(sendControls, player)
 		end
 	end
 end)

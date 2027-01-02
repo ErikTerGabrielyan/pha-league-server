@@ -20,6 +20,7 @@ local IW = W - PAD * 2 -- inner width
 local state: any = nil
 local role = "viewer"
 local window: Frame? = nil
+local opener: TextButton? = nil
 local status: TextLabel? = nil
 local statusToken = 0
 local tabs: { [string]: { page: Frame, button: TextButton } } = {}
@@ -689,6 +690,59 @@ local function lotteryTab(page: Frame)
 end
 
 -- ---------------------------------------------------------------- the window
+-- Who can walk past the top of the stairs.
+local function doorsTab(page: Frame)
+	local switch = button(page, "", 0, 0, 170, 38, "main", function()
+		act("doors", not (state.doors and state.doors.on))
+	end)
+	local line = Ui.text(page, { Text = "", X = 182, Y = 0, W = IW - 182, H = 38, Size = 20, Weight = "medium", Wrap = true })
+	caption(page, "Let someone in by username", 48)
+	local box
+	local function invite()
+		if box.Text ~= "" then
+			act("letIn", box.Text)
+			box.Text = ""
+		end
+	end
+	box = field(page, "Roblox username", 0, 74, IW - 106, invite)
+	button(page, "Let in", IW - 98, 74, 98, 34, "plain", invite)
+	local list = scroller(page, 0, 120, IW, H - 116 - 120)
+	local shown: any = nil
+	local function refresh()
+		local d = state.doors
+		if not d or d == shown then
+			return
+		end
+		shown = d
+		switch.Text = if d.on then "Door is on" else "Door is off"
+		paint(switch, if d.on then "on" else "plain")
+		line.Text = if d.status == "on" then "Only the league, people signed up and your guests get in."
+			elseif d.status == "checking" then "Waiting for the league's list."
+			elseif d.status == "league" then "No list from the league server, so anyone can walk in."
+			else "Anyone can walk in."
+		clearList(list)
+		local w, y = IW - 10, 0
+		local function rows(title: string, people: { any }, label: string, style: string, name: string)
+			Ui.text(list, { Text = title, X = 0, Y = y, W = w, H = 28, Size = 20, Color = C.muted, Weight = "medium" })
+			y += 30
+			for _, p in people do
+				local r = Ui.box(list, 0, y, w, 42, C.panel)
+				Ui.head(r, 5, 4, 34, p.id)
+				Ui.text(r, { Text = p.name, X = 48, Y = 0, W = w - 160, H = 42, Size = 25, Fit = true })
+				button(r, label, w - 104, 5, 98, 32, style, function()
+					act(name, p.id)
+				end)
+				y += 46
+			end
+			y += 6
+		end
+		rows(if #d.outside == 0 then "Nobody is waiting outside" else `Not on the list ({#d.outside})`, d.outside, "Let in", "main", "letIn")
+		rows(if #d.guests == 0 then "No guests yet" else `Guests ({#d.guests})`, d.guests, "Remove", "plain", "removeGuest")
+		list.CanvasSize = UDim2.fromOffset(0, y)
+	end
+	table.insert(refreshers, refresh)
+end
+
 local function show(name: string)
 	for n, t in tabs do
 		t.page.Visible = n == name
@@ -725,8 +779,8 @@ local function build(gui: ScreenGui)
 
 	Ui.text(plate, { Text = "DRAFT CONTROLS", X = 50, Y = 0, W = 180, H = 41, Size = 32, Color = Util.ink(C.accent), Fit = true })
 	button(frame, "Close", W - PAD - 70, 6, 70, 28, "plain", toggle)
-	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order", "Lottery" } else { "Draft", "Screen" }
-	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab, Lottery = lotteryTab }
+	local names = if role == "admin" then { "Draft", "Players", "Screen", "Order", "Lottery", "Doors" } else { "Draft", "Screen" }
+	local builders: { [string]: (Frame) -> () } = { Draft = draftTab, Players = playersTab, Screen = screenTab, Order = orderTab, Lottery = lotteryTab, Doors = doorsTab }
 	local tw = (IW - (#names - 1) * 6) / #names
 	for i, name in names do
 		local page = Ui.box(frame, PAD, 90, IW, H - 116)
@@ -752,12 +806,26 @@ end
 
 -- Only admins and hosts get the controls.
 function Panel.start(gui: ScreenGui, myRole: string, addButton: (string, () -> ()) -> TextButton)
+	if window and role ~= myRole then -- a host who turned out to be an admin, or someone who isn't either any more
+		window:Destroy()
+		window, status = nil, nil
+		table.clear(tabs)
+		table.clear(refreshers)
+		table.clear(frameSteps)
+	end
 	role = myRole
-	if role == "viewer" then
+	if opener then
+		opener.Visible = role ~= "viewer"
+	end
+	if role == "viewer" or window then
 		return
 	end
 	build(gui)
-	paint(addButton("Draft controls", toggle), "main")
+	if opener then
+		return
+	end
+	opener = addButton("Draft controls", toggle)
+	paint(opener :: TextButton, "main")
 	UserInputService.InputBegan:Connect(function(input, typing)
 		if not typing and input.KeyCode == Enum.KeyCode.P then
 			toggle()

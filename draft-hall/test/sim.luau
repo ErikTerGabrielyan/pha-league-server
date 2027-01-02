@@ -25,6 +25,7 @@ local function world(options)
 	w.server = server
 	local shared = server.game:GetService("ReplicatedStorage"):FindFirstChild("DraftHall")
 	local state, action = shared.Remotes.State, shared.Remotes.Action
+	server.require(shared.Config).Doors.Enabled = options.doors == true -- its own part below; everywhere else anyone may be inside
 	if options.config then
 		options.config(server.require(shared.Config))
 	end
@@ -66,7 +67,7 @@ local function world(options)
 		Mock.task.spawn(function()
 			out = table.pack(action.OnServerInvoke(player, name, arg))
 		end)
-		for _ = 1, 100 do
+		for _ = 1, 200 do
 			if out then break end
 			Mock.advance(0.05)
 		end
@@ -85,6 +86,7 @@ local function world(options)
 		end
 		Mock.data(cs.Remotes.Action).extra.InvokeServer = function(_, n, arg)
 			Mock.task.wait(0.05)
+			if n == "hello" and w.loseHello then w.loseHello = nil error("lost") end
 			return action.OnServerInvoke(player, n, Mock.remoteCopy(arg, n))
 		end
 		Mock.data(cs.Remotes.Hand).extra.FireServer = function(_, x, y)
@@ -1811,6 +1813,177 @@ one.clients = {}
 Mock.advance(20)
 check(#two.draft.picks == #due + 1 and two.draft.phase == "live", "the other server takes over and finishes it")
 check(two.calls.best[1].name == "FanTwo" and two.act(viewer, "call", two.prospects[1].id), "keeps the callers, and takes calls itself")
+end
+
+-- ================================================================ the door at the top of the stairs, and who is an admin
+if not only or only == "doors" then
+local raw = roblox.deserializePlace(bytes):GetService("Workspace").DraftHall:FindFirstChild("HallDoor", true)
+local Z = { Position = raw.CFrame.Position, Size = raw.Size, Transparency = raw.Transparency, CanCollide = raw.CanCollide }
+check(Z.Transparency == 1 and Z.CanCollide and Z.Position.Y - Z.Size.Y / 2 == 50 and Z.Position.Z < 403 and Z.Position.Z > 380, "an invisible door, just past the top of the stairs")
+local STAIRS, INSIDE = roblox.CFrame.new(3, 53, Z.Position.Z + 5), roblox.CFrame.new(0, 53, Z.Position.Z - 40)
+local function stand(p, at) p.Character:PivotTo(at) end
+local function outside(p) return p.Character.HumanoidRootPart.Position.Z > Z.Position.Z end
+local function group(p) return p.Character.HumanoidRootPart.CollisionGroup end
+
+local people = { { id = "60", name = "Signed" } }
+local up, ranks, memory, store = true, { [71] = 11, [72] = 10 }, {}, { data = {} }
+local function hall(job, more)
+	local o = { doors = true, store = store, memory = memory, job = job, ranks = ranks, names = { Buddy = 90 }, http = function(r)
+		if not up then error("no connection") end
+		if r.Url:find("profile") then return { Success = false, StatusCode = 404, Body = "{}" } end
+		return { Success = true, StatusCode = 200, Body = serde.encode("json", { season = { number = 1, name = "Season 1", cap = 25 }, fullPool = true, prospects = people, teams = {
+			{ id = "NOR", name = "Northern Nightmares", ownerId = "42", players = { { id = "77", name = "Coach", role = "HC" }, { id = "78", name = "Regular", role = "P" } } }, { id = "EDM", name = "Edmonton Elders", players = {} } } }) }
+	end }
+	for k, v in more or {} do o[k] = v end
+	return world(o)
+end
+local d = hall("one")
+Mock.advance(3)
+local function join(w, id, name, at)
+	local p, c = w.join(id, name)
+	stand(p, at or STAIRS)
+	Mock.advance(1.2)
+	return p, c
+end
+local boss, bc = join(d, ERIK, "GoatedErik")
+check(d.server.groups.HallDoor.HallPass == false and d.server.workspace.DraftHall:FindFirstChild("HallDoor", true).CollisionGroup == "HallDoor", "the door lets one group through")
+for id, who in { [42] = "Owner", [77] = "Coach", [78] = "Regular", [60] = "Signed", [71] = "Staff", [22786522] = "Board" } do
+	local p = join(d, id, who, INSIDE)
+	check(group(p) == "HallPass" and not outside(p), `{who} walks in`)
+end
+local fan, fc = join(d, 5, "Fan")
+local low = join(d, 72, "LowRank")
+check(group(fan) == "Default" and group(low) == "Default", "a fan doesn't, nor does a group rank below staff")
+local card = fc.gui.DraftHud:FindFirstChild("Door")
+check(card and texts(card):find("Front Office") and texts(card):find("Check again"), "they're told how to sign up")
+snap(fc, "door")
+press(card, "Close")
+Mock.advance(3)
+check(not fc.gui.DraftHud:FindFirstChild("Door"), "once, not over and over")
+stand(fan, INSIDE)
+Mock.advance(1.2)
+check(outside(fan), "a changed game doesn't help: the server takes them back")
+check(fc.gui.DraftHud:FindFirstChild("Door") ~= nil, "and says why")
+press(fc.gui, "Take a seat")
+Mock.advance(1)
+check(outside(fan) and not fan.Character.Humanoid.SeatPart, "no way round with Take a seat")
+check(not d.act(fan, "door"), "checking again without signing up changes nothing")
+-- Signing up while standing there.
+table.insert(people, { id = "5", name = "Fan" })
+Mock.advance(6)
+press(fc.gui, "Check again")
+Mock.advance(4)
+check(group(fan) == "HallPass" and not fc.gui.DraftHud:FindFirstChild("Door"), "signed up: in, without rejoining")
+stand(fan, INSIDE)
+Mock.advance(1.2)
+check(not outside(fan), "and stays in")
+-- Respawning, and clothes that load late.
+local hat = d.server.new("Part")
+hat.Parent = fan.Character
+check(hat.CollisionGroup == "HallPass", "parts that arrive later get through too")
+
+-- The panel.
+check(not d.act(low, "doors", false) and not d.act(low, "letIn", "72") and not d.act(fan, "removeGuest", "72"), "only admins work the door")
+press(bc.gui, "Doors")
+Mock.advance(3)
+check(texts(bc.gui.DraftHud.Panel):find("LowRank") and texts(bc.gui.DraftHud.Panel):find("Not on the list %(1%)"), "the panel lists who is outside")
+snap(bc, "doors-tab")
+check(d.sent[low].doors == nil and d.sent[boss].doors ~= nil, "nobody else is sent that")
+check(d.act(boss, "letIn", "72"), "let them in")
+Mock.advance(1)
+check(group(low) == "HallPass" and d.sent[low].moment.data.open, "and they hear about it")
+check(d.act(boss, "letIn", "Buddy") and not d.act(boss, "letIn", "Nobody_Here") and not d.act(boss, "letIn", {}), "or by name, before they arrive")
+local buddy = join(d, 90, "Buddy")
+check(group(buddy) == "HallPass", "a guest walks in")
+stand(buddy, INSIDE)
+check(d.act(boss, "removeGuest", "90"), "take a guest off the list")
+Mock.advance(1.5)
+check(outside(buddy) and group(buddy) == "Default", "and they go back to the stairs")
+check(d.act(boss, "doors", false), "switch it off")
+stand(buddy, INSIDE)
+Mock.advance(1.2)
+check(not outside(buddy) and not d.server.workspace.DraftHall:FindFirstChild("HallDoor", true).CanCollide, "anyone can walk in")
+check(d.act(buddy, "crowd") and buddy.Character.Humanoid.SeatPart, "and sit")
+check(d.act(boss, "doors", true), "and on again")
+Mock.advance(2)
+check(outside(buddy) and not buddy.Character.Humanoid.SeatPart and not outside(fan), "whoever isn't on the list goes back out, and everyone else stays")
+-- Somebody picked out for the lottery.
+local picked = join(d, 91, "Picked")
+check(d.act(boss, "lotteryStart") and d.act(boss, "lotteryChoose", 91), "someone from outside is chosen to draw")
+Mock.advance(3)
+check(not outside(picked) and group(picked) == "HallPass", "so they're let in")
+check(not d.act(boss, "removeGuest", "91"), "and not sent out halfway")
+check(d.act(boss, "lotteryStop"), "put it away")
+-- The league server goes away: the last list still counts.
+up = false
+Mock.advance(90)
+local late, new = join(d, 42, "Owner"), join(d, 92, "New")
+check(group(late) == "HallPass" and group(new) == "Default", "with the league server gone, the last list is used")
+up = true
+-- Another server of the same draft.
+local two = hall("two")
+Mock.advance(4)
+local there, stranger = join(two, 72, "LowRank", INSIDE), join(two, 93, "Stranger", INSIDE)
+check(not outside(there) and outside(stranger), "the second server has the same guests, and a door of its own")
+check(d.act(boss, "doors", false), "off")
+Mock.advance(4)
+stand(stranger, INSIDE)
+Mock.advance(1.5)
+check(not outside(stranger), "off in both")
+check(d.act(boss, "doors", true), "on")
+Mock.advance(10)
+clean("doors")
+memory, two.clients, d.clients = {}, {}, {}
+Mock.task.spawn(d.server.close)
+Mock.advance(1)
+local again = hall("three", { memory = {} })
+Mock.advance(3)
+check(group(join(again, 72, "LowRank")) == "HallPass" and group(join(again, 94, "Other")) == "Default", "guests and the switch survive a restart")
+clean("doors again")
+
+-- No league server from the start.
+up = false
+local alone = hall("alone", { store = { data = {} }, memory = {} })
+local early, ac = join(alone, 5, "Early")
+check(texts(ac.gui.DraftHud.Door):find("CHECKING"), "at first it says it's checking")
+stand(early, INSIDE)
+Mock.advance(1.2)
+check(outside(early), "and nobody gets ahead")
+Mock.advance(35)
+check(not ac.gui.DraftHud:FindFirstChild("Door"), "then it opens by itself")
+stand(early, INSIDE)
+Mock.advance(1.2)
+check(not outside(early), "so a draft is never locked out")
+up, people = true, {}
+Mock.advance(25)
+local next1 = join(alone, 6, "Next")
+check(not outside(early) and group(next1) == "Default", "when the list comes, people inside stay and the door works")
+clean("no league server")
+
+-- The league's admin commands decide who else gets the controls, even when they load late.
+local c = hall("cmd", { store = { data = {} }, memory = {} })
+local chief, cc = join(c, 95, "Chief")
+local mod, mc = join(c, 96, "Mod")
+check(not cc.gui.DraftHud:FindFirstChild("Panel"), "nobody special yet")
+local levels = { [95] = 900, [96] = 100 }
+local ask = c.server.new("BindableFunction")
+ask.Name = "DraftHallCommands"
+Mock.data(ask).extra.Invoke = function(_, p) return levels[p.UserId] or 0 end
+ask.Parent = c.server.game:GetService("ServerScriptService")
+Mock.advance(8)
+check(cc.gui.DraftHud:FindFirstChild("Panel") and group(chief) == "HallPass" and c.act(chief, "shuffle"), "a league admin gets the panel without rejoining")
+check(not mc.gui.DraftHud:FindFirstChild("Panel") and not c.act(mod, "shuffle") and group(mod) == "Default", "a moderator doesn't")
+levels[95] = 0
+Mock.advance(8)
+check(not cc.gui.DraftHud:FindFirstChild("Panel") and not c.act(chief, "shuffle"), "and loses it again with the rank")
+clean("command admins")
+-- One lost answer on joining.
+local InvokeLost = hall("lost", { store = { data = {} }, memory = {} })
+InvokeLost.loseHello = true
+local _, ec = join(InvokeLost, ERIK, "GoatedErik")
+Mock.advance(3)
+check(ec.gui.DraftHud:FindFirstChild("Panel"), "the controls still come after a lost first answer")
+clean("lost hello")
 end
 
 -- The real league server, running on this machine with a copy of the league's data:

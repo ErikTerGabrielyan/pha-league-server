@@ -319,6 +319,9 @@ return function(part, arena, addSeat)
 		for k = 0, 3 do
 			light(parent, V(0, HIGH + 20, FAME0 + (k + 0.5) * long / 4), 44, 0.7)
 		end
+		-- The invisible door, a few steps in from the top of the stairs. The Doors script decides who can walk through it.
+		local door = part(parent, "HallDoor", V(75.9, 46, 2), V(0, HIGH + 23, FAME1 - 16), C.white)
+		door.Transparency, door.CanQuery, door.CanTouch, door.CastShadow = 1, false, false, false
 		arena.nameplate(parent, "FameSign", V(30, 4.4, 0.6), V(0, HIGH + 27, FAME1 - 1.6) , "FBL HALL OF FAME", true)
 		arena.nameplate(parent, "FameSign", V(30, 4.4, 0.6), V(0, HIGH + 27, FAME0 + 1.6), "DRAFT HALL", true)
 	end

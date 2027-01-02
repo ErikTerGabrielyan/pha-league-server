@@ -146,6 +146,51 @@ local function toggleChooser()
 	end
 end
 
+-- Shown to anyone the invisible door stops, and taken away when they're let in.
+local notice: Frame? = nil
+local function closeNotice()
+	if notice then
+		notice:Destroy()
+		notice = nil
+	end
+end
+function Me.door(info: any)
+	local was = notice ~= nil
+	closeNotice()
+	if info.open then
+		toast(if was then "You're in. Walk on through." else "You can walk in now.", C.good)
+		return
+	end
+	local w, h = 560, 286
+	local f = Ui.box(gui, 0, 0, w, h, C.panel)
+	notice = f
+	f.Name = "Door"
+	f.Active = true
+	f.ZIndex = 4
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.46)
+	local view = workspace.CurrentCamera.ViewportSize
+	Ui.new("UIScale", { Scale = math.clamp(math.min((view.X - 32) / w, (view.Y - 60) / h), 0.5, 1) }, f)
+	Ui.box(f, 0, 0, w, 58, C.dark)
+	Ui.box(f, 0, 58, w, 4, C.accent)
+	Ui.ball(f, 18, 12, 34)
+	Ui.text(f, { Text = if info.checking then "CHECKING THE LIST" else "THE DRAFT HALL IS FOR THE LEAGUE", X = 64, Y = 0, W = w - 84, H = 58, Size = 34, Color = C.white, Fit = true })
+	local function line(text: string, y: number, height: number, color: Color3)
+		local t = Ui.text(f, { Text = text, X = 24, Y = y, W = w - 48, H = height, Size = 25, Color = color, Weight = "medium", Wrap = true })
+		t.TextYAlignment = Enum.TextYAlignment.Top
+	end
+	if info.checking then
+		line("Hold on a moment while we get the league's list. You'll be let in by yourself if you're on it.", 78, 120, C.text)
+	else
+		line("Team owners, coaches, players and everyone signed up for the draft can go in.", 76, 58, C.text)
+		line("To sign up, open the FBL Front Office game and press Sign up. You'll be let in when you come back. Just signed up? Press Check again.", 136, 62, C.muted)
+	end
+	button(f, "Check again", 24, h - 66, 330, 46, C.accent, function()
+		ask("door")
+	end)
+	button(f, "Close", 366, h - 66, w - 390, 46, C.light, closeNotice)
+end
+
 function Me.set(newState: any)
 	state = newState
 	local id = Players.LocalPlayer.UserId

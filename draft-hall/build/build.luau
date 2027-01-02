@@ -75,10 +75,45 @@ fs.writeFile(`{out}/FBL Draft Hall.rbxm`, roblox.serializeModel((function()
 end)()))
 hall.Name, shared.Name, server.Name = "DraftHall", "DraftHall", "DraftHall"
 
+-- The league's admin commands (Adonis), exported from the league server with its admin list. Changed here: it gets its own
+-- saved data, and two powers a public place shouldn't have are off.
+local function commands()
+	local keyFile = "admin/datastore-key.txt"
+	if not fs.isFile(keyFile) then
+		local key = ""
+		for _ = 1, 3 do
+			key ..= string.gsub(require("@lune/serde").hash("sha256", `{key}{os.clock()}{math.random()}{math.random()}`), "%W", "")
+		end
+		fs.writeFile(keyFile, string.sub(key, 1, 64))
+		print("made a new data key for the admin commands")
+	end
+	local adonis
+	for _, root in roblox.deserializeModel(fs.readFile("admin/League admin system.rbxm")) do
+		adonis = root:FindFirstChild("Adonis_Loader") or adonis
+	end
+	local settings = adonis.Config.Settings
+	local text = settings.Source
+	for from, to in {
+		["PUT_A_NEW_PRIVATE_KEY_HERE"] = fs.readFile(keyFile),
+		["settings.CreatorPowers = true"] = "settings.CreatorPowers = false",
+		["settings.CodeExecution = true"] = "settings.CodeExecution = false",
+	} do
+		local i, j = string.find(text, from, 1, true)
+		assert(i and j and not string.find(text, from, j + 1, true), `the admin settings should have this once: {from}`)
+		text = string.sub(text, 1, i - 1) .. to .. string.sub(text, j + 1)
+	end
+	luau.compile(text)
+	settings.Source = text
+	script("ModuleScript", "Server-DraftHall", "admin/Server-DraftHall.luau", adonis.Config.Plugins)
+	adonis.Loader.Dropper.Disabled = false
+	return adonis
+end
+
 local game = Instance.new("DataModel")
 hall.Parent = game:GetService("Workspace")
 shared.Parent = game:GetService("ReplicatedStorage")
 server.Parent = game:GetService("ServerScriptService")
+commands().Parent = game:GetService("ServerScriptService")
 local workspace = game:GetService("Workspace")
 workspace.StreamingEnabled = false -- the whole hall is one room; everything is always in view
 game:GetService("Players").CharacterAutoLoads = true

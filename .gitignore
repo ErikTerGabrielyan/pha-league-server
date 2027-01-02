@@ -4,3 +4,6 @@ data/
 *.sqlite
 exports/
 dist/
+
+# The draft hall admin commands save their data with this key. It is in every built hall file, never in git.
+draft-hall/admin/datastore-key.txt

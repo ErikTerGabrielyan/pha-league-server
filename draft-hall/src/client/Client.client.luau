@@ -97,6 +97,20 @@ local function checkLogos()
 	end)
 end
 
+-- The controls appear as soon as the server says who this is. It can say so again later, when it finds out more.
+local ready, myRole = false, "viewer"
+local function setRole(role: string)
+	myRole = role
+	if ready then
+		DraftRoom.admin = role == "admin"
+		Panel.start(hud, role, addButton)
+		if state.draft and state.rosters and state.prospects and state.screen then
+			Panel.set(state)
+			DraftRoom.set(state)
+		end
+	end
+end
+
 local function onState(channel: string, data: any)
 	if channel == "moment" then
 		if data.name == "pickIn" then
@@ -137,6 +151,8 @@ local function onState(channel: string, data: any)
 				Effects.trade(to.team)
 				Effects.toast(hud, `Trade: pick {data.data.overall} goes to the {to.team.Nick}`, Util.block(to.team))
 			end
+		elseif data.name == "door" then
+			Me.door(data.data)
 		elseif data.name == "timeUp" then
 			Effects.timeUp()
 		elseif data.name == "tell" then
@@ -152,6 +168,10 @@ local function onState(channel: string, data: any)
 		end
 		return
 	end
+	if channel == "role" then
+		setRole(data)
+		return
+	end
 	state[channel] = data
 	if not (state.draft and state.rosters and state.prospects and state.screen) then
 		return
@@ -159,6 +179,10 @@ local function onState(channel: string, data: any)
 	if channel == "calls" then
 		Screens.calls(state)
 		DraftRoom.calls()
+		return
+	end
+	if channel == "doors" then
+		Panel.set(state)
 		return
 	end
 	if channel == "choices" then
@@ -223,10 +247,18 @@ Shared.ChildAdded:Connect(function(child)
 	end
 end)
 
-local ok, _, role = pcall(function()
-	return ActionFunction:InvokeServer("hello")
-end)
-local myRole = if ok and role then role else "viewer"
+for _ = 1, 5 do -- one lost answer shouldn't cost anyone the whole night
+	local sent, ok, role = pcall(function()
+		return ActionFunction:InvokeServer("hello")
+	end)
+	if sent and ok then
+		if myRole == "viewer" then
+			myRole = role
+		end
+		break
+	end
+	task.wait(1)
+end
 DraftRoom.admin = myRole == "admin"
 DraftRoom.start(hud, addButton)
 Me.start(hud, addButton, function(text, color)
@@ -239,7 +271,8 @@ end)
 ScreenView.start(hud, addButton, function(text, color)
 	Effects.toast(hud, text, color)
 end)
-Panel.start(hud, myRole, addButton)
+ready = true
+setRole(myRole)
 if state.draft and state.rosters and state.prospects and state.screen then
 	Panel.set(state)
 	DraftRoom.set(state)

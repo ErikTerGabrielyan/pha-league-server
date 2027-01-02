@@ -26,6 +26,10 @@ return {
 		AdminRank = 255 :: number?,
 		HostRank = nil :: number?,
 
+		-- The league's admin commands (Adonis) are in this place too, with the league's own admin list. Anyone with at least
+		-- this level there is a draft admin as well: 100 = moderator, 200 = admin, 300 = head admin. nil = keep them apart.
+		CommandLevel = 200 :: number?,
+
 		-- Team owners get the draft room: scout players any time, and pick while their team is on the clock.
 		-- Owners come from the league server once it's connected, plus anyone listed in Teams.
 		OwnersCanPick = true,
@@ -33,6 +37,22 @@ return {
 		-- Whoever owns the place, or tests it in Studio, is an admin.
 		PlaceOwnerIsAdmin = true,
 		StudioIsAdmin = true,
+	},
+
+	-- The invisible door at the top of the stairs. Owners, coaches, players, everyone who can be drafted (signed up or on
+	-- the board), admins and the staff below walk through; anyone else stays there and is told how to sign up. Admins can
+	-- switch it off or let in a guest on the panel's Doors tab.
+	Doors = {
+		Enabled = true,
+		-- League staff: this rank or higher in Access.GroupId, and the league's Board of Directors by user ID.
+		StaffRank = 11 :: number?,
+		Staff = {
+			22786522, 211297549, 32740509, 15374770, 14694971, 49952478, 14094651, 67934072, 26400141, 23577805, 19660758, 91907723,
+			41779642, 39966962,
+		},
+		-- If the league server can't be reached when a server starts, everyone may walk in after this many seconds, so a
+		-- draft is never locked out. If it goes away later, the last list it sent is used.
+		OpenAfterSeconds = 30,
 	},
 
 	Draft = {
