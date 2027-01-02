@@ -610,7 +610,7 @@ local function viewBanner(step: string, middle: Vector3)
 	if step == "down" then
 		view(middle + Vector3.new(3, 4, 17), middle + Vector3.new(0, 4, -3))
 	else
-		view(middle + Vector3.new(1.5, 5, 6.5), middle + Vector3.new(0, 4.5, -3.6), W + 2)
+		view(middle + Vector3.new(1.5, 5, 6.5), middle + Vector3.new(0, 4.5, -3.6), W + 4)
 	end
 end
 
