@@ -172,3 +172,5 @@ Made-up transactions sent to Discord, to see how they look and that the game rea
 
 Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.
 - `/sign`, `/release`, `/trade`, `/roster` work as before and show up in the hub at once.
+
+Free agency after the draft and waivers for late joiners add `freeAgency` to the view and the `waiver_claim` and `waiver_unclaim` actions: see [FREE-AGENCY.md](FREE-AGENCY.md).

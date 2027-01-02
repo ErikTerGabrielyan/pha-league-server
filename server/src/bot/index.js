@@ -36,6 +36,7 @@ import { createReveals } from '../owner-reveal.js';
 import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.js';
 import { handleHistory } from './history-commands.js';
 import { handleSignups } from './signup-commands.js';
+import { freeAgencyAutocomplete, handleFreeAgency, handleFreeAgencyButton, handleWaivers, wireFreeAgency } from './free-agency-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
 import { handleGuides, refreshGuides } from './guides.js';
 import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
@@ -337,6 +338,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
         else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && interaction.commandName === 'reminders') await reminderAutocomplete(interaction, { office, league, db });
         else if (interaction.commandName === 'delete-season') await deleteSeasonAutocomplete(interaction, { seasonDelete });
+        else if (interaction.commandName === 'waivers' && office) await freeAgencyAutocomplete(interaction, { office });
         else if (interaction.commandName === 'portal') await portalBot?.autocomplete(interaction);
         else if (interaction.commandName === 'trade-block') await blockBot?.autocomplete(interaction);
         else if (office && (['gm', 'lfp'].includes(interaction.commandName) || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
@@ -374,6 +376,9 @@ export async function startBot({ linking, league, db, office, backups = null, me
         const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
         return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
       });
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('fa:') && office) {
+      return handleFreeAgencyButton(interaction, { office }).catch((err) => logger.error('[bot] free agency button failed', err));
     }
     if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
       return handleDeleteSeasonButton(interaction, { seasonDelete, portal, block }).catch((err) => logger.error('[bot] delete season button failed', err));
@@ -441,6 +446,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'writers' && settings) return await handleWriters(interaction, { writers, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
+      if (interaction.commandName === 'free-agency' && office) return await handleFreeAgency(interaction, { office });
+      if (interaction.commandName === 'waivers' && office) return await handleWaivers(interaction, { office, league });
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
       if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
       if (interaction.commandName === 'cap') {
@@ -454,7 +461,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
       if (leagueHandler) {
-        await leagueHandler(interaction, { linking, league, media, settings, guard });
+        await leagueHandler(interaction, { linking, league, media, settings, guard, office });
         office?.announce('transaction', { kind: 'staff' }); // posted already; the Transfer Portal and trade block still have to look
         return;
       }
@@ -480,6 +487,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     return startBot({ linking, league, db, office, backups, media, desk, writers, stars, portal, block, analytics, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, logos, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
+  if (office) wireFreeAgency(client, { office, league, linking, logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
   writers?.start(client, writerPosts(client, writers));

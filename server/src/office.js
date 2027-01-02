@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { LeagueError, TO_PLAY, notPlayedYet } from './league.js';
 import { JERSEYS, SPECIAL, jerseysFor, whyNot } from './kits.js';
 import { createSettings } from './settings.js';
+import { createFreeAgency } from './free-agency.js';
 import { openMinutes } from './arena-games.js';
 import { tally, unfair } from './season-balance.js';
 
@@ -133,6 +134,8 @@ export function createOffice(db, league, linking, opts = {}) {
     });
     return { team: t, ownerRobloxId: robloxUserId ? String(robloxUserId) : null, previous: before ? String(before) : null };
   }
+
+  const freeAgency = createFreeAgency({ db, league, assertCanManage, announce: emit, now });
 
   // ---------------------------------------------------------------- schedule
   const gameId = (season, home, away, at) => `S${season}-${home}-${away}-${Math.floor(at / 60000).toString(36)}`.slice(0, 32);
@@ -523,6 +526,7 @@ export function createOffice(db, league, linking, opts = {}) {
     const { number: season } = await league.currentSeason();
     const onTeam = await league.teamOf(link);
     if (onTeam) throw new LeagueError('on_team', `${link.robloxUsername} is already on ${onTeam.code}.`);
+    await freeAgency.assertCanSign(rid, link.robloxUsername);
     await expireOld();
     if (await db('offers').where({ kind: 'sign', to_player: rid, from_team: t.code, status: 'pending' }).first()) {
       throw new LeagueError('duplicate', `${t.name} already has an offer out to ${link.robloxUsername}.`);
@@ -733,6 +737,7 @@ export function createOffice(db, league, linking, opts = {}) {
       throw new LeagueError('not_on_team', 'A player in this trade has already moved, so it can no longer go through.');
     };
     if (o.kind === 'sign') {
+      await freeAgency.assertCanSign(o.to_player, p.name);
       const result = await league.sign({ player: p.name, robloxUserId: o.to_player, team: o.from_team, stars: p.stars, role: p.role, allowUnrated: true, release: p.release, by: `offer:${o.id}` }).catch(async (err) => {
         if (err.code !== 'over_cap') throw err;
         // The team's stars changed since the offer. The team hears about it once, and the player isn't told the details.
@@ -869,7 +874,8 @@ export function createOffice(db, league, linking, opts = {}) {
     const onTeams = new Set(spots.map((r) => r.roblox_user_id).filter(Boolean));
     const byName = new Set(spots.filter((r) => !r.roblox_user_id).map((r) => r.player_key)); // signed before anybody knew their ID
     const mains = await db('account_links').where({ link_type: 'main' }).select('roblox_user_id', 'roblox_username', 'linked_at');
-    return mains.filter((m) => !onTeams.has(String(m.roblox_user_id)) && !byName.has(String(m.roblox_username).trim().toLowerCase())).map((m) => ({ robloxUserId: String(m.roblox_user_id), name: m.roblox_username, linkedAt: n(m.linked_at) }));
+    const free = mains.filter((m) => !onTeams.has(String(m.roblox_user_id)) && !byName.has(String(m.roblox_username).trim().toLowerCase())).map((m) => ({ robloxUserId: String(m.roblox_user_id), name: m.roblox_username, linkedAt: n(m.linked_at) }));
+    return freeAgency.signable(free); // without people on waivers
   }
 
   async function recentTransactions(limit = 20) {
@@ -880,6 +886,7 @@ export function createOffice(db, league, linking, opts = {}) {
 
   return {
     events,
+    freeAgency,
     announce: emit,
     announceFinal,
     assertCanManage,

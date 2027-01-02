@@ -69,6 +69,7 @@ export const GUIDES = {
         '## Commands for owners and coaches',
         `These work in ${t.bot} too, and most are also in the Hub.`,
         `${t.cmd('gm sign')}  Offer a free agent a contract`,
+        `${t.cmd('gm claim')}  Claim a player who joined after the draft`,
         `${t.cmd('gm trade')}  Offer another team a trade`,
         `${t.cmd('gm offers')}  Answer or take back offers`,
         `${t.cmd('gm release')}  Release a player`,

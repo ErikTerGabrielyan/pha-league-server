@@ -173,6 +173,7 @@ export function createPortal({ db, league, office, linking, stars, stats, now = 
     const spot = await spotOf(season, link.robloxUserId);
     if (spot) throw new LeagueError('on_team', `This is for free agents, and you're on ${spot.team}.`);
     if ((await office.teamsManagedBy({ robloxUserId: link.robloxUserId })).length) throw new LeagueError('on_team', 'This is for free agents, and you run a team.');
+    await office.freeAgency?.assertNotLate(link.robloxUserId);
     return link;
   }
   /** Who may have a post of this kind at all, whenever their last one was. */

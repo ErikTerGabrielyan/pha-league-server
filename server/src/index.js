@@ -82,6 +82,7 @@ app.listen(config.port, () => {
 });
 
 backups.startDaily();
+office.freeAgency.start();
 
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');

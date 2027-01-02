@@ -72,7 +72,8 @@ export const commandDefinitions = [
         .addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' })
     )
     .addStringOption((o) => o.setName('release').setDescription('Who the team releases if this would put it over the star cap').setAutocomplete(true))
-    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
+    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap'))
+    .addBooleanOption((o) => o.setName('skip_waivers').setDescription('Sign somebody who joined after the draft and is on waivers')),
 
   new SlashCommandBuilder()
     .setName('release')
@@ -247,6 +248,16 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('role').setDescription('Default: player').addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' }))
         .addStringOption(myTeamOption)
     )
+    .addSubcommand((s) =>
+      s
+        .setName('claim')
+        .setDescription('Claim a player who is on waivers. Only your team sees it')
+        .addStringOption((o) => o.setName('player').setDescription('Who you want').setRequired(true).setAutocomplete(true))
+        .addIntegerOption((o) => o.setName('choice').setDescription('1 = the player you want most (default: after your other claims)').setMinValue(1).setMaxValue(25))
+        .addStringOption((o) => o.setName('release').setDescription('Who to release if you need the cap room').setAutocomplete(true))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) => s.setName('claims').setDescription('See your waiver claims, or take one back').addStringOption(myTeamOption))
     .addSubcommand((s) =>
       s
         .setName('trade')
@@ -536,6 +547,30 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' }, { name: 'Only players who signed up', value: 'signups' })),
+
+  new SlashCommandBuilder()
+    .setName('free-agency')
+    .setDescription('Staff: release everyone who was not drafted into free agency')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('open').setDescription('After the draft: see who would be released, then press the button'))
+    .addSubcommand((s) => s.setName('status').setDescription('Is free agency open, and who is on waivers'))
+    .addSubcommand((s) => s.setName('close').setDescription('Undo it, if you opened it too early')),
+
+  new SlashCommandBuilder()
+    .setName('waivers')
+    .setDescription('Players who joined after the draft')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('list').setDescription('Who is on waivers, and the order teams pick in'))
+    .addSubcommand((s) => s.setName('open').setDescription('Staff: let teams put in claims now. It happens by itself in the waiver week'))
+    .addSubcommand((s) =>
+      s
+        .setName('settings')
+        .setDescription('Staff: change the week claims open and how long they stay open')
+        .addIntegerOption((o) => o.setName('week').setDescription('Week of the season').setMinValue(1).setMaxValue(52))
+        .addIntegerOption((o) => o.setName('hours').setDescription('How long teams have to claim a player').setMinValue(1).setMaxValue(336))
+    )
+    .addSubcommand((s) => s.setName('clear').setDescription('Staff: let a player skip waivers and sign anywhere').addStringOption((o) => o.setName('player').setDescription('Who').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
     .setName('history')
