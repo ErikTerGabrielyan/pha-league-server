@@ -1,0 +1,104 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px;  display: flex; flex-direction: column; }
+  .topbar { height: 110px; flex: none; }
+  .brand .ball, .brand img, .brand svg { width: 78px; height: 78px; }
+  .brand .kind { font-size: 46px; }
+  .topbar .ctx { font-size: 42px; }
+  .stage { position: relative; height: 850px; overflow: hidden; flex: none; }
+  .slab { position: absolute; inset: 0; background: var(--c); clip-path: polygon(61% 0, 100% 0, 100% 100%, 49% 100%); }
+  .edge { position: absolute; inset: 0; background: var(--a); clip-path: polygon(59.6% 0, 61% 0, 49% 100%, 47.6% 100%); }
+  .crest { position: absolute; right: -90px; top: -60px; width: 860px; height: 860px; opacity: .22; }
+  .crest img { width: 100%; height: 100%; object-fit: contain; }
+  .who { position: absolute; right: 6px; top: 30px; width: 740px; height: 820px; display: flex; justify-content: center; align-items: flex-start; }
+  .who img { height: 860px; max-width: 740px; object-fit: contain; object-position: top; filter: drop-shadow(0 20px 26px rgba(0,0,0,.45)); }
+  .left { position: absolute; left: 56px; top: 26px; width: 820px; }
+  .team { display: flex; align-items: center; gap: 24px; }
+  .team .mark { width: 190px; height: 190px; }
+  .team .mark img { width: 100%; height: 100%; object-fit: contain; }
+  .team .city { font: 700 46px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+  .team .nick { margin-top: 6px; font: 900 104px/.95 "Shoulders"; text-transform: uppercase; white-space: nowrap; }
+  .id { margin-top: 6px; display: flex; align-items: center; gap: 24px; height: 180px; }
+  .id .face { width: 160px; height: 160px; background: var(--c); overflow: hidden; }
+  .id .face img { width: 100%; height: 100%; object-fit: cover; }
+  .name { font: 900 170px/1 "Shoulders"; white-space: nowrap; }
+  .career { margin-top: 14px; display: grid; grid-template-columns: 330px 330px; gap: 24px 20px; }
+  .career b { display: block; font: 900 92px/1 "Shoulders"; font-variant-numeric: tabular-nums; }
+  .career small { display: block; margin-top: 2px; font: 700 42px/1.05 "Barlow"; white-space: nowrap; }
+  .career i { display: block; font-style: normal; color: var(--volt); }
+  .won { height: 380px; flex: none; background: #141414; border-top: 8px solid var(--volt); display: flex; align-items: center; justify-content: space-evenly; padding: 0 20px; }
+  .t { text-align: center; flex: 1; }
+  .t img { height: 196px; width: 196px; object-fit: contain; }
+  .t b { display: block; font: 900 84px/.95 "Shoulders"; }
+  .t span { display: block; margin-top: 4px; font: 800 41px/1 "Barlow"; white-space: nowrap; }
+  .t.hof b { font-size: 66px; line-height: 80px; }
+  .hist { height: 280px; flex: none; background: var(--c); color: var(--ink); display: flex; align-items: center; justify-content: space-between; padding: 0 56px; }
+  .hist h2 { font: 900 92px/.95 "Shoulders"; text-transform: uppercase; }
+  .big { display: flex; gap: 64px; text-align: center; }
+  .big b { display: block; font: 900 150px/.95 "Shoulders"; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big small { display: block; margin-top: 6px; font: 800 44px/1 "Barlow"; }
+  .past { height: 380px; flex: none; display: flex; align-items: center; gap: 60px; padding: 0 56px; }
+  .cups { display: flex; gap: 6px; flex: none; }
+  .cups div { text-align: center; font: 900 62px/1 "Shoulders"; }
+  .cups img { display: block; height: 230px; width: var(--cw); object-fit: contain; margin-bottom: 8px; }
+  .facts { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 40px 30px; }
+  .facts small { display: block; font: 800 42px/1 "Barlow"; color: var(--volt); }
+  .facts div { font: 800 54px/1.1 "Barlow"; white-space: nowrap; min-width: 0; }
+  .facts span { display: block; height: 60px; line-height: 60px; }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script src="figure3d.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc, t = FBL.team(d, d.code), o = d.owner;
+const fit = (text, px, room, k = 0.5) => Math.min(px, Math.floor(room / (String(text).length * k)));
+const num = (n) => Number(n).toLocaleString("en-US");
+const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const crest = t.logoUrl ? `<img src="${E(t.logoUrl)}">` : "";
+const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a.at(-1)}` : a[0]);
+const w = FBL.wash(t), rim = [FBL.accent(t), t.secondary, t.primary].find((x) => x && x.toLowerCase() !== w.toLowerCase()) ?? "#fff";
+// What this owner already is to this team, in one line.
+const past = o.here.length ? `Played here in ${o.here.length > 5 ? `${o.here.length} seasons` : `${o.here.length === 1 ? "Season" : "Seasons"} ${list(o.here)}`}` : d.franchise ? "" : "New franchise, first season";
+const five = o.trophies.slice(0, 5);
+const short = (s) => (s.length <= 4 ? s.map((x) => `S${x}`).join(", ") : `Latest: S${s.at(-1)}`);
+const draw = (pic) => {
+  const f = d.franchise;
+  const big = f ? [[f.titles.length, f.titles.length === 1 ? "Championship" : "Championships"], [f.finals, "Finals"], ...(f.record ? [[`${f.record.w}-${f.record.l}`, "All-time record"]] : [])].filter(([v]) => v) : [];
+  const cups = f ? f.titles.slice(-4) : [];
+  const facts = f ? [
+    f.best && ["Best season", `${f.best.w}-${f.best.l} in Season ${f.best.s}`],
+    ...f.leaders.slice(0, f.hof.length ? 2 : 3).map((l) => [`${l.label} leader`, `${l.name}, ${num(l.value)}`]),
+    f.hof.length && ["Hall of Fame", `${f.hof.slice(0, 2).join(", ")}${f.hof.length > 2 ? ` and ${f.hof.length - 2} more` : ""}`],
+  ].filter(Boolean) : [];
+  document.getElementById("card").innerHTML = `
+  <div class="topbar"><div class="brand">${FBL.logo(78)}<span class="sep"></span><span class="kind">New Owner</span></div><div class="ctx">${E(d.stage)}</div></div>
+  <div class="stage" style="--c:${w};--a:${rim}">
+    <div class="slab"></div><div class="edge"></div><div class="crest">${crest}</div>
+    <div class="who">${pic ? `<img data-trim src="${E(pic)}">` : ""}</div>
+    <div class="left">
+      <div class="team"><div class="mark">${crest || FBL.badge(t, 190)}</div><div><div class="city">${E(t.city || "")}</div><div class="nick" style="font-size:${fit(t.nick || t.name, 104, 560)}px">${E(t.nick || t.name)}</div></div></div>
+      <div class="id">${d.face ? `<div class="face"><img src="${E(d.face)}"></div>` : ""}<div class="name">${E(o.name)}</div></div>
+      <div class="career">${o.career.map((c) => `<div><b>${num(c.value)}</b><small>${E(c.label)}${c.rank && c.rank <= 25 ? `<i>${nth(c.rank)} all-time</i>` : ""}</small></div>`).join("")}</div>
+    </div>
+  </div>
+  ${five.length ? `<div class="won">${five.map((x) => `<div class="t ${x.seasons.length ? "" : "hof"}"><img src="../assets/trophies/${x.icon}.webp">${x.seasons.length ? `<b>${x.seasons.length}x</b><span>${E(x.label)}</span>` : `<b>Hall</b><span>of Fame</span>`}</div>`).join("")}</div>` : ""}
+  ${f ? `<div class="hist" style="--c:${w};--ink:${FBL.ink(w)}"><h2>Team<br>history</h2>
+    <div class="big">${big.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join("")}</div></div>
+    <div class="past" style="--cw:${cups.length > 3 ? 156 : 200}px">${cups.length ? `<div class="cups">${cups.map((c) => `<div><img src="../assets/trophies/champion.webp">S${c.s}</div>`).join("")}</div>` : ""}
+    <div class="facts">${facts.map(([k, v]) => `<div><small>${E(k)}</small><span style="font-size:${fit(v, 54, cups.length ? (1380 - cups.length * (cups.length > 3 ? 162 : 206)) / 2 : 720, 0.44)}px">${E(v)}</span></div>`).join("")}</div></div>` : ""}`;
+  // Usernames run to 20 characters: measured with the real font, then shrunk to stay clear of the player.
+  document.fonts.load('900 170px "Shoulders"').then(() => {
+    const el = document.querySelector(".name"), room = d.face ? 590 : 770;
+    if (el.offsetWidth > room) el.style.fontSize = `${Math.floor((170 * room) / el.offsetWidth)}px`;
+    FBL.ready();
+  });
+};
+(async () => {
+  let pic = d.avatar;
+  // Nobody has captured this owner in uniform yet: a faceless player in the kit. The card goes up even if that fails.
+  try { pic ||= await figure3d({ kit: d.kit, primary: FBL.wash(t), gk: false, toRight: false }); } catch (e) { console.warn(e); }
+  draw(pic);
+})();
+</script></body></html>
