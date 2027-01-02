@@ -2,6 +2,7 @@
 // Every arena and facility server reports itself every 20 seconds (POST /v1/venues/beat); the hub shows the list.
 // Full contract: docs/VENUES-API.md.
 import crypto from 'node:crypto';
+import { robloxLogo } from './default-logos.js';
 import { LeagueError } from './league.js';
 
 export const STATUSES = ['private', 'scrim', 'open']; // the team only | anyone on a league team too | everyone
@@ -142,7 +143,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     }
     passes.get(String(user))?.delete(f.team); // they have arrived
     const t = await teamRow(f.team);
-    return { id: t.code, name: t.name, color: t.primary_color ?? null, color2: t.secondary_color ?? null };
+    return { id: t.code, name: t.name, color: t.primary_color ?? null, color2: t.secondary_color ?? null, logo: robloxLogo(t) };
   }
 
   /** One server's report. A facility hears back who may stay and who may use its commands. */

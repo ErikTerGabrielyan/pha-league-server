@@ -148,7 +148,7 @@ local function setTeam(t)
 	task.spawn(function() -- the team's own arena round the same field, when it has one (facility/arenas)
 		local arenas = game:GetService("ServerScriptService"):FindFirstChild("HomeArenas")
 		local key = arenas and franchise(t.name)
-		if key then require(arenas).load(key) end
+		if key then require(arenas).load(key, t.logo) end
 	end)
 	task.spawn(function()
 		for _ = 1, 60 do

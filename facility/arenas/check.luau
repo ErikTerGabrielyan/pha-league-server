@@ -5,12 +5,12 @@ local fakeI={new=r.Instance.new}
 -- WaitForChild doesn't exist here: same as FindFirstChild
 r.implementMethod("Instance","WaitForChild",function(s,n) return assert(s:FindFirstChild(n),n) end)
 local src=g:GetService("ServerScriptService").HomeArenas.Source
-local M=luau.load(src,{environment={game=g,workspace=ws,Instance=fakeI,Enum=r.Enum,ipairs=ipairs,pairs=pairs,table=table,setmetatable=setmetatable},injectGlobals=false})()
+local M=luau.load(src,{environment={game=g,workspace=ws,Instance=fakeI,Enum=r.Enum,ipairs=ipairs,pairs=pairs,table=table,string=string,tostring=tostring,setmetatable=setmetatable},injectGlobals=false})()
 local function snap() local t={} for _,c in W:GetDescendants() do local k=c:GetFullName()..c.ClassName if c:IsA("BasePart") then k..=tostring(c.CFrame)..tostring(c.Size)..tostring(c.Color) end t[k]=(t[k] or 0)+1 end return t end
 local function cmp(x,y) local n=0 for k,v in x do if y[k]~=v then n+=1 if n<4 then print("  differs",k) end end end return n end
 local function core() local S=W.Main.Stadium local t={} local function add(i) for _,c in i:GetDescendants() do if c:IsA("BasePart") then t[c:GetFullName()..tostring(c.CFrame)..tostring(c.Size)..tostring(c.CanCollide)..tostring(c.Material)]=(t[c:GetFullName()] or 0)+1 end end end
  for _,n in {"StadiumMidLine","StadiumColours","TeamBench_Home","TeamBench_Away","Videoboards","FieldInvisibleWalls"} do add(S[n]) end add(S.LowerBowl.FanBarrier) add(S.LowerBowl.RibbonBoard) add(S.LowerBowl.FrontRailing) for _,n in {"Posts","Detectors","ShotclockParts","ladderBlocks"} do add(W[n]) end add(W.Main.Spawns) for _,c in S:GetChildren() do if c:IsA("BasePart") then t["S"..c.ClassName..tostring(c.CFrame)..tostring(c.Size)..tostring(c.CanCollide)..tostring(c.Material)]=1 end end return t end
-local s0,c0=snap(),core() print("load",M.load(a[2])) local c1=core() print("core changed by the swap:",cmp(c0,c1),cmp(c1,c0))
+local s0,c0=snap(),core() print("load",M.load(a[2],a[3])) do local n,l=0,0 for _,g in W.Main.Stadium:GetDescendants() do if g.Name=="TeamLogo" then n+=1 end if g.Name=="TeamLetter" and g.Visible then l+=1 end end print("logo spots",n,"showing a letter instead",l) end local c1=core() print("core changed by the swap:",cmp(c0,c1),cmp(c1,c0))
 local vis,all=0,0 for _,c in W.Main:GetDescendants() do if c:IsA("BasePart") then all+=1 end end print("parts in Main now",all)
 -- nothing of the arena may be solid inside the playing space, goals or team boxes included
 local X,Y,Z=-262.8,821.4,114.5 local bad,solid=0,{}

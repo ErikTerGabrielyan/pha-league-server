@@ -109,7 +109,7 @@ test('a server learns its team from the hub visit, and keeps it', async () => {
   assert.equal((await post('/v1/venues/claim', { psid: 'room-1', user: '999' })).status, 403);
   await enter('100');
   const c = await post('/v1/venues/claim', { psid: 'room-1', user: '100' });
-  assert.deepEqual([c.id, c.name, c.color], ['DCP', 'DC Phantoms', '#6A2BE0']);
+  assert.deepEqual([c.id, c.name, c.color, c.logo], ['DCP', 'DC Phantoms', '#6A2BE0', null]);
   await enter('400', 'NYH');
   assert.equal((await post('/v1/venues/claim', { psid: 'room-1', user: '400' })).id, 'DCP');
   assert.equal((await post('/v1/venues/claim', { psid: '', user: '100' })).status, 400);
