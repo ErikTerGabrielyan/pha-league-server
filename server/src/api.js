@@ -219,6 +219,22 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     }));
   }
 
+  // ---- Scheduled games in the arena (contract in docs/ARENA-API.md) ----
+  if (hub?.arenaGames) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req.body ?? {}));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.post('/arena/games', answer(() => hub.arenaGames.list()));
+    v1.post('/arena/game', answer((b) => hub.arenaGames.game(b.gameId)));
+    v1.post('/arena/enter', answer((b) => hub.arenaGames.enter({ gameId: b.gameId, place: b.place, staff: b.staff === true })));
+    v1.post('/arena/claim', answer((b) => hub.arenaGames.claim({ psid: b.psid })));
+    v1.post('/arena/time', answer((b) => hub.arenaGames.time({ ...b, staff: b.staff === true })));
+  }
+
   // ---- Draft hall (contract in docs/DRAFT-API.md) ----
   if (draft) {
     const route = (fn) => async (req, res, next) => {

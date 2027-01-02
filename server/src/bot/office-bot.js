@@ -5,6 +5,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { offerEnded } from '../office.js';
+import { setOpenMinutes } from '../arena-games.js';
 import { moveOf, postMove, postSignup, tradeMoves } from './move-bars.js';
 import { syncTeamRoles } from './team-roles.js';
 import { quietHere } from './channel-guard.js';
@@ -360,7 +361,7 @@ const timeForm = (id) =>
     .setTitle('Offer another time')
     .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('when').setLabel('New time, in Eastern time').setPlaceholder('2027-02-06 8:30 pm').setStyle(TextInputStyle.Short).setMaxLength(30).setRequired(true)));
 
-export async function handleSchedule(interaction, { office, league, guard = null }) {
+export async function handleSchedule(interaction, { office, league, guard = null, settings = null }) {
   const sub = interaction.options.getSubcommand();
   try {
     if (sub === 'list') {
@@ -375,6 +376,11 @@ export async function handleSchedule(interaction, { office, league, guard = null
     }
     if (!isStaff(interaction)) {
       return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can change the schedule here. Teams can ask to move a game in the Front Office.`, flags: MessageFlags.Ephemeral });
+    }
+    if (sub === 'join-opens') {
+      const minutes = interaction.options.getInteger('minutes', true);
+      await setOpenMinutes(settings, minutes);
+      return interaction.reply({ content: `Each game's arena now opens ${minutes} minutes before game time. Staff can go in any time.`, flags: MessageFlags.Ephemeral });
     }
     const actor = { discordUserId: interaction.user.id, staff: true };
     let game;

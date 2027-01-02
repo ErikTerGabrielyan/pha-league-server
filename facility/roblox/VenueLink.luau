@@ -66,11 +66,14 @@ local function gameNow()
 	end
 	local home, away = name("Home"), name("Away")
 	local live = setup:GetAttribute("LeagueState") == "live"
+	local id = setup:GetAttribute("ScheduleGameId") or "" -- the schedule's own ID, "" for a game set up by hand
 	if not live and (home == "" or away == "") then return nil end
 	local d = _G.GameDirector
 	local period = d and d.period or 0
 	return {
 		live = live, home = home, away = away,
+		scheduleId = id ~= "" and id or nil,
+		reserved = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 and not workspace:GetAttribute("TeamFacility") or nil, -- a game's own server: joined by its game, never by JobId
 		scrimmage = setup:GetAttribute("Scrimmage") == true or setup:GetAttribute("Season") == "Scrimmage",
 		homeScore = sb.HomeScore.Value, awayScore = sb.AwayScore.Value,
 		clock = live and (period >= 3 and "Overtime" or period == 2 and "2nd half" or period == 1 and "1st half") or "",

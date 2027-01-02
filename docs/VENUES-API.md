@@ -2,6 +2,8 @@
 
 Which servers are open right now, who is in them, and who may go into a team's own facility. Same address, `X-FBL-Game-Key` header and error format as [HUB-API.md](HUB-API.md). Only a place's server script may call these.
 
+Scheduled games have their own servers and routes: [ARENA-API.md](ARENA-API.md).
+
 Nothing here touches standings, the schedule or the media bot: it only lists servers. Everything played in a facility is marked as a scrimmage.
 
 ## How a facility works

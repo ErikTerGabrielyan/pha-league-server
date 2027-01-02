@@ -395,6 +395,17 @@ export async function migrate(knex) {
     });
   }
 
+  // The Roblox server each scheduled game is played in (src/arena-games.js). One for each game and place, made once.
+  if (!(await s.hasTable('arena_servers'))) {
+    await s.createTable('arena_servers', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.string('place', 20).notNullable();
+      t.string('server_id', 64).notNullable().unique();
+      t.bigInteger('created_at').notNullable();
+      t.primary(['game_id', 'place']);
+    });
+  }
+
   // The position a player says they prefer, set in the draft hall.
   if (!(await s.hasTable('player_positions'))) {
     await s.createTable('player_positions', (t) => {
