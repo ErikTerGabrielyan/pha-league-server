@@ -104,6 +104,23 @@ The hub (`featured` in `GET /v1/hub`) and the website (`featured` in `GET /publi
   "image": "/media/game-of-the-week.png" }   // on this server, public
 ```
 
+### New owners
+
+`/owner-reveal` announces new team owners one at a time (`server/src/owner-reveal.js`). `add` lines one up and shows staff the graphics in
+private. **Reveal now** under that preview posts them in #franchise-owners (or the channel from `/owner-reveal channel`) and only then
+makes the person the team's owner and gives them its role. `/team-owner` shows the new owner in Discord and the hub right away, so don't
+use it first if the reveal should be a surprise.
+
+- `owner.png`: the owner in the team's home kit, career numbers with all-time ranks, and up to five trophies.
+- `franchise.png`: titles, Finals, all-time record, awards and all-time leaders. A team without a past season has none.
+
+Everything comes from `GET /public/league`. Test seasons don't count, and a renamed team keeps the history from its old names. Seasons with no
+saved win-loss record are named on the graphic. There are no title rosters for Seasons 28 and 29, so those titles count only for the champion's
+owner and for the Finals MVP who played for them; for anyone else on those teams, the preview tells staff it was left out.
+
+The owner's picture is `uniforms/<TEAM>/<Roblox user id>-home-reveal.webp`, or else their normal one in uniform. Capture it as described
+under "Players in uniform", named `<TEAM>-<Roblox user id>-home-reveal-<black|white>.png`. Without either, a faceless player stands in beside their headshot.
+
 ### Storylines
 
 `server/src/storylines.js` works these out from saved games, with no AI: win and losing streaks, streaks ended, upsets, first wins,

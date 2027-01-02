@@ -1,0 +1,81 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; height: 900px; display: flex; flex-direction: column; }
+  .stage { position: relative; flex: 1; overflow: hidden; }
+  .slab { position: absolute; inset: 0; background: var(--c); clip-path: polygon(60% 0, 100% 0, 100% 100%, 48% 100%); }
+  .edge { position: absolute; inset: 0; background: var(--a); clip-path: polygon(58.6% 0, 60% 0, 48% 100%, 46.6% 100%); }
+  .crest { position: absolute; right: -90px; top: -110px; width: 860px; height: 860px; display: grid; place-items: center; opacity: .22; }
+  .crest img { width: 100%; height: 100%; object-fit: contain; }
+  .who { position: absolute; right: 10px; top: 26px; width: 740px; height: 790px; display: flex; justify-content: center; align-items: flex-start; }
+  .who img { height: 790px; max-width: 760px; object-fit: contain; object-position: top; filter: drop-shadow(0 20px 26px rgba(0,0,0,.45)); }
+  .left { position: absolute; left: 56px; top: 34px; width: 800px; }
+  .team { display: flex; align-items: center; gap: 24px; }
+  .team .mark { width: 160px; height: 160px; }
+  .team .mark img { width: 100%; height: 100%; object-fit: contain; }
+  .team .city { font: 600 34px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+  .team .nick { margin-top: 6px; font: 900 84px/.95 "Shoulders"; text-transform: uppercase; white-space: nowrap; }
+  .id { margin-top: 20px; display: flex; align-items: center; gap: 24px; height: 160px; }
+  .id .face { width: 150px; height: 150px; background: var(--c); overflow: hidden; }
+  .id .face img { width: 100%; height: 100%; object-fit: cover; }
+  .name { font: 900 150px/1 "Shoulders"; white-space: nowrap; }
+  .line { height: 38px; font: 700 30px/38px "Barlow"; color: var(--muted); }
+  .career { margin-top: 24px; display: flex; gap: 46px; }
+  .career b { display: block; font: 900 70px/1 "Shoulders"; font-variant-numeric: tabular-nums; }
+  .career small { display: block; margin-top: 4px; font: 700 26px/1.1 "Barlow"; color: var(--muted); white-space: nowrap; }
+  .career i { display: block; font-style: normal; color: var(--volt); }
+  .won { position: absolute; left: 0; right: 0; bottom: 0; height: 196px; background: #141414; border-top: 6px solid var(--volt); display: flex; align-items: center; justify-content: space-evenly; padding: 0 30px; }
+  .t { display: flex; align-items: center; gap: 12px; }
+  .t img { width: 158px; height: 158px; margin: 0 -18px; object-fit: contain; }
+  .t b { display: block; font: 900 64px/.95 "Shoulders"; }
+  .t b.w { font-size: 42px; }
+  .t span { display: block; margin-top: 4px; font: 800 26px/1.05 "Barlow"; }
+  .t small { display: block; margin-top: 5px; font: 600 23px/1.1 "Barlow"; color: var(--muted); }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script src="figure3d.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc, t = FBL.team(d, d.code), o = d.owner;
+const fit = (text, px, room, k = 0.5) => Math.min(px, Math.floor(room / (String(text).length * k)));
+const num = (n) => Number(n).toLocaleString("en-US");
+const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const crest = t.logoUrl ? `<img src="${E(t.logoUrl)}">` : "";
+const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a.at(-1)}` : a[0]);
+const w = FBL.wash(t), rim = [FBL.accent(t), t.secondary, t.primary].find((x) => x && x.toLowerCase() !== w.toLowerCase()) ?? "#fff";
+// What this owner already is to this team, in one line.
+const past = o.here.length ? `Played here in ${o.here.length > 5 ? `${o.here.length} seasons` : `${o.here.length === 1 ? "Season" : "Seasons"} ${list(o.here)}`}` : d.franchise ? "" : "New franchise, first season";
+const five = o.trophies.slice(0, 5);
+const short = (s) => (s.length <= 4 ? s.map((x) => `S${x}`).join(", ") : `Latest: S${s.at(-1)}`);
+const draw = (pic) => {
+  document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">New Owner</span></div>
+    <div class="ctx">${E(d.stage)}</div>
+  </div>
+  <div class="stage" style="--c:${w};--a:${rim}">
+    <div class="slab"></div><div class="edge"></div><div class="crest">${crest}</div>
+    <div class="who">${pic ? `<img data-trim src="${E(pic)}">` : ""}</div>
+    <div class="left">
+      <div class="team"><div class="mark">${crest || FBL.badge(t, 160)}</div><div><div class="city">${E(t.city || "")}</div><div class="nick" style="font-size:${fit(t.nick || t.name, 84, 540)}px">${E(t.nick || t.name)}</div></div></div>
+      <div class="id">${d.face ? `<div class="face"><img src="${E(d.face)}"></div>` : ""}<div class="name">${E(o.name)}</div></div>
+      <div class="line">${E(past)}</div>
+      ${o.career.length ? `<div class="career">${o.career.map((c) => `<div><b>${num(c.value)}</b><small>${E(c.label)}${c.rank && c.rank <= 25 ? `<i>${nth(c.rank)} all-time</i>` : ""}</small></div>`).join("")}</div>` : ""}
+    </div>
+    ${five.length ? `<div class="won">${five.map((x) => `<div class="t"><img src="../assets/trophies/${x.icon}.webp"><div>${x.seasons.length ? `<b>${x.seasons.length}x</b><span>${E(x.label)}</span><small>${short(x.seasons)}</small>` : `<b class="w">Hall<br>of Fame</b>${x.note ? `<small>${E(x.note)}</small>` : ""}`}</div></div>`).join("")}</div>` : ""}
+  </div>`;
+  // Usernames run to 20 characters: measured with the real font, then shrunk to stay clear of the player.
+  document.fonts.load('900 150px "Shoulders"').then(() => {
+    const el = document.querySelector(".name"), room = d.face ? 560 : 730;
+    if (el.offsetWidth > room) el.style.fontSize = `${Math.floor((150 * room) / el.offsetWidth)}px`;
+    FBL.ready();
+  });
+};
+(async () => {
+  let pic = d.avatar;
+  // Nobody has captured this owner in uniform yet: a faceless player in the kit. The card goes up even if that fails.
+  try { pic ||= await figure3d({ kit: d.kit, primary: FBL.wash(t), gk: false, toRight: false }); } catch (e) { console.warn(e); }
+  draw(pic);
+})();
+</script></body></html>

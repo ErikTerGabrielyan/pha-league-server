@@ -3,7 +3,7 @@
 
 Each picture is captured twice with nothing moved in between, once on pure black and once on pure white:
   <TEAM>-<Roblox user id>-<home|away>-<black|white>.png
-What differs between the two is the background. Writes media/assets/uniforms/<TEAM>/<Roblox user id>-<home|away>.webp.
+Add -reveal after home or away for the picture an owner reveal uses. What differs between the two is the background. Writes media/assets/uniforms/<TEAM>/<Roblox user id>-<home|away>.webp.
 
 Usage: python3 scripts/cut-captures.py <folder of captures> [output folder]      (needs: pip install pillow numpy)
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-NAME = re.compile(r"^([A-Z0-9]{2,5})-(\d+)-(home|away)-black\.png$")
+NAME = re.compile(r"^([A-Z0-9]{2,5})-(\d+)-(home|away(?:-reveal)?|home-reveal)-black\.png$")
 
 
 def cut(black, white, height=960):

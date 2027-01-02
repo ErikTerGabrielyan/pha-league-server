@@ -28,6 +28,8 @@ import { createSettings } from '../settings.js';
 import { handleStarVotes, mayRate } from './star-commands.js';
 import { createSignups } from '../signups.js';
 import { createHistory } from '../history.js';
+import { createReveals } from '../owner-reveal.js';
+import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.js';
 import { handleHistory } from './history-commands.js';
 import { handleSignups } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
@@ -242,6 +244,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
   const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
+  const reveals = db && league && office && media && settings ? createReveals({ db, league, office, media, settings, logger }) : null;
   const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, featured: desk?.featured, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
@@ -321,6 +324,9 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
       return handleDeleteSeasonButton(interaction, { seasonDelete, portal, block }).catch((err) => logger.error('[bot] delete season button failed', err));
     }
+    if (interaction.isButton() && interaction.customId.startsWith('reveal:') && reveals) {
+      return handleRevealButton(interaction, { reveals, league, linking, logger }).catch((err) => logger.error('[bot] owner reveal button failed', err));
+    }
     const posts = interaction.isButton() && interaction.customId.startsWith('portal:') ? portalBot : (interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('block:') ? blockBot : null;
     if (posts) {
       try {
@@ -385,6 +391,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
         return void office?.sweepOffers(); // some offers may fit now, or no longer
       }
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, league, linking });
+      if (interaction.commandName === 'owner-reveal') return await handleOwnerReveal(interaction, { reveals, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];

@@ -1,0 +1,69 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; height: 900px; display: flex; flex-direction: column; }
+  .stage { position: relative; flex: 1; overflow: hidden; }
+  .head { position: absolute; left: 0; right: 0; top: 0; height: 178px; background: var(--c); color: var(--ink); display: flex; align-items: center; padding: 0 56px; gap: 28px; }
+  .head .mark { width: 150px; height: 150px; }
+  .head .mark img { width: 100%; height: 100%; object-fit: contain; }
+  .head .city { font: 600 30px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; opacity: .85; }
+  .head .nick { margin-top: 4px; font: 900 88px/.95 "Shoulders"; text-transform: uppercase; }
+  .big { margin-left: auto; display: flex; gap: 52px; text-align: center; }
+  .big b { display: block; font: 900 80px/1 "Shoulders"; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big small { display: block; margin-top: 6px; font: 700 25px/1 "Barlow"; opacity: .9; }
+  .rafters { position: absolute; left: 56px; top: 178px; display: flex; gap: 18px; }
+  .ban { width: var(--bw); height: 400px; padding: 22px 12px 0; background: var(--c); color: var(--ink); text-align: center; clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 100%, 0 88%); border-top: 8px solid var(--volt); }
+  .ban img { height: 150px; }
+  .ban b { display: block; margin-top: 8px; font: 900 42px/1 "Shoulders"; }
+  .ban span { display: block; margin-top: 8px; font: 700 22px/1.15 "Barlow"; }
+  .ban i { display: block; margin-top: 8px; font: 800 22px/1.15 "Barlow"; font-style: normal; }
+  .hof { padding: 32px 0 0 22px; width: 260px; }
+  .hof div { margin-top: 10px; font: 800 30px/1.1 "Barlow"; }
+  .none { width: 860px; padding-top: 44px; }
+  .none b { display: block; font: 900 60px/1 "Shoulders"; }
+  .none span { display: block; margin-top: 12px; font: 600 28px/1.25 "Barlow"; color: var(--muted); }
+  h3 { font: 800 28px/1 "Barlow"; color: var(--volt); margin-bottom: 16px; }
+  .lead { position: absolute; left: 56px; bottom: 36px; width: 880px; display: flex; gap: 26px; }
+  .lead .l { min-width: 0; flex: 1; }
+  .lead h3 { margin-bottom: 8px; font-size: 26px; }
+  .lead b { display: block; font: 900 54px/1 "Shoulders"; font-variant-numeric: tabular-nums; }
+  .lead .n { margin-top: 6px; font: 800 30px/1.1 "Barlow"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lead small { display: block; margin-top: 4px; font: 600 24px/1 "Barlow"; color: var(--muted); }
+  .aw { position: absolute; left: 980px; right: 56px; top: 210px; }
+  .row { display: flex; align-items: center; gap: 18px; height: var(--rh); }
+  .row img { width: 82px; height: 82px; object-fit: contain; }
+  .row .k { font: 800 29px/1.05 "Barlow"; }
+  .row .p { margin-top: 5px; font: 600 25px/1.15 "Barlow"; color: var(--muted); }
+</style></head>
+<body><div id="card" class="card" data-no-pitch="1"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc, t = FBL.team(d, d.code), f = d.franchise;
+const num = (n) => Number(n).toLocaleString("en-US");
+const crest = t.logoUrl ? `<img src="${E(t.logoUrl)}">` : FBL.badge(t, 150);
+const c = FBL.wash(t);
+const bans = f.titles.slice(-5), bw = bans.length > 4 ? 158 : bans.length > 3 ? 201 : 274;
+// "Season 7", "Seasons 7 to 9, 27 to 29"
+const runs = f.seasons.reduce((a, s) => { const r = a.at(-1); if (r && r[1] === s - 1) r[1] = s; else a.push([s, s]); return a; }, []).map(([a, b]) => (a === b ? a : b === a + 1 ? `${a}, ${b}` : `${a} to ${b}`)).join(", ");
+const big = [[f.titles.length, f.titles.length === 1 ? "Championship" : "Championships"], [f.finals, "Finals"], ...(f.record ? [[`${f.record.w}-${f.record.l}`, "All-time record"]] : [])].filter(([v]) => v);
+const rows = f.awards.slice(0, 5);
+const people = (w) => { const by = new Map(); for (const x of w) by.set(x.player, [...(by.get(x.player) ?? []), `S${x.s}`]); return [...by].map(([n, s]) => `${n} (${s.join(", ")})`); };
+const short = (list) => (list.length > 2 ? `${list.slice(-2).join(", ")} and ${list.length - 2} more` : list.join(", "));
+const nb = (x) => E(x).replace(/-/g, "\u2011").replace(/ (?=\d)/g, "\u00a0");
+const lead = [...(f.best ? [{ label: "Best season", value: `${f.best.w}-${f.best.l}`, name: `Season ${f.best.s}` }] : []), ...f.leaders.map((l) => ({ ...l, label: `${l.label} leader`, value: num(l.value) }))];
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Franchise History</span></div>
+    <div class="ctx">${f.seasons.length === 1 ? "Season" : "Seasons"} ${E(runs)}</div>
+    <div class="right">${f.record?.missing.length ? `<span class="pill">No record kept for S${f.record.missing.join(", S")}</span>` : ""}</div>
+  </div>
+  <div class="stage" style="--c:${c};--ink:${FBL.ink(c)};--bw:${bw}px;--rh:${rows.length > 4 ? 112 : 128}px">
+    <div class="head"><div class="mark">${crest}</div><div><div class="city">${E(t.city || "")}</div><div class="nick">${E(t.nick || t.name)}</div></div>
+      <div class="big">${big.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join("")}</div></div>
+    <div class="rafters">${bans.length ? bans.map((b) => `<div class="ban"><img src="../assets/trophies/champion.webp"><b>Season ${b.s}</b>${b.beat ? `<span>Beat ${nb(`${b.beat}${b.score ? ` ${b.score}` : ""}`)}</span>` : ""}${b.mvp ? `<i>Finals MVP<br>${E(b.mvp)}</i>` : ""}</div>`).join("") + (bans.length < 3 && f.hof.length ? `<div class="hof"><h3>Hall of Fame</h3>${f.hof.slice(0, 5).map((n) => `<div>${E(n)}</div>`).join("")}</div>` : "") : `<div class="none"><b>Still chasing the first title</b>${f.lost.length ? `<span>Reached the Finals in ${f.lost.length === 1 ? "Season" : "Seasons"} ${f.lost.join(", ")}</span>` : ""}${f.hof.length ? `<span>Hall of Fame: ${E(f.hof.slice(0, 5).join(", "))}</span>` : ""}</div>`}</div>
+    ${lead.length ? `<div class="lead">${lead.map((l) => `<div class="l"><h3>${l.label}</h3><b>${l.value}</b><div class="n" style="font-size:${Math.min(30, Math.floor(205 / (l.name.length * 0.5)))}px">${E(l.name)}</div></div>`).join("")}</div>` : ""}
+    ${rows.length ? `<div class="aw"><h3>Awards won here</h3>${rows.map((a) => `<div class="row"><img src="../assets/trophies/${a.icon}.webp"><div><div class="k">${a.wins.length > 1 ? `${a.wins.length}x ` : ""}${E(a.label)}</div><div class="p">${E(short(people(a.wins)))}</div></div></div>`).join("")}</div>` : ""}
+  </div>`;
+FBL.ready();
+</script></body></html>
