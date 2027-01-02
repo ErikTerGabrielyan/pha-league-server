@@ -1,4 +1,5 @@
 // Slash command definitions. Run `npm run register-commands` after changing these.
+import { PLAY_COMMANDS } from './play-commands.js';
 import { ANALYTICS_COMMANDS } from './analytics-commands.js';
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
@@ -677,6 +678,7 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('status').setDescription('Where posts go and how many are up'))
     .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());
+if (config.playGames) commandDefinitions.push(...PLAY_COMMANDS);
 if (config.advancedStats) commandDefinitions.push(...ANALYTICS_COMMANDS);
 if (config.leagueShort === 'FBL') {
   commandDefinitions.push(

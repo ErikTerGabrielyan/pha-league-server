@@ -33,11 +33,16 @@ const STATUS_FOR = {
   season_changed: 409,
   on_team: 409,
   signups_closed: 409,
+  locked: 409,
+  own_team: 409,
+  not_open: 409,
+  not_your_turn: 409,
+  no_league: 404,
   not_signed_up: 409,
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, analytics = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), signupStatus = async () => null, onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, analytics = null, play = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), signupStatus = async () => null, onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -156,7 +161,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const user = String(req.query.user ?? '');
         if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
-        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}), ...(analytics ? { analytics: true } : {}) });
+        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}), ...(analytics ? { analytics: true } : {}), ...(play && (await play.setup()).on ? { play: true } : {}) });
       } catch (err) {
         next(err);
       }
@@ -183,6 +188,20 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     v1.get('/test-posts', answer((req) => testPosts.view({ user: req.query.user })));
     v1.post('/test-posts', answer((req) => testPosts.send(req.body ?? {})));
     v1.post('/test-posts/delete', answer((req) => testPosts.clear(req.body ?? {})));
+  }
+
+  // ---- Pick'ems and fantasy (contract in docs/PLAY-API.md) ----
+  if (play) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.get('/play', answer((req) => play.view(String(req.query.user ?? ''))));
+    v1.get('/play/players', answer((req) => play.players(String(req.query.user ?? ''), String(req.query.stage ?? ''))));
+    v1.post('/play/action', answer(async (req) => ({ ok: true, message: await play.act(req.body ?? {}) })));
   }
 
   // ---- Player pages, leaders and award races (contract in docs/STATS-API.md) ----
@@ -296,6 +315,15 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+    if (play) {
+      pub.get('/play', async (_req, res, next) => {
+        try {
+          res.json(await play.publicView());
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     // ---- Advanced analytics (contract in docs/ANALYTICS-API.md). The arena never reads these. ----
     if (analytics) {
       const show = (fn) => async (req, res, next) => {
