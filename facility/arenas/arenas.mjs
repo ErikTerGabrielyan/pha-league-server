@@ -41,7 +41,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
  // walkways round the towers, so you can walk the whole bowl
  k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*139,28,z*115,42,6,42,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'});k.bb(s*150.5,16,0,17,4.4,74,DK,{m:'Slate'});k.bb(s*157.7,18,0,1.6,20.8,190,DK,{m:'Slate'});for(const z of sgn)k.bb(s*132,28,z*147,34,28.6,42,DK,{m:'Brick'})}k.g='Shell'
  // four wizard towers with bent pointed hats
- for(const sx of sgn)for(const sz of sgn){const x=sx*152,z=sz*134;k.cyl(x,18,z,27,92,ST,{m:'Brick'});for(const y of[36,62,92])k.cyl(x,y,z,28.2,2.2,G,{m:'Metal'})
+ for(const sx of sgn)for(const sz of sgn){const x=sx*152,z=sz*134;k.cyl(x,18,z,27,92,'#8d7fb0',{m:'Brick'});for(const y of[36,62,92])k.cyl(x,y,z,28.2,2.2,G,{m:'Metal'})
   for(let i=0;i<10;i++){const a=i/10*6.283;k.box(x+Math.cos(a)*27,76,z+Math.sin(a)*27,5,13,1.4,'#ffcf70',{m:'Neon',nc:1,r:[0,90-a*57.2958,0]});k.bb(x+Math.cos(a)*27.5,110,z+Math.sin(a)*27.5,7,6,4,ST,{m:'Brick',r:[0,90-a*57.2958,0]})}
   const R=(y,r,lx)=>k.ring([x+lx*sx,y,z+lx*sz*.4],r,10);k.loft([R(112,37,0),R(116,25,0),R(140,17,2),R(160,9.5,7),R(174,4.5,15),[[x+sx*25,178,z+sz*10]]],['#3b1a80','#6a2fc4','#6a2fc4','#7a3ad6','#7a3ad6'],{m:'Fabric',th:.6});k.loft([R(115.5,26,0),R(121,23.4,.3)],S,{m:'Neon',th:.6})
   k.ball(x+sx*26,177,z+sz*10.4,2.4,G,{m:'Neon'});for(let i=0;i<7;i++){const a=i*2.3,h=126+i*5,r=21-(h-116)*.33;k.sign(x+Math.cos(a)*(r+1)+sx*(h-116)*.05,h,z+Math.sin(a)*(r+1),4,4,90-a*57.2958,'star',{th:.3})}
