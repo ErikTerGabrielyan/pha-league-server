@@ -256,6 +256,40 @@ test("an exact save number can be picked, and a wrong one is refused", function(
 	eq(b.D.state, "GameRestored", "state") eq(score(b), "0-0", "score")
 end)
 
+test("typing it again restores the save the first message named, even if newer ones came in", function()
+	local a = A.game({jobId = "aaaa-1"})
+	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
+	local c = code(a)
+	local named = newest(c)
+	a.say(a.ref, "/restore FBL-" .. c) M.run(2)
+	A.goal(a, "HomeTip", 1) M.run(3)
+	yes(newest(c).n > named.n and newest(c).h == 4, "a newer save came in")
+	restore(a, c)
+	eq(a.D.state, "GameRestored", "restored: " .. a.last(a.ref)) eq(score(a), "3-0", "score")
+	eq(newest(c).k, named.e .. "_" .. named.n, "the named save")
+	resumePlay(a) a.say(a.ref, "/restore FBL-" .. c) M.run(25) -- too late to count as typed again
+	local n = #a.said.RefOne restore(a, c) yes(a.last(a.ref):find("Type it again", 1, true) and #a.said.RefOne > n, "asks again") eq(a.D.state, "Live", "still live")
+end)
+
+test("timeouts and violations come back with the values they had", function()
+	local a = A.game({jobId = "aaaa-1"})
+	A.hold(a, "HomeTip") M.run(0.5) a.say(a.p.HomeTip, "timeout") A.to(a, "Timeout", 5) A.to(a, "Live") M.run(2)
+	for _ = 1, 2 do
+		M.as(a, function() a.D.pending = {kind = "traveling", team = "Away", player = a.p.AwayTip, offense = "Home"} end)
+		A.to(a, "DeadBall", 5) A.to(a, "Live") M.run(2)
+	end
+	M.run(12)
+	local c = code(a)
+	local d = M.raw.decode(M.disk[saveKey(c, newest(c))])
+	eq(d.home.timeouts, 2, "saved home timeouts") eq(d.away.timeouts, 3, "saved away timeouts") eq(d.away.violations, 2, "saved violations") eq(d.home.violations, 0, "home violations")
+	a.crash() M.run(60)
+	local b = fresh("bbbb-2") restore(b, c) resumePlay(b)
+	for _ = 1, 3 do A.goal(b, "HomeTip", 3) A.to(b, "Live") M.run(12) end
+	finishGame(b)
+	local r = b.results[1]
+	eq(r.home.timeouts, 1, "home timeouts used") eq(r.away.timeouts, 0, "away") eq(r.away.vio, 2, "away violations") eq(r.home.vio, 0, "home violations")
+end)
+
 test("only officials can use it", function()
 	local a = A.game({jobId = "aaaa-1"})
 	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
@@ -268,6 +302,51 @@ test("only officials can use it", function()
 	restore(a, c) restore(a, c) eq(a.D.state, "GameRestored", "the ref can")
 	a.say(a.p.AwayTip, "/resume") M.run(15) eq(a.D.state, "GameRestored", "a player can't resume")
 	a.say(a.p.AwayTip, "/cancelrestore") M.run(2) eq(a.D.state, "GameRestored", "or cancel")
+end)
+
+test("an official who also plays can restore, go back to their team, and resume from there", function()
+	local a = A.game({jobId = "aaaa-1"})
+	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
+	local c = code(a) a.crash() M.run(60)
+	local b = A.server({jobId = "bbbb-2"}) A.people(b)
+	local boss = b.p.HomeBench -- the home manager
+	local teams = b.service("Teams")
+	M.as(b, function() boss.Team = teams.Refs end) M.run(1)
+	restore(b, c, nil, boss) eq(b.D.state, "GameRestored", b.last(boss)) eq(boss.Team.Name, "Refs", "left on Refs")
+	M.as(b, function() b.TM.draftTo(b.p.HomeBench, "Home", "test") end) M.run(1)
+	if boss.Team.Name ~= "Home" then M.as(b, function() boss.Team = teams.Home end) M.run(1) end
+	eq(b.setup:GetAttribute("HomeManager"), 105, "manager again")
+	b.say(b.p.AwayTip, "/resume") M.run(1) yes(b.last(b.p.AwayTip):find("Only officials", 1, true), "nobody else can")
+	b.say(boss, "/restore " .. c) M.run(1) yes(b.last(boss):find("Only officials", 1, true), "and restoring needs Refs")
+	b.say(boss, "/resume") A.to(b, "Live", 60)
+	eq(b.setup:GetAttribute("HomeManager"), 105, "still manager") eq(b.row("HomeTip").Points.Value, 3, "stats")
+	b.say(boss, "/cancelrestore") M.run(1) yes(b.last(boss):find("Only officials", 1, true), "not once it's playing")
+end)
+
+test("a playing manager goes to Refs to rewind their own running game, twice, and gets their job and box back", function()
+	local a = A.game({jobId = "aaaa-1"})
+	local boss, teams = a.p.HomeLeft, a.service("Teams")
+	yes(a.ask(a.setup, a.ref, "setManager", "Home", 102).ok, "HomeLeft plays and manages")
+	A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(12)
+	local c = code(a)
+	local good = newest(c).n
+	M.as(a, function() a.sb.HomeScore.Value = 99 end) M.run(12)
+	local function rewind()
+		M.as(a, function() boss.Team = teams.Refs end) M.run(1)
+		eq(a.setup:GetAttribute("HomeManager"), 0, "the job empties on Refs")
+		restore(a, c, "#" .. good, boss) if score(a) ~= "3-0" or a.D.state ~= "GameRestored" then restore(a, c, "#" .. good, boss) end
+		eq(a.D.state, "GameRestored", a.last(boss)) eq(score(a), "3-0", "score")
+		M.run(3)
+		M.as(a, function() boss.Team = teams.Home end) M.run(2)
+		eq(a.setup:GetAttribute("HomeManager"), 102, "manager again") eq(boss:GetAttribute("LeagueManager"), "Home", "shown as manager")
+	end
+	rewind()
+	M.as(a, function() a.sb.HomeScore.Value = 50 end)
+	rewind() -- picks again while it waits
+	a.say(boss, "/resume") A.to(a, "Live", 60) M.run(1)
+	eq(a.D.leagueLineup.Home.left, 102, "their box") eq(a.D.leagueLineup.Home.tip, 101, "the others keep theirs")
+	eq(a.setup:GetAttribute("AwayManager"), 205, "the other manager") eq(a.TM.getKeeper("Home"), a.p.HomeGK, "keeper")
+	yes(boss:GetAttribute("LeagueBench") ~= true and a.p.HomeBench:GetAttribute("LeagueBench") == true, "on the field, and the sub is back on the bench")
 end)
 
 test("players who come back late get their team, box and stats", function()
@@ -457,6 +536,59 @@ test("a server that shuts down normally saves right at the end", function()
 	eq(newest(c).why, "closing", "a last save")
 	local b = fresh("bbbb-2") restore(b, c) restore(b, c)
 	yes(math.abs(b.D.remaining - left) < 1, "nothing lost")
+end)
+
+test("a shutdown that removes the players first keeps the managers and lineups", function()
+	for _, gap in {0, 0.4} do -- everyone at once, or one after another (the clipboard starts filling boxes from the bench)
+		M.disk = {}
+		local a = A.game({jobId = "aaaa-1"})
+		A.goal(a, "HomeTip", 3) A.to(a, "Live") M.run(9)
+		local c = code(a)
+		for _, side in {"Home", "Away"} do for _, x in A.PEOPLE[side] do a.leave(a.p[x[1]]) if gap > 0 then M.run(gap) end end end
+		a.leave(a.ref)
+		a.close()
+		local d = M.raw.decode(M.disk[saveKey(c, newest(c))])
+		eq(newest(c).why, "closing", "a last save") eq(d.home.manager, 105, "manager " .. gap) eq(d.home.keeper, 104, "keeper " .. gap)
+		M.run(60)
+		local b = fresh("bbbb-2") restore(b, c)
+		eq(b.setup:GetAttribute("HomeManager"), 105, "home manager") eq(b.setup:GetAttribute("AwayManager"), 205, "away manager")
+		yes(b.clip:GetAttribute("HomeLineupFull") and b.clip:GetAttribute("AwayLineupFull"), "lineups full")
+		resumePlay(b)
+		eq(b.TM.getKeeper("Away"), b.p.AwayGK, "keeper") eq(b.D.leagueTip.Home, b.p.HomeTip, "tip taker")
+		eq(b.p.HomeBench.Team.Name, "Home", "bench") eq(b.row("HomeTip").Points.Value, 3, "stats")
+		b.dead = true
+	end
+end)
+
+test("someone who left long before the shutdown isn't put back in a box", function()
+	local a = A.game({jobId = "aaaa-1"})
+	a.leave(a.p.HomeLeft) a.p.HomeLeft = nil
+	M.run(60)
+	a.close()
+	local c for k in M.disk do c = c or k:match("/m_(%w+)$") end
+	local d = M.raw.decode(M.disk[saveKey(c, newest(c))])
+	eq(d.home.lineup.left, 0, "the box stays empty until a dead ball brings the sub on") eq(d.home.lineup.tip, 101, "the others stay")
+end)
+
+test("the two-person try works as written in the plan", function()
+	local a = A.server({jobId = "aaaa-1", small = true, placeId = 77})
+	local p1, p2 = a.join("Official", 301, "Fans"), a.join("Friend", 302, "Fans")
+	M.run(1)
+	yes(a.ask(a.setup, p1, "move", 301, "Home").ok and a.ask(a.setup, p1, "move", 302, "Away").ok, "teams")
+	yes(a.ask(a.setup, p1, "setTeams", {Home = {key = "Philadelphia", kit = 1}, Away = {key = "Northern", kit = 1}}).ok, "kits")
+	yes(a.ask(a.setup, p1, "startGame").ok, "start") A.to(a, "Live") M.run(2)
+	a.p = {Friend = p2, Official = p1}
+	a.say(p2, "/saves") M.run(1) yes(a.last(p2):find("Only officials", 1, true), "the friend is refused")
+	A.goal(a, "Friend", 1) A.to(a, "Live") M.run(12)
+	local c for k in M.disk do c = c or k:match("/m_(%w+)$") end
+	a.leave(p1) a.leave(p2) a.close() M.run(60)
+	local b = A.server({jobId = "bbbb-2", small = true, placeId = 77})
+	local ref = A.ref(b) M.run(1)
+	restore(b, c) eq(b.D.state, "GameRestored", b.last(ref)) eq(score(b), "0-1", "score")
+	local f = b.join("Friend", 302, "Fans") M.run(5)
+	eq(f.Team.Name, "Away", "back on Away") eq(b.row("Friend").Points.Value, 1, "points")
+	b.say(ref, "/resume") M.run(1) b.say(ref, "/resume") A.to(b, "Live", 60)
+	M.run(5) eq(b.D.state, "Live", "play goes on")
 end)
 
 test("saves thin out but never lose the goals, and the list stays small", function()

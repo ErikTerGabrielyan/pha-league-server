@@ -17,6 +17,8 @@ For players on the Refs team. In Studio, anyone.
 | `/resume` | Start play once everyone is back (10 second countdown) |
 | `/cancelrestore` | Put it away. It can be restored again |
 
+The person who restored a game can go back to their own team before `/resume` or `/cancelrestore`. Everything else needs the Refs team.
+
 Officials see the game's code in their chat when it starts. If a game is being played here, or was still running elsewhere in the last
 45 seconds, `/restore` says what it goes back to and has to be typed twice. Right after a game ends, `/restore` waits until the results are
 off the screen.
@@ -34,6 +36,7 @@ restored in a new server during a Last Attack isn't on the website's Live page.
 ## How it stays safe
 
 - It saves every 10 seconds, and after every goal, timeout, new half and official takeover. A crash loses 10 seconds at most while Roblox's data stores work.
+- A normal shutdown or update saves once more at the end, with the managers and lineups from just before everyone left.
 - A save is never written over. The newest 30 automatic ones stay, then one a minute. Goals and other moments all stay. Games older than 14 days, or past the newest 40, are deleted.
 - After going back, the save that was picked becomes the newest, so another crash can't bring the spoiled one back. The spoiled ones stay listed.
 - Only the server script reads or writes saves. Players' games have no remote for it.
@@ -59,6 +62,11 @@ it's there, `LeagueServerLink` (see `patches.luau`). The originals go in `Server
 
 With "Enable Studio Access to API Services" off, saves in Studio only last until you press Stop, so only going back within one test
 can be tried there. The published game doesn't need that setting.
+
+## Trying it with two people
+
+A league game in the published game needs full line-ups. `small-games.lua`, run once in a test copy's command bar, allows 1 a side in that
+place only, and running it again takes it out. Then follow `two-person-test.md`.
 
 ## Testing outside Studio
 

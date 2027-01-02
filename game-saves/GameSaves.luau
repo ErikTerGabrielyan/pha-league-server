@@ -12,6 +12,7 @@
 --   /restore FBL-7K3Q          its newest save            /restore FBL-7K3Q 12:30   the last save at or before 12:30 on the clock
 --   /restore FBL-7K3Q #41      that exact save            /resume                   start play once everyone is back
 --   /cancelrestore             leave it for now (it can be restored again)
+--   Whoever restored a game can also /resume or cancel it from Home or Away, so an official who plays can go back first.
 --
 -- ONE SERVER OWNS A GAME. Restoring moves it here: a server still running it stops, and can't report a result. A finished game
 -- can't be restored. So no goal, stat or result is ever counted twice.
@@ -33,6 +34,7 @@ local KEEP_GAMES, KEEP_DAYS = 40, 14 -- older games' saves are deleted
 local CONFIRM_SECONDS = 20
 local WAIT_MINUTES = 20 -- how long a restored game waits for /resume
 local RESUME_SECONDS = 10
+local LEAVING_SECONDS = 30 -- how far back to look for the full line-ups once everyone is leaving
 local FINISH_TRIES = 12 -- about 5 minutes
 local LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789" -- no I, L, O, 0 or 1
 local SIDES = {"Home", "Away"}
@@ -117,6 +119,35 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 	local function halfText(pd) return pd == 1 and "1st half" or "2nd half" end
 	local function scoreText(e) return string.format("%d-%d, %s %s", e.h, e.a, halfText(e.pd), clockText(e.ck)) end
 
+	-- who is where: managers, goalkeepers and the lineup boxes
+	local function placesNow()
+		local out = {at = os.clock(), players = TM.count("Home") + TM.count("Away")}
+		for _, side in ipairs(SIDES) do
+			local on = D.leagueLineup and D.leagueLineup[side] or {}
+			local gk = TM.getKeeper(side)
+			out[side] = {manager = setup:GetAttribute(side .. "Manager") or 0, keeper = gk and gk.UserId or 0,
+				lineup = {tip = on.tip or 0, left = on.left or 0, right = on.right or 0, gk = on.gk or 0}}
+		end
+		return out
+	end
+	-- When a server shuts down, players go first, and the boxes and managers empty with them. So a save made then uses the places
+	-- from just before they left.
+	local recent, closing = {}, false -- recent: one a second, for LEAVING_SECONDS
+	local function notePlaces()
+		if #recent > 0 and os.clock() - recent[#recent].at < 1 then return end
+		table.insert(recent, placesNow())
+		while os.clock() - recent[1].at > LEAVING_SECONDS do table.remove(recent, 1) end
+	end
+	local function places()
+		local best = placesNow()
+		if closing or best.players == 0 then
+			for i = #recent, 1, -1 do
+				if os.clock() - recent[i].at <= LEAVING_SECONDS and recent[i].players > best.players then best = recent[i] end
+			end
+		end
+		return best
+	end
+
 	local function read()
 		if not SAVE_STATES[D.state] or (D.period or 0) < 1 or D.scrimmage or D.noContest or D.periodOver then return nil end
 		if (D.official or D.state == "OfficialsResume") and D.offResume == "WaitingForPlayers" then return nil end
@@ -131,12 +162,12 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local pt = (h and h.Team and h.Team.Name) or OF.getPossession() or (D.offPoss and D.offPoss.team)
 		if pt == "Home" or pt == "Away" then data.poss = pt end
 		if D.la then data.la = {mode = D.la.mode, team = D.la.team, winner = D.la.winner, armed = D.la.armed} end
+		local where = places()
 		for _, side in ipairs(SIDES) do
-			local on = D.leagueLineup and D.leagueLineup[side] or {}
-			local gk = TM.getKeeper(side)
-			data[string.lower(side)] = {team = setup:GetAttribute(side .. "Team"), kit = setup:GetAttribute(side .. "Kit"), manager = setup:GetAttribute(side .. "Manager") or 0,
-				keeper = gk and gk.UserId or 0, timeouts = C.timeoutsLeft[side], violations = C.teamViolations[side],
-				lineup = {tip = on.tip or 0, left = on.left or 0, right = on.right or 0, gk = on.gk or 0}}
+			local w = where[side]
+			data[string.lower(side)] = {team = setup:GetAttribute(side .. "Team"), kit = setup:GetAttribute(side .. "Kit"), manager = w.manager,
+				keeper = w.keeper, timeouts = C.timeoutsLeft[side], violations = C.teamViolations[side],
+				lineup = table.clone(w.lineup)}
 		end
 		if C.repeatPeriod() == D.period and pd == D.period then for k, n in pairs(C.repeatCounts) do data.repeats[k] = n end end
 		local seen = {}
@@ -416,7 +447,13 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		end
 		C.applyLeagueTeams()
 		C.ensureStats()
-		if not r.stay then returning = {data = d, placed = {}} elseif returning then returning.data = d end
+		returning = {data = d, placed = {}}
+		if r.stay then -- same game, same server: whoever is on their team keeps the place they have now; only the others are still to come back
+			for _, row in ipairs(d.rows) do
+				local p = Players:GetPlayerByUserId(row.id)
+				if p and p.Team and p.Team.Name == row.side then returning.placed[row.id] = true end
+			end
+		end
 		settleIn()
 	end
 
@@ -573,7 +610,10 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local function finished(r) return string.format("FBL-%s already finished %d-%d, so it can't be restored. That keeps its result from counting twice.", code, r.final.h, r.final.a) end
 		if rec.status == "finished" then return stop(finished(rec)) end
 		if #rec.list == 0 then return stop("FBL-" .. code .. " has no saves yet.") end
-		local e, why = pick(rec.list, spec)
+		local what = code .. spec
+		local c = confirm[p]
+		local sure = c and c.what == what and os.clock() - c.at < CONFIRM_SECONDS
+		local e, why = pick(rec.list, sure and "#" .. c.n or spec) -- (typed again: exactly the save the first message named, not a newer one)
 		if not e then return stop(why) end
 		-- read and check it before changing anything. Without a time or number, a damaged newest save falls back to the one before.
 		local data, bad = nil, "it can't be read"
@@ -592,10 +632,8 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local here = match ~= nil and match.code == code and not NO_GAME[D.state] and D.state ~= "PostGame"
 		local busyHere = not NO_GAME[D.state]
 		local busyThere = rec.owner ~= ME and os.time() - rec.seen < 45
-		local what = code .. spec
-		local c = confirm[p]
-		if (busyHere or busyThere) and not (c and c.what == what and os.clock() - c.at < CONFIRM_SECONDS) then
-			confirm[p] = {what = what, at = os.clock()}
+		if (busyHere or busyThere) and not sure then
+			confirm[p] = {what = what, at = os.clock(), n = e.n}
 			return stop(string.format("That goes back to %s (%s). %s Type it again within %d seconds to do it.", scoreText(e), ago(e.at),
 				busyHere and "The game being played here stops." or "It's still being played in another server, which will stop.", CONFIRM_SECONDS))
 		end
@@ -624,7 +662,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		if err2 then return stop(err2) end
 		match = nil -- nothing is saved until the restored game is in place
 		log(string.format("%s restored FBL-%s save #%d (%s)", p.Name, code, e.n, scoreText(e)))
-		D.restoreData = {m = {code = code, epoch = new.epoch, n = new.n, last = -1000, sig = ""}, data = data, stay = here, clear = busyHere and not here}
+		D.restoreData = {by = p.UserId, m = {code = code, epoch = new.epoch, n = new.n, last = -1000, sig = ""}, data = data, stay = here, clear = busyHere and not here}
 		D.refRequested, D.autoRequested = true, true -- every state stops at its next check, then next_ starts GameRestored
 		task.spawn(function()
 			local link = SSS:FindFirstChild("LeagueServerLink")
@@ -643,7 +681,9 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		local was = lastSaid[p]
 		if was and was.msg == msg and os.clock() - was.at < 1 then return end -- (chat can report one message twice)
 		lastSaid[p] = {msg = msg, at = os.clock()}
-		if not isOfficial(p) then tell(p, "Only officials (the Refs team) can use game saves.") return end
+		-- (whoever restored the game may also resume it after going back to their own team)
+		local theirs = (word == "/resume" or word == "/cancelrestore") and D.state == "GameRestored" and current ~= nil and current.by == p.UserId
+		if not isOfficial(p) and not theirs then tell(p, "Only officials (the Refs team) can use game saves.") return end
 		if word == "/resume" or word == "/cancelrestore" then
 			if D.state ~= "GameRestored" then tell(p, "No restored game is waiting.") return end
 			if word == "/cancelrestore" then cancel = true return end
@@ -697,7 +737,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 	local function tick_()
 		local st = D.state
 		if st ~= lastState then
-			if NO_GAME[st] and match then match, current, returning = nil, nil, nil end -- (the game ended, or was called off)
+			if NO_GAME[st] and match then match, current, returning = nil, nil, nil table.clear(recent) end -- (the game ended, or was called off)
 			if st == "Timeout" then want("timeout") elseif st == "RefControl" and lastState ~= "DeadBall" then want("official") end
 			lastState = st
 		end
@@ -714,6 +754,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 			save("start")
 			return
 		end
+		if not closing then notePlaces() end
 		if D.period ~= lastPeriod then lastPeriod = D.period want("half") end
 		if wanted and os.clock() >= wanted.at then
 			local why = wanted.why
@@ -730,6 +771,7 @@ function GameSaves.start(C) -- C: the parts of GameDirector.Main this needs
 		end
 	end)
 	game:BindToClose(function()
+		closing = true
 		while writing do task.wait(0.1) end
 		if match and not restoring then save("closing") end
 	end)
