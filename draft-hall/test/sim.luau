@@ -678,6 +678,25 @@ do
 				check(side > 0 and top >= 49 and bottom >= 103, `{size[1]}: the whole {name} screen is in the picture, clear of the buttons ({side}, {top}, {bottom})`)
 			end
 		end
+		do -- a phone that keeps the buttons further from its edge
+			oc.resize(844, 390)
+			local row = hud.ScreenView.Picks
+			Mock.data(row).extra.AbsoluteSize, Mock.data(row).extra.AbsolutePosition = Vector2.new(820, 40), Vector2.new(12, 195)
+			press(row, "Main")
+			w.frames(20)
+			local _, top, bottom = shows(all.Main)
+			check(top >= 49 and 390 - bottom < 195 + 58, `the whole main screen still sits above them ({top}, {bottom})`)
+			Mock.data(row).extra.AbsoluteSize, Mock.data(row).extra.AbsolutePosition = nil, nil
+			w.act(erik, "set", { key = "title", value = "FBL DRAFT" })
+			oc.require(oc.game:GetService("ReplicatedStorage").DraftHall.Effects).toast(hud, "A test", roblox.Color3.new())
+			w.frames(20)
+			local up = false
+			for _, t in hud:GetChildren() do up = up or t.Name == "Toast" and t.Position.Y.Offset <= -94 end
+			check(up, "and an announcement doesn't cover the names")
+			press(row, "All screens")
+			oc.resize(1024, 768)
+			w.frames(20)
+		end
 		local still = camera.CFrame
 		w.frames(30)
 		check((camera.CFrame.Position - still.Position).Magnitude < 0.001, "and it holds still")

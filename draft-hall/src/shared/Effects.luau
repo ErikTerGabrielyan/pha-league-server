@@ -167,6 +167,9 @@ function Effects.toast(gui: ScreenGui, text: string, color: Color3)
 		t.Position = UDim2.new(0.5, 0, 0, -10)
 		goal = UDim2.new(0.5, 0, 0, 58)
 	end
+	if not card and not (room and room.Visible) and gui:FindFirstChild("ScreenView") then
+		goal = UDim2.new(0.5, 0, 1, -102) -- over the names of the screens as well
+	end
 	t.ZIndex = 5
 	Ui.box(t, 0, 0, 10, 50, color)
 	Ui.text(t, { Text = text, X = 20, Y = 0, W = 390, H = 50, Size = 30, Color = Ui.color.white, Weight = "medium", Align = "Center", Fit = true })

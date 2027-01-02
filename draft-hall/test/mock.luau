@@ -621,6 +621,7 @@ function Mock.side(place: any, options: any)
 		return t
 	end })
 	local userInput = service("UserInputService")
+	service("GuiService", { GetGuiInset = function() return roblox.Vector2.new(0, 58), roblox.Vector2.new() end })
 	side.input = userInput
 	local workspace = game:GetService("Workspace")
 	D(workspace).extra.GetServerTimeNow = function() return Mock.time end

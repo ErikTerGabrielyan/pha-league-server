@@ -3,6 +3,7 @@
 -- It only moves this player's camera. Their character stays where it is, and so do all their windows, so an owner on the
 -- clock can still make the pick.
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -45,6 +46,17 @@ local function screens(): { [string]: BasePart }
 end
 
 -- Straight in front of whatever has to be in the picture, and as close as it can be with all of it clear of the buttons.
+-- How much of the bottom of the picture our buttons take. Phones push them up from the edge, each by its own amount, so
+-- this goes by where they really are.
+local function below(height: number): number
+	local row = overlay and overlay:FindFirstChild("Picks") :: Frame?
+	if not row or row.AbsoluteSize.Y < 1 then
+		return BOTTOM
+	end
+	local top = GuiService:GetGuiInset().Y + row.AbsolutePosition.Y
+	return math.clamp(height - top + 10, BOTTOM, height * 0.45)
+end
+
 -- Returns where the camera goes and its field of view.
 local function goal(which: string): (CFrame?, number)
 	local found = screens()
@@ -53,6 +65,7 @@ local function goal(which: string): (CFrame?, number)
 	if not main or view.X < 1 or view.Y < 1 then
 		return nil, FOV
 	end
+	local bottom = below(view.Y)
 	local parts = if which == "All" then found else { [which] = main }
 	local frame = main.CFrame -- its back is towards the seats
 	local low, high = math.huge, -math.huge
@@ -66,7 +79,7 @@ local function goal(which: string): (CFrame?, number)
 			end
 		end
 	end
-	local middle, room = (low + high) / 2, math.max((view.Y - TOP - BOTTOM) / view.Y, 0.3)
+	local middle, room = (low + high) / 2, math.max((view.Y - TOP - bottom) / view.Y, 0.3)
 	local fov, tall, far, limit = FOV, 0, 0, 0
 	while true do
 		tall, far = math.tan(math.rad(fov / 2)), 0
@@ -75,7 +88,7 @@ local function goal(which: string): (CFrame?, number)
 			far = math.max(far, at.Z + math.abs(at.X) / (wide * 0.97), at.Z + math.abs(at.Y - middle) / (tall * room))
 		end
 		-- The seats rise towards the back, so a camera that sits lower, like on a phone, can't go as far without being in them.
-		local y = main.Position.Y + middle - far * tall * (BOTTOM - TOP) / view.Y
+		local y = main.Position.Y + middle - far * tall * (bottom - TOP) / view.Y
 		limit = math.min(BACK, 52 + 2.5 * y) - main.Position.Z
 		if far <= limit or fov >= WIDEST then
 			break
@@ -84,7 +97,7 @@ local function goal(which: string): (CFrame?, number)
 	end
 	far = math.min(far, limit) -- a phone held upright can't, so that one shows what fits
 	-- A little lower, so the picture sits above the buttons.
-	return frame * CFrame.new(0, middle - far * tall * (BOTTOM - TOP) / view.Y, far), fov
+	return frame * CFrame.new(0, middle - far * tall * (bottom - TOP) / view.Y, far), fov
 end
 
 local function paint()

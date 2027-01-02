@@ -165,7 +165,7 @@ end
 -- The open ball: in front of their chest.
 local function frontOf(root: BasePart?): Vector3
 	local at = ahead(root, 1.8, 0.5)
-	return Vector3.new(at.X, math.max(at.Y, rim() + OPEN / 2 + 0.1), at.Z)
+	return Vector3.new(at.X, math.max(at.Y, rim() + OPEN / 2 + 0.35), at.Z)
 end
 
 -- How far the roll is out of the ball, 0 to 1, so many seconds after the ball got to their hands.
