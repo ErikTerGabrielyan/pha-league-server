@@ -365,6 +365,36 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return job;
   }
 
+  /**
+   * The graphics for one new owner (src/owner-reveal.js): { files: [owner, franchise?], inUniform, clean }. They live apart from the
+   * pictures /media serves, since nobody outside staff may see them before the reveal. Each drawing has a folder of its own, so
+   * a preview never changes a picture that is being posted. clean() deletes it.
+   */
+  async function renderOwner(card) {
+    const t = (await league.listTeams(db, { all: true })).find((x) => x.code === card.code);
+    const { code: _c, ...team } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+    const own = path.join(MEDIA_ROOT, 'assets', 'logos', `${t.code}.webp`);
+    team.logoUrl = (await logoOf(t)) ?? (fs.existsSync(own) ? `../assets/logos/${t.code}.webp` : undefined);
+    const worn = inUniform(card.owner, t.code, 'home', undefined, 'reveal');
+    const [face] = worn || config.robloxLookup === false ? [null] : await load('avatars.js').headshots([{ id: card.owner.id, name: card.owner.name }]);
+    const data = { ...card, teams: { [t.code]: team }, avatar: worn?.src ?? null, kit: kitOf(t.code, 'home'), face };
+    const out = path.join(dir, 'owner-reveals', crypto.randomUUID());
+    const clean = () => fs.rmSync(out, { recursive: true, force: true });
+    const files = [];
+    try {
+      fs.mkdirSync(out, { recursive: true });
+      for (const template of card.franchise ? ['owner', 'franchise'] : ['owner']) {
+        const file = path.join(out, `${t.code}-${template}.png`);
+        await r().render(template, data, file, { avatars: false, timeout: 60_000 }); // a drawn figure takes a few seconds
+        files.push(file);
+      }
+    } catch (err) {
+      clean();
+      throw err;
+    }
+    return { files, inUniform: !!worn, clean };
+  }
+
   /** The two images of the weekly roundup: Players of the Week from these games, and the standings. */
   async function renderRoundup({ until, only }) {
     const files = [];
@@ -539,7 +569,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
-  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
+  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderOwner, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
@@ -686,10 +716,11 @@ export function mediaRoutes(app, media, logger = console, featured = null) {
 /**
  * A player's picture in their team's uniform: media/assets/uniforms/<TEAM>/<Roblox user id>-<home|away>.webp, made with
  * scripts/cut-captures.py. Without one for this side, the team's other uniform. size: so a replaced picture is noticed.
+ * pose: one made for a certain graphic (<id>-home-reveal.webp) comes first, if there is one.
  */
-export function inUniform(player, code, side, root = path.join(MEDIA_ROOT, 'assets', 'uniforms')) {
+export function inUniform(player, code, side, root = path.join(MEDIA_ROOT, 'assets', 'uniforms'), pose = null) {
   if (!/^\d+$/.test(String(player?.id ?? '')) || !/^\w+$/.test(code)) return null;
-  for (const kit of [side, side === 'home' ? 'away' : 'home']) {
+  for (const kit of [...(pose ? [`${side}-${pose}`] : []), side, side === 'home' ? 'away' : 'home']) {
     const name = `${code}/${player.id}-${kit}.webp`;
     const size = fs.statSync(path.join(root, name), { throwIfNoEntry: false })?.size;
     if (size) return { src: `../assets/uniforms/${name}`, size };

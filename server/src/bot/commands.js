@@ -7,7 +7,7 @@ import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
-export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'team'];
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team'];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
@@ -278,6 +278,24 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
+
+  new SlashCommandBuilder()
+    .setName('owner-reveal')
+    .setDescription('Admin: line up new team owners in secret and reveal them one at a time')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription('Line up an owner and see the graphics, only you. Nothing changes until you reveal it')
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
+        .addStringOption((o) => o.setName('roblox_id').setDescription("Or a Roblox user ID (leave both empty for the team's owner now)"))
+    )
+    .addSubcommand((s) => s.setName('preview').setDescription('Look at one again, only you, with the button that posts it').addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('list').setDescription('See who is lined up and who is revealed'))
+    .addSubcommand((s) => s.setName('remove').setDescription('Take one off the list').addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('channel').setDescription('Where reveals post (default: #franchise-owners)').addChannelOption((o) => o.setName('channel').setDescription('Channel').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))),
 
   new SlashCommandBuilder()
     .setName('team')

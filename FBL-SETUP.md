@@ -47,7 +47,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 - Bloxlink gives verified players the **Flickballers** role on `/verify`, so the bot doesn't hand it out. There is no Free Agent or Signed Player role; set `FREE_AGENT_ROLE_NAME` or `SIGNED_ROLE_NAME` if FBL adds them.
 - `/link` gives a player who is on a roster their team role. Bloxlink keeps setting nicknames.
 - The bot never creates roles on start (`CREATE_TEAM_ROLES=false`), and posts no welcome message.
-- League Administrators, Board of Directors and server admins can sign, release and trade. They can also use `/import-results`, `/new-season`, `/delete-season`, `/team` and `/team-owner`, which PHA keeps for server admins (`STAFF_RUN_LEAGUE=true`).
+- League Administrators, Board of Directors and server admins can sign, release and trade. They can also use `/import-results`, `/new-season`, `/delete-season`, `/team`, `/team-owner` and `/owner-reveal`, which PHA keeps for server admins (`STAFF_RUN_LEAGUE=true`).
 - It refuses commands from any Discord server other than FBL's.
 - A game only counts when both teams are in the league now. Casual matches between past or made-up teams aren't saved. If a team comes back, run `/team add` first; games it already played can then be loaded with `/import-results`.
 
@@ -59,6 +59,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Undo a bad link | `/unlink` |
 | Sign, release, trade | `/sign`, `/release`, `/trade` |
 | Set a team's owner | `/team-owner team:TOR member:@someone` |
+| Reveal a new owner | `/owner-reveal add team:TOR member:@someone`, then **Reveal now** when it's time |
 | Bring back an old team | `/team add code:WPG` |
 | Rate a player | `/rate stars:3 member:@someone` |
 | Schedule games | `/schedule add`, `/schedule move`, `/schedule cancel` |
