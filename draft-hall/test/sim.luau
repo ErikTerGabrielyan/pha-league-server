@@ -587,7 +587,7 @@ for k, v in w.draft do
 	check(v ~= first.name and v ~= first.id, `nothing leaks the name ({k})`)
 end
 check(texts(main):find("THE PICK IS IN"), "suspense screen")
-check(home.Position.Z < -36 and home.Position.X > -30 and not owner.Character.Humanoid.Sit, "the owner is on their way up the steps")
+check(home.Position.Z < -35.5 and home.Position.X > -30 and not owner.Character.Humanoid.Sit, "the owner is on their way up the steps")
 check(not room.Visible, "and their draft room is out of the way")
 snap(ec, "pickin")
 check(not w.server.game:GetService("ReplicatedStorage").DraftHall:FindFirstChild("HeroPick"), "nobody can peek at the avatar before the name is out")
@@ -806,9 +806,67 @@ local section = hallModel.Sections.Section1
 for _, which in { "Home", "Away" } do
 	local hung = section["Jersey" .. which]:FindFirstChildOfClass("Model")
 	check(hung and hung.Torso:FindFirstChild("HeldJerseyFront") and hung.Head.Transparency == 1, `the {which} jersey hangs next to the sign`)
-	check(math.abs(hung.Torso.Position.X - section.Card.Position.X) < 9 and math.abs(hung.Torso.Position.Z - section.Card.Position.Z) < 0.1, "right beside it")
+	local off = section.Card.CFrame:PointToObjectSpace(hung.Torso.Position)
+	check(math.abs(off.X) < 9 and math.abs(off.Z) < 0.1, "right beside it")
 end
 check(not w.act(fan, "section"), "a fan has no section")
+check(w.act(fan, "crowd"), "but can take a seat in the rows")
+local taken = fan.Character.Humanoid.SeatPart
+check(taken and taken.Parent.Name == "Seats" and math.abs(taken.Position.X) < 60 and taken.CFrame.LookVector.Z < -0.9, "near the middle, facing the stage")
+check(not ec.gui.DraftScreenFarLeft:FindFirstChild("nothing") and texts(ec.gui.DraftScreenFarRight):find("LATEST PICKS") and texts(ec.gui.DraftScreenFarLeft):find("STAR CAP"), "the two far screens have views of their own")
+check(w.act(erik, "set", { key = "farleft", value = "callers" }) and w.screen.farleft == "callers", "which the host can change")
+check(w.act(erik, "set", { key = "farleft", value = "roster" }), "and change back")
+
+-- Upstairs: everyone in the Hall of Fame, as a statue.
+local statues = {}
+for _, d in hallModel.HallOfFame:GetChildren() do
+	if d.Name == "Statue" then
+		table.insert(statues, d)
+	end
+end
+check(#statues == 24, `all 24 members have a statue (found {#statues})`)
+local plates = {}
+for _, d in hallModel.HallOfFame:GetChildren() do
+	if d.Name == "FamePlaque" then
+		plates[d:GetAttribute("Place")] = texts(d)
+	end
+end
+check(plates[9]:find("bobe_rt") and plates[9]:find("CLASS 2") and plates[9]:find("8× CHAMPION") and plates[9]:find("3,834 points"), "with their class, titles and numbers")
+local dressed = 0
+for _, m in statues do
+	local root, ball = m.HumanoidRootPart, m:FindFirstChild("Ball")
+	dressed += if m:FindFirstChild("Shirt") then 1 else 0
+	check(root.Position.Y > 52 and root.Position.Y < 60 and math.abs(root.Position.X) > 20 and ball, "on the stand, holding the ball")
+	local hand = m:FindFirstChild("RightHand") or m["Right Arm"]
+	check((ball.Position - hand.Position).Magnitude < 2.6 * 1.7, "in the hand")
+end
+if previews then
+	local out = {}
+	for _, m in statues do
+		local id = m:GetAttribute("UserId")
+		for _, d in m:GetDescendants() do
+			if d:IsA("BasePart") and d.Transparency < 1 then
+				local z, c, w = d.Size, d.Color, d:FindFirstChild("Pose")
+				if not w then continue end -- the stand-in for Roblox doesn't move welded parts along, so place them here
+				local at = m.HumanoidRootPart.CFrame * (w.C0 - w.C0.Position + w.C0.Position * 1.7)
+				table.insert(out, { n = d.Name, s = { z.X, z.Y, z.Z }, m = { at:GetComponents() }, c = { c.R, c.G, c.B }, t = 0, ball = d.Name == "Ball", mat = "SmoothPlastic", who = id })
+			end
+		end
+	end
+	local words = {}
+	for _, d in hallModel.HallOfFame:GetChildren() do
+		if d.Name == "FamePlaque" then
+			local list = {}
+			for _, t in d.Plaque:GetDescendants() do
+				if t:IsA("TextLabel") then table.insert(list, t.Text) end
+			end
+			table.insert(words, { m = { d.CFrame:GetComponents() }, list = list })
+		end
+	end
+	fs.writeFile(`{previews}/plaques.json`, serde.encode("json", words))
+	fs.writeFile(`{previews}/statues.json`, serde.encode("json", out))
+end
+check(dressed >= 22, "in the jersey of the team they went in with") -- this test takes one team's jersey away, and Hershey never had one
 check(w.act(owner, "section"), "the owner is seated")
 local desk = Mock.data(owner.Character:FindFirstChildOfClass("Humanoid")).seat
 check(desk and desk:GetAttribute("Desk") and desk.Parent == section, "at their own desk")
@@ -819,24 +877,27 @@ end
 check(deskSeats == 3, "three chairs at the owner's table")
 do -- the players' table behind it, in every section
 	for _, m in hallModel.Sections:GetChildren() do
+		local turned = m.Card.CFrame.Rotation -- sections stand on a curve, so measure along their own sides
+		local mid = roblox.CFrame.new(m.Platform.Position) * turned
 		local top, chairs, drops, high = nil, {}, 0, 0
 		for _, c in m:GetChildren() do
 			if c.Name == "Stretcher" then top = c end
 			if c.Name == "TeamSeat" and not c:GetAttribute("Desk") then table.insert(chairs, c) end
 			if c.Name == "CandelabraStem" then drops += 1 end
-			if not c:GetAttribute("Desk") and c:IsA("BasePart") and c.Name ~= "Card" and c.Name ~= "CardFrame" then high = math.max(high, if c.Position.Z > m.Platform.Position.Z then c.Position.Y - m.Platform.Position.Y * 2 else 0) end
+			if not c:GetAttribute("Desk") and c:IsA("BasePart") and c.Name ~= "Card" and c.Name ~= "CardFrame" then high = math.max(high, if mid:PointToObjectSpace(c.Position).Z > 0 then c.Position.Y - m.Platform.Position.Y * 2 else 0) end
 		end
 		check(top and #chairs == 8 and drops == 2, `{m.Name}: eight places at one table with two candelabras`)
 		check(high < 5.7, `{m.Name}: nothing at the table blocks the view ({high})`)
 		for i, c in chairs do
-			local at, platform = c.CFrame.Position, m.Platform
-			check(math.abs(at.X - platform.Position.X) < 20 and math.abs(at.Z - platform.Position.Z) < 18, "every chair is on the platform")
-			check(at.Z > m.Card.Position.Z + 12, "behind the owner's table")
-			local off = at - top.Position
+			local at = mid:PointToObjectSpace(c.CFrame.Position)
+			local look = mid:VectorToObjectSpace(c.CFrame.LookVector)
+			check(math.abs(at.X) < 20 and math.abs(at.Z) < 18, "every chair is on the platform")
+			check(at.Z > mid:PointToObjectSpace(m.Card.Position).Z + 12, "behind the owner's table")
+			local off = at - mid:PointToObjectSpace(top.Position)
 			check(math.abs(off.X) > 15 + 1.2 or off.Z > 3.3 + 1.2, "no chair is inside the table")
-			check(c.CFrame.LookVector.Z < -0.99 or c.CFrame.LookVector.X * off.X < -0.99 * math.abs(off.X), "every chair faces the table")
+			check(look.Z < -0.99 or look.X * off.X < -0.99 * math.abs(off.X), "every chair faces the table")
 			for j = i + 1, #chairs do
-				check((chairs[j].Position - at).Magnitude > 3.2, "chairs don't overlap")
+				check((chairs[j].Position - c.CFrame.Position).Magnitude > 3.2, "chairs don't overlap")
 			end
 		end
 	end

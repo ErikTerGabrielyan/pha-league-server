@@ -64,21 +64,6 @@ return function(part)
 		return p
 	end
 
-	-- A black runner up the middle of the carpet to the stage, with the league's ball halfway.
-	function F.floor(parent, X, z0, z1)
-		local long, mid = z1 - z0, (z0 + z1) / 2
-		paint(parent, "Runner", V(16.6, 0.08, long), V(0, 0.04, mid), rgb(34, 34, 36), M.Fabric)
-		for _, s in { -1, 1 } do
-			paint(parent, "RunnerEdge", V(0.5, 0.1, long), V(s * 8.05, 0.06, mid), COLORS.yellow)
-		end
-		local logo = paint(parent, "CenterLogo", V(14, 0.1, 14), CFrame.new(0, 0.13, 6) * A(0, math.pi / 2, 0), COLORS.yellow)
-		logo.Transparency = 1
-		local f = sign(logo, "Top", 400, 400, COLORS.yellow)
-		f.BackgroundTransparency = 1
-		ball(f, 0, 0, 400)
-		f.Rotation = 180 -- read from the seats
-	end
-
 	-- Low sign boards in a black casing.
 	function F.boards(parent, cf, long, words)
 		local b = part(parent, "Board", V(long, 6, 0.8), cf * CFrame.new(0, 3, 0), COLORS.white)
@@ -119,42 +104,32 @@ return function(part)
 		ball(f, 0, 0, size or 400)
 	end
 
-	-- A banner for every season's champion, newest nearest the stage.
-	-- gap: how far from the middle a row starts, with half its banners on each side.
-	function F.champions(parent, rows, top)
-		local n = #champions
-		local first = n // 2 -- the front row's share: an even number, so both sides match
-		first -= first % 2
-		for i, c in champions do
-			local back = n - i -- 0 is the newest
-			local row = if back < first then rows[1] else rows[2]
-			local count = if back < first then first else n - first
-			local k = count - 1 - (if back < first then back else back - first) -- left to right, oldest to newest
-			local x
-			if row.gap then
-				local half = count / 2
-				x = if k >= half then row.gap + 8 + (k - half) * 17 else -(row.gap + 8 + (half - 1 - k) * 17)
-			else
-				x = (k - (count - 1) / 2) * 21
-			end
-			local a, b = Color3.fromHex(c.primary), Color3.fromHex(c.secondary)
-			local luma = 0.299 * a.R + 0.587 * a.G + 0.114 * a.B
-			local ink = if luma > 0.58 then COLORS.black else COLORS.white
-			paint(parent, "BannerPole", V(16, 0.5, 0.5), V(x, row.y + 7.2, row.z), COLORS.black, M.Metal)
-			for _, e in { -6, 6 } do
-				paint(parent, "BannerWire", V(0.12, top - row.y - 7.2, 0.12), V(x + e, (top + row.y + 7.2) / 2, row.z), COLORS.black, M.Metal)
-			end
-			local p = paint(parent, "ChampionBanner", V(15, 14, 0.3), V(x, row.y, row.z), a, M.Fabric)
-			for _, face in { "Back", "Front" } do
-				local f = sign(p, face, 300, 280, a)
-				box(f, 0, 0, 300, 14, b)
-				box(f, 0, 222, 300, 58, b)
-				text(f, `SEASON {c.season}`, 14, 22, 272, 52, ink)
-				text(f, string.upper(c.city), 14, 76, 272, 44, ink)
-				text(f, string.upper(c.nick), 14, 114, 272, 98, ink)
-				local lb = 0.299 * b.R + 0.587 * b.G + 0.114 * b.B
-				text(f, "CHAMPIONS", 20, 224, 260, 52, if lb > 0.58 then COLORS.black else COLORS.white)
-			end
+	-- The banner of one season's champion. cf: its middle, facing +Z. size 1 is 15 studs wide.
+	function F.championBanner(parent, cf, c, size)
+		local a, b = Color3.fromHex(c.primary), Color3.fromHex(c.secondary)
+		local luma = 0.299 * a.R + 0.587 * a.G + 0.114 * a.B
+		local ink = if luma > 0.58 then COLORS.black else COLORS.white
+		local p = paint(parent, "ChampionBanner", V(15 * size, 14 * size, 0.2), cf, a, M.Fabric)
+		local pole = paint(parent, "BannerPole", V(16 * size, 0.5 * size, 0.5 * size), cf * CFrame.new(0, 7.2 * size, 0), rgb(206, 164, 84), M.Metal)
+		pole.Shape = Enum.PartType.Cylinder
+		local f = sign(p, "Back", 300, 280, a)
+		box(f, 0, 0, 300, 14, b)
+		box(f, 0, 222, 300, 58, b)
+		text(f, `SEASON {c.season}`, 14, 22, 272, 52, ink)
+		text(f, string.upper(c.city), 14, 76, 272, 44, ink)
+		text(f, string.upper(c.nick), 14, 114, 272, 98, ink)
+		local lb = 0.299 * b.R + 0.587 * b.G + 0.114 * b.B
+		text(f, "CHAMPIONS", 20, 224, 260, 52, if lb > 0.58 then COLORS.black else COLORS.white)
+	end
+
+	-- The old lobby's sign, colors and all.
+	function F.shopSign(parent, cf)
+		local p = paint(parent, "ShopSign", V(38, 7.6, 0.6), cf, COLORS.black)
+		local f = sign(p, "Back", 600, 120, COLORS.black, 0)
+		local a = text(f, "GIFT", 20, 8, 220, 104, rgb(255, 206, 20))
+		local b = text(f, "SHOP", 260, 8, 320, 104, rgb(226, 30, 214))
+		for _, t in { a, b } do
+			t.FontFace = roblox.Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
 		end
 	end
 	return F

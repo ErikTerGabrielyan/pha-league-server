@@ -196,7 +196,7 @@ end
 task.spawn(function()
 	local hall = workspace:WaitForChild("DraftHall")
 	Effects.setup(hall)
-	for _, which in { "Main", "Left", "Right" } do
+	for _, which in { "Main", "Left", "Right", "FarLeft", "FarRight" } do
 		task.spawn(function()
 			local part = hall:WaitForChild("Screens"):WaitForChild(which) :: BasePart
 			Screens.attach(which, part)

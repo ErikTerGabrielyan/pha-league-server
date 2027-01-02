@@ -1,21 +1,19 @@
--- Builds the hall itself. The stage is at -Z and the seats look toward it. All sizes are in studs.
+-- Builds the hall: the stage, the screens, the team sections and the lights. The stage is at -Z and the seats look toward
+-- it. The building around them is in building.luau. All sizes are in studs.
 local roblox = require("@lune/roblox")
 local Instance, Vector3, CFrame, Color3, Enum = roblox.Instance, roblox.Vector3, roblox.CFrame, roblox.Color3, roblox.Enum
 local NumberSequence, NumberSequenceKeypoint, NumberRange, ColorSequence = roblox.NumberSequence, roblox.NumberSequenceKeypoint, roblox.NumberRange, roblox.ColorSequence
 local Vector2 = roblox.Vector2
 local buildFurniture = require("./furniture")
 local buildArena = require("./arena")
+local buildBuilding = require("./building")
 
 local M = Enum.Material
 local rgb = Color3.fromRGB
--- Neutral arena colors: the field, the seats and the teams bring the color.
--- Kept light: most of the hall is only reached by the ambient light, and dark paint turns black there.
-local DARK, PANEL, STEEL = rgb(76, 76, 78), rgb(92, 92, 94), rgb(156, 157, 160)
-local WALL = rgb(172, 170, 164)
-local CONCRETE, CONCRETE_DARK, STEP = rgb(134, 132, 128), rgb(112, 110, 107), rgb(160, 158, 153)
-local SEAT, SEAT_DARK = rgb(236, 205, 20), rgb(52, 52, 55)
+local PANEL, STEEL = rgb(92, 92, 94), rgb(156, 157, 160)
+local DARK = rgb(40, 40, 42)
 local YELLOW = rgb(251, 227, 12)
-local X, Z0, Z1, TOP = 172, -110, 226, 120 -- half width, stage wall, far wall, ceiling
+local TOP = 126 -- the theater's ceiling
 
 -- sections: how many team sections (two rows). Returns the hall and how many seats it has.
 return function(sections: number)
@@ -28,7 +26,7 @@ return function(sections: number)
 		return f
 	end
 	local room, stage, seats, lights = folder("Room"), folder("Stage"), folder("Seats"), folder("Lights")
-	local sectionFolder, banners, screens = folder("Sections"), folder("Banners"), folder("Screens")
+	local sectionFolder, screens = folder("Sections"), folder("Screens")
 
 	local function part(parent, name, size, cf, color, material, class)
 		local p = Instance.new(class or "Part")
@@ -54,9 +52,11 @@ return function(sections: number)
 	end
 
 	local seatCount = 0
-	local function seat(parent, name, cf, color)
+	local function seat(parent, name, cf, size, color)
 		seatCount += 1
-		return part(parent, name, V(3, 0.5, 2.4), cf, color or SEAT_DARK, M.SmoothPlastic, "Seat")
+		local s = part(parent, name, size, cf, color, M.Fabric, "Seat")
+		s.CastShadow = false
+		return s
 	end
 	-- Trim that always wears the colors of the section's own team.
 	local function teamTrim(parent, slot, size, cf)
@@ -71,35 +71,37 @@ return function(sections: number)
 	end)
 	local arena = buildArena(part)
 
-	-- ------------------------------------------------------------ room
-	local depth, midZ = Z1 - Z0, (Z0 + Z1) / 2
-	part(room, "Floor", V(X * 2, 2, depth), V(0, -1, midZ), rgb(92, 92, 95), M.Fabric)
-	arena.floor(room, X, -40, 52.2)
-	part(room, "Ceiling", V(X * 2 + 4, 2, depth + 4), V(0, TOP + 1, midZ), rgb(66, 66, 68))
-	part(room, "StageWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z0 - 1), DARK)
-	part(room, "FarWall", V(X * 2 + 4, TOP, 2), V(0, TOP / 2, Z1 + 1), WALL)
-	for _, side in { -1, 1 } do
-		part(room, "SideWall", V(2, TOP, depth), V(side * (X + 1), TOP / 2, midZ), WALL, M.Concrete)
-		local way = CFrame.Angles(0, side * math.pi / 2, 0) -- facing in
-		arena.boards(room, CFrame.new(side * (X - 3.1), 0, 5) * way, 112, { "FLICKBALL LEAGUE", "FBL DRAFT" })
-		part(room, "WallBand", V(0.6, 5, depth), V(side * (X - 0.2), 45, midZ), arena.colors.black)
-		part(room, "WallBand", V(0.7, 1, depth), V(side * (X - 0.2), 48, midZ), arena.colors.yellow)
-		for z = -37, Z1 - 6, 34 do
-			part(room, "Rib", V(2.5, TOP, 3), V(side * (X - 1.2), TOP / 2, z), STEEL, M.Metal)
-		end
-	end
+	local building = buildBuilding(part, arena, seat)
+	local B = building.colors
+
+	building.theater(room, seats)
+	building.fame(folder("HallOfFame"))
+	building.stairs(folder("Stairs"))
+	building.lobby(folder("Lobby"))
+	local arrive = building.plaza(folder("Plaza"))
 
 	-- ------------------------------------------------------------ stage
-	part(stage, "Deck", V(250, 5, 58), V(0, 2.5, -81), rgb(22, 22, 23), M.SmoothPlastic)
-	part(stage, "DeckTop", V(248, 0.3, 56), V(0, 5.1, -81), rgb(150, 108, 66), M.WoodPlanks) -- matte: a shiny deck mirrors every stage light at once
-	trim(stage, V(250, 0.7, 0.5), V(0, 4.75, -51.8))
+	building.proscenium(stage)
+	-- A gray stage with a black and red front, rounded at the corners.
+	part(stage, "Deck", V(208, 5, 58), V(0, 2.5, -83), B.black)
+	part(stage, "DeckTop", V(206, 0.3, 57), V(0, 5.1, -83), rgb(132, 130, 128), M.WoodPlanks)
+	part(stage, "Deck", V(232, 5, 46), V(0, 2.5, -89), B.black)
+	part(stage, "DeckTop", V(231, 0.3, 46), V(0, 5.095, -89), rgb(132, 130, 128), M.WoodPlanks)
+	trim(stage, V(208, 0.7, 0.5), V(0, 4.75, -53.8))
 	for _, side in { -1, 1 } do
-		arena.nameplate(stage, "StageSign", V(80, 3.6, 0.3), V(side * 52, 2.2, -51.9), "FLICKBALL LEAGUE DRAFT")
+		local corner = CFrame.new(side * 104, 0, -66)
+		building.disc(stage, "Deck", 24, 5, corner * CFrame.new(0, 5, 0), B.black)
+		building.disc(stage, "DeckTop", 23.6, 0.3, corner * CFrame.new(0, 5.245, 0), rgb(132, 130, 128), M.WoodPlanks)
+		building.disc(stage, "DeckEdge", 24.6, 0.7, corner * CFrame.new(0, 5.05, 0), B.yellow, M.SmoothPlastic)
+		arena.nameplate(stage, "StageSign", V(60, 3.2, 0.3), V(side * 56, 2.3, -53.9), "FLICKBALL LEAGUE DRAFT")
+		building.deco(stage, "StageCarpet", V(82, 0.1, 5), V(side * 60, 0.06, -51), B.red, M.Fabric)
+		building.bigBall(stage, corner * CFrame.new(side * 3, 5.1, 3), 8)
+		building.bigBall(stage, CFrame.new(side * 24, 0, -48.5), 5)
 	end
-	for _, x in { -104, 0, 104 } do
-		for i = 1, 5 do
-			part(stage, "Step", V(18, i, 2.4), V(x, i / 2, -52 + (6 - i) * 2.4 - 1.2), PANEL)
-		end
+	-- Round steps, the red carpet running up them.
+	for i = 1, 5 do
+		local at = CFrame.new(0, i, -54)
+		building.disc(stage, "Step", (8 + (5 - i) * 2.2) * 2, i, at, if i % 2 == 0 then B.redDark else B.red, M.Fabric)
 	end
 	-- Where the drafted player appears: raised at the back, so they stand clear of the podium.
 	local PAD = CFrame.new(0, 2, -92)
@@ -163,28 +165,43 @@ return function(sections: number)
 		l.Parent = glow
 		return p
 	end
-	screen("Main", 182, 78, CFrame.new(0, 66, -106))
-	arena.nameplate(screens, "ScoreboardSign", V(96, 8.4, 2), V(0, 111.8, -106), "FLICKBALL LEAGUE", true)
-	for _, x in { -70, 70 } do
-		part(screens, "Hanger", V(1.2, 13, 1.2), V(x, 114, -106.5), STEEL, M.Metal)
+	screen("Main", 210, 90, CFrame.new(0, 71, -106))
+	arena.nameplate(screens, "ScoreboardSign", V(96, 7, 2), V(0, 121.6, -106), "FLICKBALL LEAGUE", true)
+	-- Four more, each with its own view: two beside the big one and two further round, all in brick.
+	for _, s in { { "Left", -147, -84, 28 }, { "Right", 147, -84, -28 }, { "FarLeft", -207, -24, 62 }, { "FarRight", 207, -24, -62 } } do
+		local cf = CFrame.new(s[2], 62, s[3]) * CFrame.Angles(0, math.rad(s[4]), 0)
+		building.brickFrame(screens, cf, 52.5, 90)
+		screen(s[1], 52.5, 90, cf * CFrame.new(0, 0, 0.6))
 	end
-	screen("Left", 45.5, 78, CFrame.new(-116, 66, -95.5) * CFrame.Angles(0, math.rad(24), 0))
-	screen("Right", 45.5, 78, CFrame.new(116, 66, -95.5) * CFrame.Angles(0, math.rad(-24), 0))
+	for _, side in { -1, 1 } do
+		building.lattice(screens, CFrame.new(side * 183.5, 62, -61) * CFrame.Angles(0, math.rad(-side * 45), 0), 11, 112)
+		building.lattice(screens, CFrame.new(side * 226, 62, 14) * CFrame.Angles(0, math.rad(-side * 75), 0), 12, 112)
+	end
 
 	-- ------------------------------------------------------------ team sections
 	for i = 1, sections do
 		local row, col = (i - 1) // 6, (i - 1) % 6
-		local x, z = (col - 2.5) * 49 + (if col >= 3 then 9 else -9), -18 + row * 48
+		-- Built facing the stage, then turned into its place on a curve around it.
+		local x, z = 0, 0
+		local place = building.around((col - 2.5) * 7.4 + (if col >= 3 then 1.2 else -1.2), 386 + row * 48, 0)
 		local h = if row == 0 then 1 else 3.5
 		local s = Instance.new("Model")
 		s.Name = `Section{i}`
 		s:SetAttribute("Slot", i)
 		s.Parent = sectionFolder
-		part(s, "Platform", V(46, h, 40), V(x, h / 2, z), rgb(60, 60, 62), M.SmoothPlastic)
-		part(s, "SectionCarpet", V(44, 0.1, 38), V(x, h + 0.05, z), PANEL, M.Fabric):SetAttribute("Slot", i) -- in the team's color
-		for _, e in { -1, 1 } do
-			teamTrim(s, i, V(46, 0.4, 0.3), V(x, h - 0.3, z + e * 20.1))
-			teamTrim(s, i, V(0.3, 0.4, 40), V(x + e * 23.1, h - 0.3, z))
+		-- A platform with round corners, its carpet in the team's color.
+		for k, size in { { 46, 32 }, { 38, 40 } } do
+			part(s, "Platform", V(size[1], h, size[2]), V(x, h / 2 - k * 0.004, z), rgb(60, 60, 62))
+			part(s, "SectionCarpet", V(size[1] - 1.6, 0.1, size[2] - 1.6), V(x, h + 0.05 - k * 0.004, z), PANEL, M.Fabric):SetAttribute("Slot", i)
+		end
+		for _, ex in { -1, 1 } do
+			for _, ez in { -1, 1 } do
+				local corner = CFrame.new(x + ex * 19, h, z + ez * 16)
+				building.disc(s, "Platform", 8, h, corner * CFrame.new(0, -0.006, 0), rgb(60, 60, 62))
+				building.disc(s, "SectionCarpet", 6.4, 0.1, corner * CFrame.new(0, 0.085, 0), PANEL, M.Fabric, false):SetAttribute("Slot", i)
+			end
+			teamTrim(s, i, V(38, 0.4, 0.3), V(x, h - 0.3, z + ex * 20.1))
+			teamTrim(s, i, V(0.3, 0.4, 32), V(x + ex * 23.1, h - 0.3, z))
 		end
 		if h > 1.5 then
 			for k = 1, 2 do
@@ -220,78 +237,16 @@ return function(sections: number)
 		spot.Transparency, spot.CanCollide, spot.CastShadow = 1, false, false
 		-- One big table for the players they draft, behind the owner's table.
 		furniture.playersTable(s, i, CFrame.new(x, h + 0.1, z + 4.5))
-	end
-
-	-- ------------------------------------------------------------ audience
-	-- A terrace looks out over the sections; the lower bowl climbs behind it, with a balcony above.
-	part(seats, "Terrace", V(X * 2, 8, 18), V(0, 4, 71), CONCRETE, M.Concrete)
-	for _, side in { -1, 1 } do
-		arena.boards(seats, CFrame.new(side * 75, 0.4, 61.6), 118, { "FBL DRAFT", "FLICKBALL LEAGUE" }) -- seen from the stage
-	end
-	for _, x in { -150, 0, 150 } do
-		for k = 1, 7 do
-			part(seats, "Step", V(20, k, 1.4), V(x, k / 2, 62 - (8 - k) * 1.4 + 0.7), STEP, M.Concrete)
-		end
-	end
-	for _, s in { { -76, 124 }, { 76, 124 } } do
-		part(seats, "Rail", V(s[2], 0.3, 0.3), V(s[1], 11, 62.6), STEEL, M.Metal)
-		part(seats, "RailGlass", V(s[2], 2.6, 0.2), V(s[1], 9.5, 62.6), rgb(170, 190, 220), M.Glass).Transparency = 0.7
-	end
-	local BLOCKS = { { 0, 100 }, { -82, 48 }, { 82, 48 }, { -138, 48 }, { 138, 48 } } -- center, width
-	local AISLES = { -110, -54, 54, 110 }
-	-- Yellow seats with black ones at the ends of the hall: the colors of the FBL ball.
-	local function bowl(rows, z0, y0, rise, solid)
-		for r = 1, rows do
-			local z, y = z0 + (r - 0.5) * 5, y0 + r * rise
-			local tall = if solid then y else rise + 1.5
-			part(seats, "Row", V(X * 2, tall, 5), V(0, y - tall / 2, z), CONCRETE, M.Concrete)
-			for _, b in BLOCKS do
-				local n = b[2] // 4
-				local color = if math.abs(b[1]) > 100 then SEAT_DARK else SEAT
-				for k = 1, n do
-					seat(seats, "Seat", V(b[1] + (k - (n + 1) / 2) * 4, y + 1.4, z + 0.4), color)
-				end
-				-- One long back per block keeps the part count down.
-				part(seats, "SeatBack", V(b[2] - 1, 2.6, 0.5), V(b[1], y + 2.8, z + 1.8), color, M.SmoothPlastic)
-				part(seats, "SeatRail", V(b[2] - 1, 1.1, 1), V(b[1], y + 0.55, z + 0.6), STEEL, M.Metal)
-			end
-			for _, x in AISLES do
-				part(seats, "AisleStep", V(5.4, rise / 2, 2.5), V(x, y - rise * 0.75, z - 3.75), STEP, M.Concrete)
-				part(seats, "Nosing", V(5.4, 0.12, 0.3), V(x, y + 0.02, z - 2.3), arena.colors.white).CanCollide = false
+		for _, p in s:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.CFrame = place * p.CFrame
 			end
 		end
 	end
-	bowl(16, 80, 8, 2, true) -- up to y 40 at z 160
-	part(seats, "Concourse", V(X * 2, 40, 4), V(0, 20, 162), CONCRETE, M.Concrete)
-	for _, x in AISLES do
-		for k = 1, 12 do
-			part(seats, "Stair", V(5.4, 1, 1), V(x, 40 + k - 0.5, 164 + k - 0.5), STEP, M.Concrete)
-		end
-	end
-	part(seats, "ConcourseFloor", V(X * 2, 1, 62), V(0, 39.5, 195), CONCRETE_DARK, M.Concrete)
-	bowl(9, 176, 50, 2.4, false)
-	for _, s in { { 0, 102 }, { -82, 50 }, { 82, 50 }, { -141.5, 57 }, { 141.5, 57 } } do
-		part(seats, "BalconyFront", V(s[2], 5, 1), V(s[1], 52, 175.5), arena.colors.black, M.SmoothPlastic)
-		trim(seats, V(s[2], 0.8, 0.3), V(s[1], 54.2, 174.9))
-	end
-
-	arena.nameplate(banners, "FarSign", V(150, 14, 1), CFrame.new(0, 94, Z1 - 0.6) * CFrame.Angles(0, math.pi, 0), "FLICKBALL LEAGUE", true)
-
-	-- ------------------------------------------------------------ team banners along the side walls
-	for i = 1, sections do
-		local side = if i % 2 == 1 then -1 else 1
-		local z = -20 + ((i - 1) // 2) * 34
-		local b = part(banners, "Banner", V(24, 40, 0.5), CFrame.new(side * (X - 1.6), 72, z) * CFrame.Angles(0, if side == -1 then -math.pi / 2 else math.pi / 2, 0), rgb(20, 20, 20), M.Fabric)
-		b.CanCollide = false
-		b:SetAttribute("Slot", i)
-	end
-
-	-- Past champions, hanging from the roof where they clear the view of the screen. The front row leaves room for the sign above it.
-	arena.champions(banners, { { z = -36, y = 106, gap = 40 }, { z = 72, y = 106 } }, TOP)
 
 	-- ------------------------------------------------------------ rig and lights
 	for _, z in { -40, 40, 130 } do
-		part(lights, "Truss", V(330, 1.6, 1.6), V(0, 115, z), STEEL, M.DiamondPlate)
+		part(lights, "Truss", V(330, 1.6, 1.6), V(0, 115, z), B.white, M.Metal)
 		for _, x in { -150, 150 } do
 			part(lights, "TrussDrop", V(0.6, TOP - 115, 0.6), V(x, 115 + (TOP - 115) / 2, z), STEEL, M.Metal)
 		end
@@ -373,41 +328,27 @@ return function(sections: number)
 			e.Parent = c
 		end
 	end
-	-- Soft fill so nobody is in the dark.
-	for _, p in {
-		V(-115, 32, -10), V(-40, 32, -10), V(40, 32, -10), V(115, 32, -10), V(-115, 34, 36), V(-40, 34, 36), V(40, 34, 36), V(115, 34, 36),
-		V(-115, 44, 100), V(0, 44, 100), V(115, 44, 100), V(-115, 62, 145), V(0, 62, 145), V(115, 62, 145),
-	} do
-		local bulb = part(lights, "Fill", V(1, 1, 1), p, rgb(255, 255, 255))
-		bulb.Transparency = 1
-		bulb.CanCollide = false
-		bulb.CanQuery = false
-		local l = Instance.new("PointLight")
-		l.Range = 60
-		l.Brightness = 1.3
-		l.Color = rgb(255, 244, 226)
-		l.Parent = bulb
+	-- Soft fill so nobody is in the dark. These only shine down, so they leave no bright circles on the walls.
+	for _, x in { -130, -44, 44, 130 } do
+		for _, z in { -12, 40 } do
+			building.light(lights, V(x, 50, z), 60, 1.2, 110)
+		end
+	end
+	for _, x in { -120, -40, 40, 120 } do
+		building.light(lights, V(x, 66, 105 - math.abs(x) / 8), 60, 0.9, 110)
+		building.light(lights, V(x, 92, 165 - math.abs(x) / 5), 60, 0.9, 110)
+	end
+	for _, x in { -92, 92 } do
+		building.light(lights, V(x, 50, -78), 60, 1.4, 80)
 	end
 
-	-- The ends of the stage and the balcony are close to a wall or the roof, where a bare bulb leaves a bright circle.
-	-- These only shine down.
-	for _, p in { V(-88, 50, -78), V(88, 50, -78), V(-128, 90, 192), V(-64, 90, 192), V(0, 90, 192), V(64, 90, 192), V(128, 90, 192) } do
-		local lamp = part(lights, "Fill", V(1, 1, 1), p, rgb(255, 255, 255))
-		lamp.Transparency, lamp.CanCollide, lamp.CanQuery, lamp.CastShadow = 1, false, false, false
-		local l = Instance.new("SpotLight")
-		l.Face = Enum.NormalId.Bottom
-		l.Range = 60
-		l.Angle = if p.Z < 0 then 80 else 105
-		l.Brightness = 1.5
-		l.Color = rgb(255, 244, 226)
-		l.Parent = lamp
-	end
-
-	-- Where players arrive: the terrace, looking over the team sections to the stage.
-	for _, x in { -24, 0, 24 } do
-		local s = part(room, "Spawn", V(8, 0.3, 8), V(x, 8.15, 72), CONCRETE_DARK, M.SmoothPlastic, "SpawnLocation")
+	-- Where players arrive: outside, on the red carpet, facing the doors.
+	for _, x in { -8, 0, 8 } do
+		local s = part(room, "Spawn", V(7, 0.3, 7), arrive + V(x, 0.1, 0), B.red, M.Fabric, "SpawnLocation")
 		s.Neutral = true
 		s.Duration = 0
+		s.Transparency = 1
+		s.CanCollide = false
 	end
 	-- Comes out when an admin starts the lottery. Kept in ReplicatedStorage, so it can be changed in Studio like the rest.
 	local lotterySet = Instance.new("Model")

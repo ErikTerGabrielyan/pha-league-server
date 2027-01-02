@@ -17,6 +17,7 @@ local ActionFunction = Remotes:WaitForChild("Action") :: RemoteFunction
 
 local Access = require(script.Parent.Access)
 local Archive = require(script.Parent.Archive)
+local Fame = require(script.Parent.Fame)
 local Backend = require(script.Parent.Backend)
 local Calls = require(script.Parent.Calls)
 local Engine = require(script.Parent.Engine)
@@ -51,6 +52,8 @@ local function defaultScreen(): any
 		main = s.Main,
 		left = s.Left,
 		right = s.Right,
+		farleft = s.FarLeft,
+		farright = s.FarRight,
 		showTopBar = s.ShowTopBar,
 		showTicker = s.ShowTicker,
 		autoScenes = s.AutoScenes,
@@ -915,7 +918,7 @@ end)
 
 -- Everything about the screen that can be changed live: what kind of value each setting takes.
 local settings: { [string]: any } = {
-	main = "scene", left = "scene", right = "scene",
+	main = "scene", left = "scene", right = "scene", farleft = "scene", farright = "scene",
 	showTopBar = "boolean", showTicker = "boolean", autoScenes = "boolean",
 	effects = "boolean", sounds = "boolean", waitForHost = "boolean", ownerOnStage = "boolean",
 	title = 40, subtitle = 60, ticker = 160, headline = 60, body = 240,
@@ -1044,6 +1047,10 @@ end
 
 -- What anyone in the hall may do for themselves.
 local personal: { [string]: (Player, any) -> (boolean, any) } = {
+	crowd = function(player)
+		Podium.free(player)
+		return Sections.crowd(player)
+	end,
 	section = function(player)
 		Podium.free(player)
 		return Sections.seat(player)
@@ -1474,6 +1481,10 @@ end
 send("draft", "rosters", "prospects", "screen")
 task.spawn(Stage.shareFigure :: any)
 task.spawn(dressHall)
+task.spawn(function()
+	task.wait(3) -- the stage and the sections come first
+	Fame.start(workspace:WaitForChild("DraftHall"), teams, Config.Reveal.AvatarBody)
+end)
 
 local callsSent = 0
 task.spawn(function()

@@ -10,11 +10,11 @@ local Stage = require(script.Parent.Stage)
 
 local Podium = {}
 
-local FRONT = -52 -- the edge of the stage; it runs away from the seats, toward -Z
+local FRONT = -54 -- the edge of the stage; it runs away from the seats, toward -Z
 local DECK = 5.25
 local MARK = FRONT - 5.5 -- where the photo is taken, in front of the podium
 local BEAT = 1.8 -- how long the owner stays at the podium once the name is out, while the big avatar rises
-local STEPS = Vector3.new(0, 0.2, -37) -- the foot of the middle steps
+local STEPS = Vector3.new(0, 0.2, -35.6) -- the foot of the middle steps
 
 type Visit = { player: Player, character: Model, seat: Seat?, from: CFrame, leg: number }
 local visits: { [Player]: Visit } = {}

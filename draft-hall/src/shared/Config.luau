@@ -107,6 +107,8 @@ return {
 		Main = "title",
 		Left = "queue",
 		Right = "best",
+		FarLeft = "roster", -- the two further round
+		FarRight = "recent",
 		ShowTopBar = true,
 		ShowTicker = true,
 		AutoScenes = true, -- switch to the clock when the draft starts and after every pick

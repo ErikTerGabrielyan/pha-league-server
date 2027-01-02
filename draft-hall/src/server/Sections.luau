@@ -236,6 +236,37 @@ function Sections.seat(player: Player): (boolean, string?)
 	return true, `Welcome to the {api.team(code).Nick} section.`
 end
 
+-- A free seat in the rows, near the middle where the whole stage is in view.
+function Sections.crowd(player: Player): (boolean, string?)
+	local hall = workspace:FindFirstChild("DraftHall")
+	local rows = hall and hall:FindFirstChild("Seats")
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not rows or not character or not humanoid then
+		return false, "Wait until your character has loaded."
+	end
+	local free: Seat?, best = nil, math.huge
+	for _, s in rows:GetChildren() do
+		if s:IsA("Seat") and not s.Occupant and not s.Disabled then
+			-- The sixth row is the best view. A little luck, so people who press it together don't all get the same seat.
+			local score = math.abs(s.Position.X) + math.abs(s.Position.Y - 17.5) * 4 + math.random() * 24
+			if score < best then
+				free, best = s, score
+			end
+		end
+	end
+	if not free then
+		return false, "Every seat is taken."
+	end
+	humanoid.Sit = false
+	character:PivotTo(free.CFrame * CFrame.new(0, 3, 0))
+	task.wait(0.15)
+	if character.Parent and not free.Occupant then
+		free:Sit(humanoid)
+	end
+	return true, nil
+end
+
 -- Puts the player who was just picked on stage, beside the podium.
 function Sections.stage(player: Player): (boolean, string?)
 	local hall = workspace:FindFirstChild("DraftHall")

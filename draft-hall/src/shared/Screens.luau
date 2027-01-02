@@ -11,7 +11,7 @@ local C = Ui.color
 
 local Screens = {}
 
-local SIZES = { Main = Vector2.new(1400, 600), Left = Vector2.new(350, 600), Right = Vector2.new(350, 600) }
+local SIZES = { Main = Vector2.new(1400, 600), Left = Vector2.new(350, 600), Right = Vector2.new(350, 600), FarLeft = Vector2.new(350, 600), FarRight = Vector2.new(350, 600) }
 local TOP, BOTTOM = 56, 46
 local LABEL = 130 -- width of the ticker's label
 

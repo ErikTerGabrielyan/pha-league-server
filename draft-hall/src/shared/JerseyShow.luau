@@ -140,7 +140,7 @@ function JerseyShow.start()
 		local open = 1 - (1 - math.clamp(t / 0.5, 0, 1)) ^ 3
 		Jersey.place(m, hang(list) * CFrame.Angles(math.sin(t * 1.6) * 0.03, 0, 0), open, 1)
 		local lamp = m:FindFirstChild("PhotoLight") :: BasePart
-		lamp.CFrame = CFrame.lookAt(Vector3.new(0, 14, -34), Vector3.new(0, 7.5, -57.5))
+		lamp.CFrame = CFrame.lookAt(Vector3.new(0, 14, -36), Vector3.new(0, 7.5, -59.5))
 	end)
 end
 

@@ -29,6 +29,11 @@ local POSES: { Pose } = {
 	{ name = "open", right = OPEN, left = OPEN, body = -8, head = 6, tilt = -3 },
 }
 
+-- For the statues upstairs: one arm out with the league's ball on the hand, like the ones in the first hall.
+local BALL: Side = { upper = V(0.78, 0.1, -0.62), lower = V(0.5, 0.62, -0.6), whole = V(0.62, 0.3, -0.72) }
+local HOLD: Pose = { name = "ball", right = BALL, left = HIP, body = -6, head = 4, tilt = 2 }
+Stance.HOLD = 0
+
 -- The same player always gets the same pose, in every server.
 function Stance.of(id: string): number
 	local n = 7
@@ -91,7 +96,7 @@ local function links(model: Model): { Link }
 	return list
 end
 
--- Poses the avatar and makes it solid. Returns how far its feet are below its root. number is 1 to Stance.count.
+-- Poses the avatar and makes it solid. Returns how far its feet are below its root. number is 1 to Stance.count, or Stance.HOLD.
 function Stance.strike(model: Model, number: number): number
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -99,7 +104,7 @@ function Stance.strike(model: Model, number: number): number
 		humanoid.RequiresNeck = false -- the neck becomes solid too, and that would count as losing it
 		humanoid.BreakJointsOnDeath = false
 	end
-	local pose = POSES[(number - 1) % #POSES + 1]
+	local pose = if number == Stance.HOLD then HOLD else POSES[(number - 1) % #POSES + 1]
 	local face = facing(pose)
 	local all = links(model)
 	local placed: { [BasePart]: CFrame } = { [root] = root.CFrame }

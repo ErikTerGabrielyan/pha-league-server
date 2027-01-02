@@ -10,6 +10,16 @@ To put it in another place, insert `FBL Draft Hall.rbxm`. It has three pieces. M
 
 Saved drafts need a published place with **Game Settings > Security > Enable Studio Access to API Services** on to test them in Studio. The hall works without it, it just starts fresh each time.
 
+## The building
+
+It follows FBL's first draft and awards hall, only much larger. Players arrive outside on the red carpet and walk in the way they used to: red glass doors, the brick and tile lobby with the gift shop, the red stairs (now with every champion's banner), the hallway of statues, and out at the top of the theater, looking down at the stage.
+
+- **The Hall of Fame** has a stand for each of the league's 24 members, in the jersey of the team they went in with, holding the ball. The list is `ServerScriptService.DraftHall.Data.HallOfFame`. Their titles, awards and numbers come from the all-time stats.
+- **Five screens**: the main one and four side screens. Each has its own view, set in `Config.Screen` or live on the admin panel's Screen tab.
+- **Take a seat** puts anyone without a team section in a good free seat, so nobody has to do the whole walk. Owners, coaches and players have "Go to your section".
+
+The stage, sections and lights are in `build/hall.luau` and the building is in `build/building.luau`.
+
 ## Change it
 
 Both files are in `ReplicatedStorage > DraftHall`.

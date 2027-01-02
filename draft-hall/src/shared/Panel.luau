@@ -380,6 +380,8 @@ local function screenTab(page: Frame)
 	choices("MAIN SCREEN", "main", Screens.list("main"), 3)
 	choices("LEFT SCREEN", "left", Screens.list("side"), 3)
 	choices("RIGHT SCREEN", "right", Screens.list("side"), 3)
+	choices("FAR LEFT SCREEN", "farleft", Screens.list("side"), 3)
+	choices("FAR RIGHT SCREEN", "farright", Screens.list("side"), 3)
 
 	-- Which team the Team view shows.
 	caption(list, "TEAM VIEW SHOWS", y)

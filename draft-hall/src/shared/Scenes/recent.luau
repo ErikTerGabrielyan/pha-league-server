@@ -12,7 +12,9 @@ return {
 		Ui.sideHeading(root, ctx.w, "LATEST PICKS", ctx.accent)
 		local picks = ctx.draft.picks
 		if #picks == 0 then
-			Ui.text(root, { Text = "The first pick is on its way.", X = 18, Y = 80, W = ctx.w - 36, Size = 32, Color = C.muted, Weight = "medium", Fit = true })
+			Ui.ball(root, (ctx.w - 200) / 2, 170, 200)
+			Ui.text(root, { Text = "THE FIRST PICK", X = 18, Y = 400, W = ctx.w - 36, Size = 50, Align = "Center", Fit = true })
+			Ui.text(root, { Text = "IS ON ITS WAY", X = 18, Y = 448, W = ctx.w - 36, Size = 50, Align = "Center", Fit = true })
 		end
 		local y = 74
 		for i = #picks, 1, -1 do

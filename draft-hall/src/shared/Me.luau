@@ -18,6 +18,7 @@ local state: any = nil
 local gui: ScreenGui
 local toast: (string, Color3) -> ()
 local seatButton: TextButton? = nil
+local crowdButton: TextButton? = nil
 local positionButton: TextButton? = nil
 local card: Frame? = nil
 local chooser: Frame? = nil
@@ -123,7 +124,11 @@ function Me.set(newState: any)
 		end
 	end
 	if seatButton then
-		seatButton.Visible = code ~= nil and table.find(state.draft.sections, code) ~= nil
+		local section = code ~= nil and table.find(state.draft.sections, code) ~= nil
+		seatButton.Visible = section
+		if crowdButton then
+			crowdButton.Visible = not section
+		end
 	end
 	if positionButton then
 		positionButton.Visible = onBoard
@@ -137,6 +142,9 @@ function Me.start(screen: ScreenGui, addButton: (string, () -> ()) -> TextButton
 		ask("section")
 	end);
 	(seatButton :: TextButton).Visible = false
+	crowdButton = addButton("Take a seat", function()
+		ask("crowd")
+	end)
 	positionButton = addButton("Set your position", toggleChooser);
 	(positionButton :: TextButton).Visible = false
 end

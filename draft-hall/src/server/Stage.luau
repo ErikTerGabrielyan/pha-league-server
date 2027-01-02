@@ -79,6 +79,24 @@ local COVERS = {
 	[Enum.AccessoryType.Pants] = true, [Enum.AccessoryType.Shorts] = true, [Enum.AccessoryType.DressSkirt] = true,
 }
 
+-- Their avatar in a team's jersey, standing any way. Yields. nil if Roblox can't load them.
+function Stage.figure(userId: string, team: any?, body: string, stance: number): Model?
+	local ok, description = Util.load(Players, "GetHumanoidDescriptionFromUserId", tonumber(userId))
+	local model = if ok and description then build(description, if body == "R6" then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15) else nil
+	if model then
+		if team then
+			for _, a in model:GetChildren() do
+				if a:IsA("Accessory") and COVERS[a.AccessoryType] then
+					a:Destroy()
+				end
+			end
+			Ui.dress(model, team, "Home")
+		end
+		model:SetAttribute("Feet", Stance.strike(model, stance))
+	end
+	return model
+end
+
 -- The player's avatar, in the team's jersey and a pose of their own. The last one is kept, so the stage and the big screen share
 -- one load, and it can be made ready before the name is out. Yields. nil if Roblox can't load them.
 type Made = { key: string, model: Model?, done: boolean }
@@ -99,19 +117,7 @@ local function posed(userId: string, team: any?, settings: any): Model?
 		old.model:Destroy()
 		old.model = nil
 	end
-	local ok, description = Util.load(Players, "GetHumanoidDescriptionFromUserId", tonumber(userId))
-	local model = if ok and description then build(description, if settings.AvatarBody == "R6" then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15) else nil
-	if model then
-		if team then
-			for _, a in model:GetChildren() do
-				if a:IsA("Accessory") and COVERS[a.AccessoryType] then
-					a:Destroy()
-				end
-			end
-			Ui.dress(model, team, "Home")
-		end
-		model:SetAttribute("Feet", Stance.strike(model, Stance.of(userId)))
-	end
+	local model = Stage.figure(userId, team, settings.AvatarBody, Stance.of(userId))
 	mine.done = true
 	if not model then
 		if made == mine then
