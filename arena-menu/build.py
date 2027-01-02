@@ -30,7 +30,7 @@ end
 add("Script", "MenuBoard", {q(made['MenuBoard'])}, SSS)
 add("ModuleScript", "MatchCenter", {q(made['MatchCenter'])}, RS)
 local ui = Instance.new("ScreenGui")
-ui.Name, ui.ResetOnSpawn, ui.DisplayOrder, ui.ZIndexBehavior = "GamesMenuUI", false, 20, Enum.ZIndexBehavior.Sibling
+ui.Name, ui.ResetOnSpawn, ui.DisplayOrder, ui.ZIndexBehavior = "GamesMenuUI", false, 98, Enum.ZIndexBehavior.Sibling
 add("LocalScript", "Client", {q(client)}, ui)
 ui.Parent = SG
 print("installed")

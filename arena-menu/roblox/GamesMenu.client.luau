@@ -64,7 +64,7 @@ local function say(ok, text)
 end
 local function fit()
 	local s = gui.AbsoluteSize
-	local size = math.clamp(math.min(s.Y / 900, (s.X - 16) / W), .66, 1)
+	local size = math.clamp(math.min(s.Y / 900, (s.X - 16) / W), .75, 1)
 	local side = s.X * .5 > W * size + 190 -- wide screens: beside STATS, STORE and SETTINGS. Small ones: in the middle
 	local h = math.min(s.Y - (side and 60 or 16), 640 * size) / size
 	scale.Scale = size
@@ -89,8 +89,21 @@ local function show(on)
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 		fit()
 	end
+	if on then player:SetAttribute("OpenWindow", "games") end -- one window at a time, shared with STATS, STORE and SETTINGS
 	if root then root.Visible = on end
+	if not on then shade.Visible, yes = false, nil end
 end
+player:GetAttributeChangedSignal("OpenWindow"):Connect(function()
+	if player:GetAttribute("OpenWindow") ~= "games" then show(false) end
+end)
+-- and it closes when the Play / Spectate panel is minimized, like they do
+task.spawn(function()
+	local director = player:WaitForChild("PlayerGui"):WaitForChild("GameDirectorUI", 30)
+	if not director then return end
+	director:GetAttributeChangedSignal("Minimized"):Connect(function()
+		if director:GetAttribute("Minimized") == true then show(false) end
+	end)
+end)
 -- SETTINGS looks for this to know there's something to open
 local open = make("BindableEvent", { Name = "OpenGamesMenu" }, player:WaitForChild("PlayerGui"))
 open.Event:Connect(function() show(not (root and root.Visible)) end)
