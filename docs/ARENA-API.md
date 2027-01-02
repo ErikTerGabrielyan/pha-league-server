@@ -11,12 +11,15 @@ No body. This season's games that still have to be played, soonest first, up to 
 { "now": 1798900000000, "openMinutes": 60,
   "season": { "number": 31, "name": "Season 1", "test": false, "label": "Season 1" },   // label: what the arena files results under
   "games": [{ "id": "S1-DCP-NYH-abc", "at": 1798903600000, "opensAt": 1798900000000, "week": 3, "status": "scheduled",
+              "primetime": false, "jerseys": { "home": "home", "away": "away" }, "alike": [["alternate", "away"]],
               "home": { "code": "DCP", "name": "DC Phantoms", "names": ["dc phantoms", "old name"] }, "away": {} }] }
 ```
 
 `label` is the season's name, never its number: the history already has seasons 1 to 30, so "Season 1" is number 31. A result with that label counts for the current season.
 
 `names` holds every name the arena may know the team by, in small letters.
+
+`jerseys` is what each side wears: `home`, `away`, `alternate` or `color_rush`, by side. Follow it exactly and lock it. In a `primetime` game each side may also change to its own alternate or color rush in the arena until the game starts. `alike` lists this game's pairs that are too hard to tell apart, as `[homeJersey, awayJersey]`: refuse a primetime pick that would make one. Home against away is always allowed, even when it's in the list. It can be empty. A missing field means home and away, not primetime. See [JERSEYS.md](JERSEYS.md).
 
 ## /v1/arena/game
 `{ "gameId" }`. Answers `{ now, season, delays, game }`. `game` is the row above plus:

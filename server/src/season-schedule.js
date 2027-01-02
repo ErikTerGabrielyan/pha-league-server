@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { LeagueError, notPlayedYet } from './league.js';
 import { parseLeagueTime } from './office.js';
+import { tally } from './season-balance.js';
 import { dayText, leagueDay, parseNights, planSeason } from './season-plan.js';
 
 const DRAFT = 'schedule_draft';
@@ -45,15 +46,18 @@ export function createSeasonSchedule({ db, league, office, settings, now = () =>
     return { busy, count: rows.length };
   }
 
-  /** options: { start, nights, teams, timesEach, timesOther, gamesPerTeam, series, perWeek, perNight, atOnce, skip } */
+  /** options: { start, nights, teams, timesEach, timesOther, gamesPerTeam, series, perWeek, perNight, atOnce, primetime, primetimeWeek, skip } */
   async function build(options) {
     const season = await seasonNow();
     const clean = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== null && v !== undefined && v !== ''));
     const { teams, ...rest } = clean;
     const groups = await readTeams(teams);
     const { busy, count } = await busyTeams(season.number);
-    const plan = planSeason({ ...rest, groups, busy, now: now(), random });
-    const draft = { id: crypto.randomBytes(4).toString('hex'), season, options: clean, groups, already: count, ...plan };
+    const { teams: so } = await tally(db, season.number);
+    const before = new Map([...so].map(([t, c]) => [t, c.home - c.away]));
+    const had = new Set([...so].filter(([, c]) => c.primetime).map(([t]) => t));
+    const plan = planSeason({ ...rest, groups, busy, before, had, now: now(), random });
+    const draft = { id: crypto.randomBytes(4).toString('hex'), season, options: clean, groups, already: count, before: Object.fromEntries(before), ...plan };
     await settings.set(DRAFT, draft);
     return draft;
   }

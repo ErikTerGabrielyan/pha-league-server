@@ -4,7 +4,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
 import { LeagueError } from '../league.js';
 import { theme } from './theme.js';
 import { startTrade, tradeStep } from './gm-pickers.js';
-import { NO_ROOM, isStaff, offerButtons, offerSummary } from './office-bot.js';
+import { NO_ROOM, isStaff, offerButtons, offerSummary, wearText } from './office-bot.js';
 
 const starText = (s) => (s === null || s === undefined ? 'not rated' : `${s}★`);
 const MAX_LISTED = 5; // Discord allows five rows of buttons
@@ -119,6 +119,7 @@ export async function handleGm(interaction, { office, league, linking }) {
       const o = await office.offerMove({ gameId: opt('game'), at: opt('when'), postpone: !opt('when'), team, actor });
       return say(`Request sent. ${offerSummary(o, teams)}`);
     }
+    if (sub === 'jersey') return say(await wearText(league, await office.chooseJersey({ id: opt('game'), team, jersey: opt('jersey'), actor })));
     if (sub === 'team') {
       const o = await office.offerBrand({ team, name: opt('name'), primary: opt('color'), secondary: opt('color2'), logo: opt('logo'), actor });
       return say(`Sent to league staff. ${offerSummary(o, teams)} It changes once they approve it.`);
@@ -173,8 +174,9 @@ export async function gmAutocomplete(interaction, { office, league, linking }) {
     const name = (c) => teams.find((t) => t.code === c)?.name ?? c;
     const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     choices = (await office.upcoming({ limit: 1000, includeLive: false, also: inGm ? ['postponed'] : isStaff(interaction) ? ['postponed', 'planned'] : [] }))
+      .filter((g) => interaction.options.getSubcommand(false) !== 'jersey' || g.primetime)
       .filter((g) => !inGm || mine.includes(g.home) || mine.includes(g.away))
-      .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
+      .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.primetime ? ' · primetime' : ''}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
   } else if (focused.name === 'player' && interaction.commandName === 'gm' && interaction.options.getSubcommand() === 'sign') {
     const { number: season } = await league.currentSeason();
     const found = (await office.freeAgents()).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 25);

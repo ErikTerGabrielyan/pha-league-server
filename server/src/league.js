@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { wasDeleted } from './delete-season.js';
+import { jerseysFor } from './kits.js';
 import { mergeAccounts } from './merge-accounts.js';
 import { createNameResolver } from './roblox.js';
 import { applyStars } from './star-votes.js';
@@ -90,6 +91,13 @@ export const TO_PLAY = ['scheduled', 'planned', 'postponed'];
 
 /** Leaves out /schedule entries that already have a result. */
 export const notPlayedYet = (db) => (q) => q.whereNotIn('id', db('games').whereNotNull('schedule_id').select('schedule_id'));
+
+/** primetime and jerseys of a game, or of a result and the schedule entry it was played for. */
+const kitOut = (g, entry) => {
+  const same = !entry || entry.home === g.home;
+  const j = jerseysFor(entry ?? g);
+  return { primetime: !!(entry ?? g).primetime, jerseys: same ? j : { home: j.away, away: j.home } };
+};
 
 export function createLeague(db, opts = {}) {
   const now = opts.now ?? (() => Date.now());
@@ -793,6 +801,8 @@ export function createLeague(db, opts = {}) {
       .whereNotIn('status', ['planned', 'postponed'])
       .where(notPlayedYet(db))
       .orderBy('starts_at', 'asc');
+    // A result is its own row: what was special about the game is on the schedule entry it was played for.
+    const entries = new Map((await db('games').whereIn('id', games.map((g) => g.schedule_id).filter(Boolean))).map((g) => [g.id, g]));
     const box = await boxFor(games.filter((g) => g.status !== 'scheduled').map((g) => g.id));
     const txs = await db('transactions').where({ season }).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(200);
     // A finished test season's stories don't belong next to the real season's.
@@ -817,6 +827,7 @@ export function createLeague(db, opts = {}) {
           home: g.home,
           away: g.away,
           status: g.status,
+          ...kitOut(g, entries.get(g.schedule_id)),
         };
         if (g.status !== 'scheduled') {
           out.score = { [g.home]: Number(g.home_score), [g.away]: Number(g.away_score) };

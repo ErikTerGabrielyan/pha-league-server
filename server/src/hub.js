@@ -120,7 +120,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
     const transactions = (await office.recentTransactions(15)).map((t) => ({ at: t.at, text: txText(t, teamName) }));
 
-    const gameRow = (g) => ({ id: g.id, at: g.startsAt, week: g.week, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null });
+    const gameRow = (g) => ({ id: g.id, at: g.startsAt, week: g.week, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, primetime: g.primetime, jerseys: g.jerseys, move: moveFor[g.id] ?? null });
     const schedule = games.map(gameRow);
     // Games without a time are on their own: an older hub would show them as played.
     const postponed = (await office.upcoming({ season, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').map(gameRow);
