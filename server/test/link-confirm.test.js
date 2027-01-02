@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { freshDb } from './helpers.js';
 import { createLinking } from '../src/linking.js';
 import { handleLink, handleLinkButton } from '../src/bot/index.js';
+import { buildWelcomeEmbed } from '../src/bot/welcome.js';
+import { commandDefinitions } from '../src/bot/commands.js';
 
 const ME = '900000000000000001', OTHER = '900000000000000002';
 const realFetch = globalThis.fetch;
@@ -34,7 +36,7 @@ test('/link shows whose account it is and links nothing until they say yes', asy
   const ask = typed(code.toLowerCase());
   await handleLink(ask, linking);
   assert.match(ask.said[0].embeds[0].data.title, /Is this your Roblox account/);
-  assert.match(ask.said[0].embeds[0].data.description, /FlickKing/);
+  assert.match(ask.said[0].embeds[0].data.description, /FlickKing[\s\S]*never give out or share yours/);
   assert.equal(await linking.getLinkByRoblox('111'), null);
 
   const yes = press(buttons(ask)[0]);
@@ -104,4 +106,11 @@ test("a database error doesn't put the code in the logs", async () => {
   const err = await linking.issueCode({ robloxUserId: '111', robloxUsername: 'FlickKing' }).catch((e) => e);
   assert.match(err.message, /\*{6}/);
   assert.doesNotMatch(`${err.message}${err.stack}`, /values \('[A-Z2-9]{6}'/);
+});
+
+test('the welcome message and the /link command warn people never to share their code', () => {
+  assert.match(buildWelcomeEmbed().data.fields.find((f) => /Link your Discord/.test(f.name)).value, /Never give out or share your code/);
+  const option = JSON.parse(JSON.stringify(commandDefinitions.find((c) => c.name === 'link'))).options[0];
+  assert.match(option.description, /Never share it/);
+  assert.ok(option.description.length <= 100);
 });
