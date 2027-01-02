@@ -88,7 +88,8 @@ The pictures in 1 come from Roblox Studio. Capture each player in a still pose t
 
     python3 scripts/cut-captures.py <folder of captures>
 
-Commit the new files and deploy. A traded player needs a capture in the new team's kit.
+The away player stands on the left and the home player on the right, so capture the away kit running to the right and the home kit running to
+the left: a picture can't be flipped without flipping the team name. Commit the new files and deploy. A traded player needs a capture in the new team's kit.
 
 It's one post a week. If the game moves within the week, the post is edited. If it's postponed, cancelled or moved to another week, another
 game is picked and the post changes to it. When the pick is made under 3 hours before the game, only the game day post goes out.
