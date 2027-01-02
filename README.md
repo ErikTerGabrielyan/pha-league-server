@@ -8,7 +8,7 @@ This is the league's backend. It has three parts that work together:
 | Discord bot | `server/src/bot/` | Runs inside the league server. Handles `/link`, `/whois` and `/unlink` |
 | Roblox scripts | `roblox/` | Ask the league server for a code, show it on a sleek card, and flip to "Linked" when you're done |
 
-**How linking works:** you join the Roblox place, and the game server (never your client) asks the league server for a 6-character code tied to your Roblox user ID. The card shows the code. You run `/link K7QX2M` in Discord, and the bot links the two accounts, gives you the **Registered** and **Free Agent** roles, and sets your nickname to your Roblox username. Within about 3 seconds the card in game flips to "You're linked". Codes expire after 10 minutes and work once. Each Discord account can hold one main and one alt.
+**How linking works:** you join the Roblox place, and the game server (never your client) asks the league server for a 6-character code tied to your Roblox user ID. The card shows the code. You run `/link K7QX2M` in Discord, the bot shows the Roblox account and asks if it is yours, and when you say yes it links the two accounts, gives you the **Registered** and **Free Agent** roles, and sets your nickname to your Roblox username. Within about 3 seconds the card in game flips to "You're linked". Codes expire after 10 minutes and work once. Each Discord account can hold one main and one alt.
 
 To put it online, see [FBL-SETUP.md](FBL-SETUP.md) for FBL and [PHA-SETUP.md](PHA-SETUP.md) for PHA.
 
