@@ -52,7 +52,7 @@ local panel = new("Frame", {Name = "FacilityPanel", AnchorPoint = Vector2.new(0,
 corner(panel, 8) edge(panel)
 local fitScale = new("UIScale", {}, panel)
 local stripe = new("Frame", {Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(6, 20), BorderSizePixel = 0, BackgroundColor3 = YEL}, panel)
-local title = label(panel, 24, 8, PW - 134, 24, "", 16, YEL, ITALIC)
+local title = label(panel, 24, 8, PW - 150, 24, "", 16, YEL, ITALIC)
 local note = label(panel, 10, PH - 26, PW - 20, 18, "Type /help for the chat commands", 12, GREY, MEDIUM)
 local token = 0
 local function tell(ok, text)
