@@ -158,7 +158,7 @@ export async function migrate(knex) {
       t.integer('week');
       t.string('home', 6).notNullable();
       t.string('away', 6).notNullable();
-      t.string('status', 10).notNullable().defaultTo('scheduled'); // scheduled | live | final
+      t.string('status', 10).notNullable().defaultTo('scheduled'); // planned | scheduled | postponed | live | final (TO_PLAY in league.js)
       t.integer('home_score').notNullable().defaultTo(0);
       t.integer('away_score').notNullable().defaultTo(0);
       t.integer('period');
@@ -244,7 +244,7 @@ export async function migrate(knex) {
       t.string('to_player', 20); // sign: Roblox user ID of the player who answers
       t.string('game_id', 32); // move
       t.text('payload'); // JSON: sign {name, stars, role} | trade {give:[ids], get:[ids]} | move {at}
-      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | withdrawn | expired | void
+      t.string('status', 10).notNullable().defaultTo('pending'); // pending | accepted | declined | countered | withdrawn | expired | void
       t.string('made_by', 64);
       t.bigInteger('created_at').notNullable();
       t.bigInteger('expires_at').notNullable();
@@ -350,6 +350,13 @@ export async function migrate(knex) {
     });
   }
 
+  // Primetime games, and the alternate or color rush a team chose for one. Empty = the normal jersey (src/kits.js).
+  for (const [column, add] of Object.entries({
+    primetime: (t) => t.boolean('primetime').notNullable().defaultTo(false),
+    home_jersey: (t) => t.string('home_jersey', 12),
+    away_jersey: (t) => t.string('away_jersey', 12),
+  })) if (!(await knex.schema.hasColumn('games', column))) await knex.schema.alterTable('games', (t) => void add(t));
+
   // What the media bot posted, or why it skipped a game. One row per thing, so a restart never posts it twice.
   if (!(await s.hasTable('media_posts'))) {
     await s.createTable('media_posts', (t) => {
@@ -376,6 +383,15 @@ export async function migrate(knex) {
       t.bigInteger('updated_at').notNullable();
     });
   }
+  // One Roblox server ID for each place a team's facility runs in, so a test place and the real one never share.
+  if (!(await s.hasTable('facility_servers'))) {
+    await s.createTable('facility_servers', (t) => {
+      t.string('team', 16).notNullable();
+      t.string('place', 20).notNullable();
+      t.string('server_id', 64).notNullable().unique();
+      t.primary(['team', 'place']);
+    });
+  }
   if (!(await s.hasTable('facility_guests'))) {
     await s.createTable('facility_guests', (t) => {
       t.string('team', 16).notNullable();
@@ -383,6 +399,17 @@ export async function migrate(knex) {
       t.string('player_name', 40).notNullable();
       t.bigInteger('until').notNullable();
       t.primary(['team', 'roblox_user_id']);
+    });
+  }
+
+  // The Roblox server each scheduled game is played in (src/arena-games.js). One for each game and place, made once.
+  if (!(await s.hasTable('arena_servers'))) {
+    await s.createTable('arena_servers', (t) => {
+      t.string('game_id', 32).notNullable();
+      t.string('place', 20).notNullable();
+      t.string('server_id', 64).notNullable().unique();
+      t.bigInteger('created_at').notNullable();
+      t.primary(['game_id', 'place']);
     });
   }
 
@@ -428,6 +455,110 @@ export async function migrate(knex) {
       t.string('answer', 4).notNullable(); // in | out
       t.bigInteger('updated_at').notNullable();
       t.primary(['game_id', 'starts_at', 'roblox_user_id']);
+    });
+  }
+
+  // Roblox names a player used before, typed on the signup form (a JSON list).
+  if (!(await knex.schema.hasColumn('signups', 'old_names'))) {
+    await knex.schema.alterTable('signups', (t) => t.text('old_names'));
+  }
+  // The position they'd play if their first choice is taken, or null.
+  if (!(await knex.schema.hasColumn('signups', 'backup'))) {
+    await knex.schema.alterTable('signups', (t) => t.string('backup', 24));
+  }
+  // Applications to own a team, on top of a player signup. Only staff and the player who sent one can read it.
+  if (!(await s.hasTable('owner_applications'))) {
+    await s.createTable('owner_applications', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.text('picks').notNullable(); // JSON list of 3 team codes, first choice first
+      t.string('owned', 8).notNullable(); // No | FBL | Other | Both
+      t.string('where_owned', 100);
+      t.string('why', 300).notNullable();
+      t.string('roster', 300);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
+    });
+  }
+
+  // Star ratings voted on by the board before a season, one per voter and player. What they come to is in bot_settings.
+  if (!(await s.hasTable('star_votes'))) {
+    await s.createTable('star_votes', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable(); // who is rated
+      t.string('discord_user_id', 25).notNullable(); // who voted
+      t.float('stars').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id', 'discord_user_id']);
+    });
+  }
+
+  // The Transfer Portal: players looking for a team (lft) and teams looking for players (lfp).
+  if (!(await s.hasTable('portal_posts'))) {
+    await s.createTable('portal_posts', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('kind', 4).notNullable(); // lft | lfp
+      t.string('roblox_user_id', 20).notNullable().index(); // who posted it
+      t.string('discord_user_id', 25).notNullable().index();
+      t.string('team', 6); // lfp only
+      t.string('note', 200).notNullable();
+      t.string('background', 24).notNullable();
+      t.text('card').notNullable(); // JSON: what the post shows, as it was then
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('closed_at');
+      t.string('closed_why', 60);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+    });
+  }
+  if (!(await s.hasTable('portal_interest'))) {
+    await s.createTable('portal_interest', (t) => {
+      t.integer('post_id').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('player_name', 40).notNullable();
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('withdrawn_at');
+      t.primary(['post_id', 'roblox_user_id']);
+    });
+  }
+
+  // Where an offer was sent in Discord, so the message can change when the offer does. Why it ended, and whether it waits for cap room.
+  if (!(await knex.schema.hasColumn('offers', 'messages'))) {
+    await knex.schema.alterTable('offers', (t) => {
+      t.text('messages'); // JSON: [[channel ID, message ID], ...], emptied once they say the offer ended
+      t.string('why', 120);
+      t.boolean('held').notNullable().defaultTo(false);
+    });
+  }
+
+  // Mistakes don't cost a post: changes made to it, and whether it was taken down early enough not to count.
+  if (!(await knex.schema.hasColumn('portal_posts', 'edits'))) {
+    await knex.schema.alterTable('portal_posts', (t) => {
+      t.integer('edits').notNullable().defaultTo(0);
+      t.boolean('given_back').notNullable().defaultTo(false);
+    });
+  }
+
+  // The trade block: players a team is open to trading.
+  if (!(await s.hasTable('trade_block'))) {
+    await s.createTable('trade_block', (t) => {
+      t.increments('id');
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('roblox_user_id', 20).notNullable().index();
+      t.string('player_name', 40).notNullable();
+      t.string('added_by', 25).notNullable();
+      t.string('note', 200).notNullable();
+      t.string('background', 24).notNullable();
+      t.text('card').notNullable(); // JSON: what the post shows, as it was then
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('removed_at');
+      t.string('removed_why', 60);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
     });
   }
 }

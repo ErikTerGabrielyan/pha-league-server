@@ -193,7 +193,7 @@ export function createStats({ league, now = () => Date.now() }) {
         season: s,
         name: s === 'all' ? 'All-time' : b.byN.get(s)?.name ?? `Season ${s}`,
         per: perGame,
-        seasons: [...new Set([b.current, ...b.played])].map((x) => ({ n: x, name: b.byN.get(x)?.name ?? `Season ${x}` })),
+        seasons: [...new Set([b.current, ...b.played])].map((x) => ({ n: x, name: b.byN.get(x)?.name ?? `Season ${x}`, ...(b.counts(x) ? {} : { test: true }) })),
         leaders: lists,
         teams: looks(b, lists.flatMap((l) => l.players.map((p) => p.team))),
       };
@@ -243,7 +243,7 @@ export function createStats({ league, now = () => Date.now() }) {
       const o = Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
       if (goal) o.svp = savePct(o);
       else o.shp = o.fgm !== null && o.fga ? round1((o.fgm / o.fga) * 100) : null;
-      return { season: label(b, r.s), test: !b.counts(r.s), team: r.t, ...o, ...(r.as && key(r.as) !== key(p.name) ? { as: r.as } : {}) };
+      return { n: Number(r.s), season: label(b, r.s), test: !b.counts(r.s), team: r.t, ...o, ...(r.as && key(r.as) !== key(p.name) ? { as: r.as } : {}) };
     };
     const part = (rows, keys, goal) => {
       const list = [...rows].sort((x, y) => b.newest(Number(x.s), Number(y.s)));
@@ -287,5 +287,22 @@ export function createStats({ league, now = () => Date.now() }) {
     };
   }
 
-  return { leaders: leadersView, races: racesView, players: playersView, player: playerView };
+  /** Star ratings in the league's archive, and how to find the names one account has played under. */
+  async function starBook() {
+    const b = await book();
+    return ({
+      rows: [
+        ...Object.entries(b.data.draft ?? {}).flatMap(([s, list]) => list.map((p) => ({ season: Number(s), name: p.player, stars: p.stars }))),
+        ...Object.entries(b.data.rosters ?? {}).flatMap(([s, teams]) => Object.values(teams).flat().map((p) => ({ season: Number(s), name: p.name, stars: p.stars }))),
+      ].filter((r) => r.stars !== null && r.stars !== undefined),
+      season: (s) => ({ name: b.byN.get(Number(s))?.name ?? `Season ${s}`, test: !b.counts(s) }),
+      names: (id, name) => {
+        const p = b.profiles.find({ id, name });
+        if (!p) return [name];
+        return p.id && id && String(p.id) !== String(id) ? [] : [name, p.name, ...p.aka]; // a reused name brings nobody else's rating
+      },
+    });
+  }
+
+  return { starBook, leaders: leadersView, races: racesView, players: playersView, player: playerView };
 }

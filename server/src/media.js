@@ -15,7 +15,10 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { config } from './config.js';
 import { createSettings, cardWanted } from './settings.js';
+import { createLogos } from './logos.js';
+import { createStats } from './stats.js';
 import { createStorylines } from './storylines.js';
+import { createWatch } from './watch.js';
 
 const require = createRequire(import.meta.url);
 const MEDIA_ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'media');
@@ -25,9 +28,34 @@ const WEEK_MS = 7 * 24 * 3600 * 1000;
 // Chromium needs a few hundred MB. On a host with less than this in all, images are refused rather than risk the
 // host stopping the whole server for running out of memory.
 const MIN_MEMORY_MB = 700;
-export function memoryLimitMb() {
+export function memoryLimitMb(detail = memoryDetail()) {
+  // Node reports whichever is lower, the hard limit or the soft one. Passing the soft one only slows things down for a
+  // moment, and Railway can set it well under what the plan gives, so the hard limit decides.
+  if (detail.max) return detail.max;
   const limit = process.constrainedMemory?.() ?? 0;
   return limit > 0 && limit < 2 ** 50 ? Math.round(limit / 1024 / 1024) : null;
+}
+
+/** What the host allows and uses, in MB, for /health: the hard limit, the soft one it slows down at, and use now and at most. */
+export function memoryDetail(dir = '/sys/fs/cgroup') {
+  const mb = (v) => (/^\d+$/.test(v) && Number(v) < 2 ** 50 ? Math.round(Number(v) / 1024 / 1024) : null);
+  const read = (...names) => {
+    for (const n of names) {
+      try {
+        return mb(fs.readFileSync(path.join(dir, n), 'utf8').trim());
+      } catch {
+        /* not on this host */
+      }
+    }
+    return null;
+  };
+  return {
+    max: read('memory.max', 'memory/memory.limit_in_bytes'),
+    high: read('memory.high', 'memory/memory.soft_limit_in_bytes'),
+    used: read('memory.current', 'memory/memory.usage_in_bytes'),
+    peak: read('memory.peak', 'memory/memory.max_usage_in_bytes'),
+    server: Math.round(process.memoryUsage.rss() / 1024 / 1024),
+  };
 }
 
 // A fingerprint of the templates and the pipeline code. Cached images made with an older look are re-rendered.
@@ -52,6 +80,13 @@ const stampOk = (file) => {
 
 const load = (m) => require(path.join(MEDIA_ROOT, m));
 
+/** Team colors reach the bar template as six-digit hex, which its contrast math needs. */
+function barColor(c, fallback) {
+  const h = String(c ?? '').replace('#', '');
+  if (/^[0-9a-f]{3}$/i.test(h)) return `#${[...h].map((x) => x + x).join('')}`;
+  return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : fallback;
+}
+
 /** Where cached images live: next to the SQLite file on the volume, or MEDIA_DIR. */
 export function mediaDir() {
   if (config.mediaDir) return config.mediaDir;
@@ -59,6 +94,11 @@ export function mediaDir() {
   if (sqlite && sqlite !== ':memory:') return path.join(path.dirname(path.resolve(sqlite)), 'media');
   return path.resolve('data', 'media');
 }
+
+/** Staff's own bar backgrounds. They live beside the cache but can't be drawn again, so pruning leaves them alone. */
+export const BACKGROUNDS_DIR = 'bar-backgrounds';
+/** The pictures that come with the bars, in media/assets/bar-backgrounds. */
+export const PICTURES = { sunset: 'Stadium at sunset', stadium: 'Stadium from above', 'draft-hall': 'Draft hall', 'war-room': 'Draft table', net: 'Net', pitch: 'Field', overhead: 'Field from above', 'empty-seats': 'Empty seats', bench: 'Bench' };
 
 /** Delete the oldest cached folders/files until the cache is under the cap (default 100 MB). */
 export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) {
@@ -70,6 +110,7 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
     return fs.readdirSync(p).reduce((s, f) => s + sizeOf(path.join(p, f)), 0);
   };
   for (const name of fs.readdirSync(dir)) {
+    if (name === BACKGROUNDS_DIR) continue;
     const p = path.join(dir, name);
     const st = fs.statSync(p);
     entries.push({ p, size: sizeOf(p), at: st.mtimeMs });
@@ -85,7 +126,7 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
   return removed;
 }
 
-export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null } = {}) {
+export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null, stats = createStats({ league }), addLogoUrls = createLogos({ logger }) } = {}) {
   const r = () => {
     if (renderer) return renderer;
     const mb = memoryLimitMb();
@@ -95,7 +136,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   const adapter = () => load('pipeline/from-result.js');
   const writer = () => recapWriter ?? load('pipeline/recap.js');
   const inflight = new Map();
-  const storylines = createStorylines({ db, league, logger });
+  const storylines = createStorylines({ db, league, logger, watch: createWatch({ league, stats }) });
 
   async function teamRegistry() {
     const out = {};
@@ -279,16 +320,75 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
 
 
   /** The card shown before a game. Not cached: the records on it change with every result. */
-  async function renderMatchup(m) {
+  async function renderMatchup(m, template = 'matchup') {
     const teams = {};
     for (const code of [m.away, m.home]) {
       const t = m.teams[code];
       const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
       teams[code] = rest;
     }
-    const file = path.join(dir, 'matchup.png');
-    await r().render('matchup', { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
+    const file = path.join(dir, `${template}.png`);
+    await r().render(template, { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
     return file;
+  }
+
+  /**
+   * The Game of the Week (src/featured.js). m: featured.current(). Drawn again when anything on it changes, or with force.
+   * sample: for previews, in a file of its own so the public picture stays the real pick.
+   */
+  function renderFeatured(m, { force = false, sample = false } = {}) {
+    const file = path.join(dir, sample ? 'featured-sample.png' : 'featured.png');
+    const sides = { [m.away]: 'away', [m.home]: 'home' };
+    // The uniform pictures count too, so a new one is drawn in as soon as it's here.
+    const worn = Object.entries(sides).map(([code, side]) => inUniform(m.sides[code].star, code, side));
+    const stamp = `${looksVersion()} ${crypto.createHash('sha1').update(JSON.stringify([m, worn])).digest('hex')}`;
+    if (!sample && !force && fs.existsSync(file) && fs.existsSync(`${file}.version`) && fs.readFileSync(`${file}.version`, 'utf8') === stamp) return Promise.resolve(file);
+    // The picture is public, so many people can ask for the same new one at once: they all wait for one drawing.
+    const key = `featured:${file}:${stamp}`;
+    if (inflight.has(key)) return inflight.get(key);
+    const job = (async () => {
+      const teams = {}, avatars = {}, kits = {};
+      for (const code of [m.away, m.home]) {
+        const t = m.teams[code];
+        const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+        teams[code] = rest;
+        // Always in uniform: their own picture in the kit, or else a faceless player the template draws in it. Never the
+        // avatar in its own clothes.
+        kits[code] = kitOf(code, sides[code]);
+        avatars[code] = inUniform(m.sides[code].star, code, sides[code])?.src ?? null;
+      }
+      await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars, kits }, file, { avatars: false, timeout: 60_000 }); // drawing two figures takes a few seconds
+      if (!sample) fs.writeFileSync(`${file}.version`, stamp);
+      return file;
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, job);
+    return job;
+  }
+
+  /**
+   * The graphic for one new owner (src/owner-reveal.js): { file, inUniform, clean }. It lives apart from the
+   * pictures /media serves, since nobody outside staff may see it before the reveal. Each drawing has a folder of its own, so
+   * a preview never changes a picture that is being posted. clean() deletes it.
+   */
+  async function renderOwner(card) {
+    const t = (await league.listTeams(db, { all: true })).find((x) => x.code === card.code);
+    const { code: _c, ...team } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+    const own = path.join(MEDIA_ROOT, 'assets', 'logos', `${t.code}.webp`);
+    team.logoUrl = (await logoOf(t)) ?? (fs.existsSync(own) ? `../assets/logos/${t.code}.webp` : undefined);
+    const worn = inUniform(card.owner, t.code, 'home', undefined, 'reveal');
+    const [face] = worn || config.robloxLookup === false ? [null] : await load('avatars.js').headshots([{ id: card.owner.id, name: card.owner.name }]);
+    const data = { ...card, teams: { [t.code]: team }, avatar: worn?.src ?? null, kit: kitOf(t.code, 'home'), face };
+    const out = path.join(dir, 'owner-reveals', crypto.randomUUID());
+    const clean = () => fs.rmSync(out, { recursive: true, force: true });
+    const file = path.join(out, `${t.code}-owner.png`);
+    try {
+      fs.mkdirSync(out, { recursive: true });
+      await r().render('owner', data, file, { avatars: false, timeout: 60_000 }); // a drawn figure takes a few seconds
+    } catch (err) {
+      clean();
+      throw err;
+    }
+    return { file, inUniform: !!worn, clean };
   }
 
   /** The two images of the weekly roundup: Players of the Week from these games, and the standings. */
@@ -322,8 +422,8 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   }
 
   /** Data for one draft pick card: the pick, the team, its owner and the player's all-time profile. */
-  async function pickData(season, overall) {
-    const row = await db('draft_picks').where({ season: Number(season), overall: Number(overall) }).first();
+  async function pickData(season, overall, given = null) {
+    const row = given ?? await db('draft_picks').where({ season: Number(season), overall: Number(overall) }).first();
     if (!row) return null;
     const teamsList = await league.listTeams(db, { all: true });
     const t = teamsList.find((x) => x.code === row.team) ?? { code: row.team, name: row.team };
@@ -389,7 +489,83 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return job;
   }
 
-  return { storylines, writeUp, renderMatchup, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, dir };
+  /** A card for a pick that isn't saved, for the test panel. row looks like one from draft_picks. The caller deletes the file. */
+  async function renderPickSample(row) {
+    const data = await pickData(row.season, row.overall, row);
+    const file = path.join(dir, 'draft-samples', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('pick', data, file, { avatars: config.robloxLookup !== false });
+    return { file, data };
+  }
+
+  function teamLook(t) {
+    const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+    // The league's own name for the team, split where its city ends. A renamed team may have no known city.
+    const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
+    return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+  }
+
+  /** A team's logo as a data URI, or null while Roblox has none to show. */
+  async function logoOf(t) {
+    if (!t.logo || config.robloxLookup === false) return null;
+    try {
+      const { teams: [x] } = await addLogoUrls({ teams: [{ logo: t.logo }] });
+      const res = x.logoUrl && (await fetch(x.logoUrl, { signal: AbortSignal.timeout(5000) }));
+      return res?.ok ? `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The picture for one Transfer Portal post (portal.js), or a player on the trade block (kind "block", trade-block.js): { kind, team, note, background, card }. The caller deletes it. */
+  async function renderPortal({ kind, team, note, background, card }) {
+    const look = (config.robloxLookup !== false && load('avatars.js')) || { headshots: async (list) => list.map(() => null) };
+    const data = { kind, logo: config.leagueShort.toUpperCase() === 'FBL', note, background: background.startsWith('pic:') ? { src: `../assets/post-backgrounds/${background.slice(4)}.jpg` } : background };
+    if (kind !== 'lfp') {
+      const [avatar] = await look.headshots([{ id: card.playerId, name: card.name }], { body: true });
+      Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors });
+      if (team) data.team = teamLook((await league.listTeams(db, { all: true })).find((x) => x.code === team)); // the trade block
+    } else {
+      const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);
+      const faces = await look.headshots([card.owner, ...card.people].filter(Boolean));
+      if (card.owner) data.owner = { ...card.owner, face: faces.shift() };
+      Object.assign(data, { team: { ...teamLook(t), logoUrl: await logoOf(t) }, positions: card.positions, record: card.record, place: card.place, placeOf: card.placeOf, people: card.people.map((p, i) => ({ ...p, face: faces[i] })) });
+    }
+    const file = path.join(dir, 'portal', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('portal', data, file, { avatars: false, scale: 1 });
+    return file;
+  }
+
+  /**
+   * Bars for #transactions, one per move, stacked in one image. moves: [{ type, player, robloxUserId, team, from,
+   * role, round, pick, season, background }] with team objects. background: { look } for a built-in one, or
+   * { file, recolor } for an image, which takes the team's colors unless recolor is false.
+   * Every call gets a file of its own, so two moves at once can't swap pictures. The caller deletes it.
+   */
+  async function renderBars(moves) {
+    const teams = {};
+    const teamOut = (t) => {
+      if (!t) return null;
+      teams[t.code] = teamLook(t);
+      return t.code;
+    };
+    const faces = config.robloxLookup === false ? [] : await load('avatars.js').headshots(moves.map((m) => ({ id: m.robloxUserId, name: m.player })));
+    const backgroundOut = ({ look = 'breakaway', file, recolor = true } = {}) => {
+      if (file) return { src: `data:image/${path.extname(file).slice(1).replace('jpg', 'jpeg')};base64,${fs.readFileSync(file).toString('base64')}`, recolor };
+      return PICTURES[look] ? { src: `../assets/bar-backgrounds/${look}.jpg`, recolor } : look;
+    };
+    const bars = moves.map((m, i) => {
+      const team = teamOut(m.team), from = teamOut(m.from);
+      return { id: `bar${i}`, type: m.type, player: m.player, avatar: faces[i] ?? null, background: backgroundOut(m.background), team, from, to: team, role: m.role ?? null, round: m.round ?? null, pick: m.pick ?? null, season: m.season ?? null };
+    });
+    const file = path.join(dir, 'bars', `${crypto.randomUUID()}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await r().render('move', { logo: config.leagueShort.toUpperCase() === 'FBL', teams, bars }, file, { avatars: false });
+    return file;
+  }
+
+  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderOwner, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
@@ -483,7 +659,7 @@ export function wireMedia(client, { office, league, db, logger = console, media 
 }
 
 /** Express routes for previews. Never renders for a game that isn't final. */
-export function mediaRoutes(app, media, logger = console) {
+export function mediaRoutes(app, media, logger = console, featured = null) {
   const send = (res, file) => res.set('Cache-Control', 'public, max-age=300').sendFile(path.resolve(file));
   app.get('/media/games/:id/:file', async (req, res) => {
     const file = String(req.params.file);
@@ -509,6 +685,16 @@ export function mediaRoutes(app, media, logger = console) {
       res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
     }
   });
+  app.get('/media/game-of-the-week.png', async (_req, res) => {
+    try {
+      const m = await featured?.current();
+      if (!m) return res.status(404).json({ error: 'not_found', message: 'There is no Game of the Week right now.' });
+      send(res, await media.renderFeatured(m));
+    } catch (err) {
+      logger.warn(`[media] game of the week: ${err.message}`);
+      res.status(503).json({ error: 'media_unavailable', message: 'Graphics are not available right now.' });
+    }
+  });
   for (const kind of ['week', 'standings']) {
     app.get(`/media/${kind}.png`, async (req, res) => {
       try {
@@ -523,6 +709,26 @@ export function mediaRoutes(app, media, logger = console) {
   }
 }
 
+/**
+ * A player's picture in their team's uniform: media/assets/uniforms/<TEAM>/<Roblox user id>-<home|away>.webp, made with
+ * scripts/cut-captures.py. Without one for this side, the team's other uniform. size: so a replaced picture is noticed.
+ * pose: one made for a certain graphic (<id>-home-reveal.webp) comes first, if there is one.
+ */
+export function inUniform(player, code, side, root = path.join(MEDIA_ROOT, 'assets', 'uniforms'), pose = null) {
+  if (!/^\d+$/.test(String(player?.id ?? '')) || !/^\w+$/.test(code)) return null;
+  for (const kit of [...(pose ? [`${side}-${pose}`] : []), side, side === 'home' ? 'away' : 'home']) {
+    const name = `${code}/${player.id}-${kit}.webp`;
+    const size = fs.statSync(path.join(root, name), { throwIfNoEntry: false })?.size;
+    if (size) return { src: `../assets/uniforms/${name}`, size };
+  }
+  return null;
+}
+/** The flat picture of a team's home or away kit, or null for a team without one. */
+function kitOf(code, side) {
+  const kits = require(path.join(MEDIA_ROOT, 'config', 'teams.json'))[code]?.kits;
+  const kit = kits?.[side] ?? kits?.home;
+  return kit ? `../assets/jerseys/${kit}.png` : null;
+}
 function poseFor(name) {
   const d = path.join(MEDIA_ROOT, 'assets', 'renders', String(name).toLowerCase());
   const pose = ['throw_side', 'stride_hold', 'arm_up'].find((f) => fs.existsSync(path.join(d, `${f}.png`)));

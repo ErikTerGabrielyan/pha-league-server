@@ -25,7 +25,11 @@ export function createHistory({ db, league, now = () => Date.now() }) {
     };
   }
 
-  async function claim({ user, name, oldName } = {}) {
+  /**
+   * keep: leave the player's other requests alone (the signup form can name several old accounts).
+   * feeds: the two league feeds, if the caller already has them.
+   */
+  async function claim({ user, name, oldName } = {}, { keep = false, feeds = null } = {}) {
     const id = String(user ?? '');
     const player = String(name ?? '').trim();
     const typed = String(oldName ?? '').trim().replace(/^@/, '');
@@ -33,7 +37,7 @@ export function createHistory({ db, league, now = () => Date.now() }) {
     for (const n of [player, typed]) if (!/^[A-Za-z0-9_]{3,20}$/.test(n)) throw new LeagueError('bad_player', 'Type the old Roblox username, 3 to 20 letters, numbers or underscores.');
     if (key(typed) === key(player)) throw new LeagueError('bad_request', 'Type your old username, not this one.');
 
-    const feed = await league.publicLeague();
+    const feed = feeds?.joined ?? (await league.publicLeague());
     const mine = listedAs(feed, id, player);
     // The old account naming the new one back is proof, not a second request.
     const back = (await db('history_claims').where({ status: 'pending' })).find((c) => [c.player_name, listedAs(feed, c.roblox_user_id, c.player_name)].some((n) => key(n) === key(typed)) && c.roblox_user_id !== id && key(c.old_name) === key(mine));
@@ -44,7 +48,7 @@ export function createHistory({ db, league, now = () => Date.now() }) {
 
     const now_ = nameResolver(feed.aka)(typed);
     if (key(now_) === key(mine)) throw new LeagueError('duplicate', `${typed} already counts for you.`);
-    const plain = await league.publicLeague({ links: false });
+    const plain = feeds?.plain ?? (await league.publicLeague({ links: false }));
     const old = nameResolver(plain.aka)(typed);
     const taken = (await approved()).find((l) => key(nameResolver(plain.aka)(l.old_name)) === key(old));
     if (taken) throw new LeagueError('duplicate', `${typed}'s history already counts for ${taken.player_name}. Ask league staff if that's wrong.`);
@@ -52,10 +56,35 @@ export function createHistory({ db, league, now = () => Date.now() }) {
     if (!p || !(p.rows.length || p.awards.length || p.titles.length || p.allStar || p.hof)) throw new LeagueError('no_player', `There's no league history for ${typed}. Check the spelling.`);
 
     await db.transaction(async (trx) => {
-      await trx('history_claims').where({ roblox_user_id: id }).whereIn('status', ['pending', 'declined']).del();
+      const mineNow = await trx('history_claims').where({ roblox_user_id: id }).whereIn('status', ['pending', 'declined']);
+      const listed = keep ? [] : (await trx('signups').where({ roblox_user_id: id })).flatMap((r) => JSON.parse(r.old_names ?? '[]')).map(key);
+      const replaced = mineNow.filter((c) => key(c.old_name) === key(p.name) || (!keep && !listed.includes(key(c.typed_name))));
+      await trx('history_claims').whereIn('id', replaced.map((c) => c.id)).del();
       await trx('history_claims').insert({ roblox_user_id: id, player_name: player, old_name: p.name, typed_name: typed, old_id: p.id, status: 'pending', confirmed: false, created_at: now() });
     });
     return `Sent. League staff will check that ${typed} was you.`;
+  }
+
+  /** Old names from the signup form. Ones with league history become requests for staff; the rest are only listed. */
+  async function fromSignup({ user, name, oldNames, dropped = [] }) {
+    const id = String(user);
+    const had = await db('history_claims').where({ roblox_user_id: id });
+    const gone = had.filter((c) => c.status === 'pending' && dropped.some((n) => key(n) === key(c.typed_name)));
+    if (gone.length) await db('history_claims').whereIn('id', gone.map((c) => c.id)).del();
+    // Asked before (and maybe turned down): changing something else on the form doesn't ask again.
+    const fresh = oldNames.filter((n) => !had.some((c) => !gone.includes(c) && c.status !== 'undone' && [c.typed_name, c.old_name].some((x) => key(x) === key(n))));
+    if (!fresh.length) return [];
+    const feeds = { joined: await league.publicLeague(), plain: await league.publicLeague({ links: false }) };
+    const sent = [];
+    for (const oldName of fresh) {
+      try {
+        await claim({ user: id, name, oldName }, { keep: true, feeds });
+        sent.push(oldName);
+      } catch (err) {
+        if (!(err instanceof LeagueError)) throw err; // no history under that name, or it already counts for someone
+      }
+    }
+    return sent;
   }
 
   async function withdraw(id) {
@@ -92,8 +121,12 @@ export function createHistory({ db, league, now = () => Date.now() }) {
     });
   }
 
-  async function decide(player, status, by) {
-    const row = await db('history_claims').where({ status: 'pending' }).whereRaw('lower(player_name) = ?', [key(player)]).first();
+  async function decide(player, status, by, oldName = null) {
+    const all = await db('history_claims').where({ status: 'pending' }).whereRaw('lower(player_name) = ?', [key(player)]).orderBy('id');
+    const fits = oldName ? all.filter((c) => [c.old_name, c.typed_name].some((n) => key(n) === key(oldName))) : all;
+    if (fits.length > 1) throw new LeagueError('bad_request', `${player} named more than one old account: ${fits.map((c) => c.old_name).join(', ')}. Say which one with old-name.`);
+    const row = fits[0];
+    if (!row && all.length) throw new LeagueError('no_player', `${player} has no open request for ${oldName}.`);
     if (!row) throw new LeagueError('no_player', `${player} has no open request.`);
     if (status === 'approved') {
       const clash = (await approved()).find((l) => key(l.old_name) === key(row.old_name));
@@ -118,5 +151,5 @@ export function createHistory({ db, league, now = () => Date.now() }) {
     });
   }
 
-  return { view, claim, withdraw, pending, approved, approve: (p, by) => decide(p, 'approved', by), decline: (p, by) => decide(p, 'declined', by), undo };
+  return { view, claim, fromSignup, withdraw, pending, approved, approve: (p, by, old) => decide(p, 'approved', by, old), decline: (p, by, old) => decide(p, 'declined', by, old), undo };
 }

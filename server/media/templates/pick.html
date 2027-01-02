@@ -20,6 +20,7 @@
   .name { margin-top: 10px; font: 900 var(--fs)/0.9 "Shoulders"; color: #fff; text-transform: none; white-space: nowrap; text-shadow: 0 6px 0 rgba(0,0,0,.4); }
   .chips { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
   .chip { font: 800 22px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; padding: 10px 14px; border: 2px solid rgba(255,255,255,.35); color: #fff; }
+  .chip svg { width: 22px; height: 22px; margin-right: 3px; vertical-align: -3px; }
   .chip.y { border-color: var(--volt); color: var(--volt); }
   .stats { margin-top: auto; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; margin-right: 40px; background: rgba(7,9,13,.72); border-top: 4px solid var(--a); }
   .stats div { padding: 18px 0 16px 22px; border-right: 1px solid var(--line); }
@@ -83,7 +84,7 @@ if (P.allStar) honors.push(`${P.allStar}× All-Star`);
 if (P.hof) honors.push(`<em>Hall of Fame</em>`);
 
 const chips = [
-  P.stars != null ? `<span class="chip y">${"★".repeat(Math.round(P.stars))} ${P.stars}</span>` : "",
+  P.stars != null ? `<span class="chip y">${FBL.stars(P.stars, undefined, "rgba(255,255,255,.28)")} ${Number(P.stars)}</span>` : "",
   P.position || P.plays ? `<span class="chip">${E(P.position || P.plays)}</span>` : "",
   P.lastTeam ? `<span class="chip">Last: ${E(P.lastTeam)}</span>` : "",
   P.ranks?.pts && P.ranks.pts <= 50 ? `<span class="chip y">#${P.ranks.pts} all-time points</span>` : "",

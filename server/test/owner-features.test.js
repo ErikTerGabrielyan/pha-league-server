@@ -143,9 +143,12 @@ test('game: asked for in the hub, accepted from /gm offers, then moved', async (
   await handleOfferButton(b, { office, linking });
   const [game] = await office.upcoming({ team: 'PHX' });
   const answer = b.updated.embeds[0].data.fields.at(-1).value;
-  assert.match(answer, /^Game on: Phoenix .+ at Toronto .+, \w{3}, \w{3} \d+, 7:30\sPM E[SD]T\.$/);
+  // Toronto asked, but Phoenix are shorter of home games this season.
+  const short = Object.fromEntries((await office.balance()).teams.map((t) => [t.code, t.home - t.away]));
+  assert.ok(short.PHX - 1 < short.TOR + 1);
+  assert.match(answer, /^Game on: Toronto .+ at Phoenix .+, \w{3}, \w{3} \d+, 7:30\sPM E[SD]T\.$/);
   assert.ok(!answer.includes(game.id));
-  assert.deepEqual([game.home, game.away, game.venue], ['TOR', 'PHX', 'Arena 2']);
+  assert.deepEqual([game.home, game.away, game.venue], ['PHX', 'TOR', 'Arena 2']);
   const typing = slash(ERIK, 'move', { focused: { name: 'game', value: '' } });
   await gmAutocomplete(typing, { office, league, linking });
   assert.equal(typing.choices[0].value, game.id);
@@ -154,7 +157,7 @@ test('game: asked for in the hub, accepted from /gm offers, then moved', async (
   await act(phxOwner, 'answer', { offerId: String(o.id), accept: true });
   assert.equal((await office.upcoming({ team: 'PHX' }))[0].startsAt - game.startsAt, 90 * 60000);
   await settle();
-  assert.deepEqual(posts.filter((p) => p.channel === 'schedule').map((p) => p.embeds[0].data.author.name.split('·')[1].trim()), ['GAME SCHEDULED', 'GAME MOVED']);
+  assert.deepEqual(posts.filter((p) => p.channel === 'schedule').map((p) => p.embeds[0].data.author.name.split('·')[1].trim()), ['GAME AGREED', 'GAME MOVED']);
 });
 
 test('team: an owner asks, only staff can approve, and the old name still works', async () => {

@@ -143,6 +143,7 @@ test('the routes need the game key and answer with the contract', async () => {
     assert.equal((await (await get('/v1/stats/leaders?season=all')).json()).season, 'all');
     assert.ok((await (await get('/v1/stats/players')).json()).players.length >= 5);
     assert.equal((await (await get('/v1/stats/player?name=Vet')).json()).name, 'Vet');
+    assert.ok('rating' in (await (await get('/v1/stats/player?name=Vet')).json()));
     assert.equal((await get('/v1/stats/player?name=Nobody')).status, 404);
     assert.equal((await get('/v1/stats/player?name=a&name=b')).status, 404);
     assert.equal((await get('/v1/stats/leaders?season=77')).status, 400);

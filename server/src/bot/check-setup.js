@@ -3,7 +3,10 @@ import { memoryLimitMb } from '../media.js';
 import { EmbedBuilder, GatewayIntentBits, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import { config } from '../config.js';
 import { theme } from './theme.js';
+import { createChannelGuard } from './channel-guard.js';
+import { linkChannels } from './link-channel.js';
 import { POST_KINDS } from '../settings.js';
+import { CHANNELS, portalChannel } from './portal-commands.js';
 
 export const CHANNEL_NEEDS = [
   ['View Channel', P.ViewChannel],
@@ -57,7 +60,7 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   add(staff.length > 0, staff.length ? `Staff roles for signings: ${staff.join(', ')}` : `No staff role found (looked for ${cfg.transactionRoleNames.join(', ')})`);
 
   const channels = [
-    ['Transactions', cfg.transactionsChannelId, CHANNEL_NEEDS],
+    ['Transactions', cfg.transactionsChannelId, (await settings?.moveBars())?.on ? FILE_NEEDS : CHANNEL_NEEDS],
     ['Schedule', cfg.scheduleChannelId, CHANNEL_NEEDS],
     ['Staff requests', cfg.staffChannelId, CHANNEL_NEEDS],
     ['Link log', cfg.logChannelId, CHANNEL_NEEDS],
@@ -71,6 +74,9 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
   if (desk?.on) channels.push(['Media bot', desk.channel, FILE_NEEDS]);
   const pings = settings ? await settings.reminders() : null;
   if (pings?.on) channels.push(['Reminders', pings.channel, CHANNEL_NEEDS]);
+  const times = settings ? await settings.gameTimes() : null;
+  if (times?.channel) channels.push(['Game times', times.channel, FILE_NEEDS]);
+  else if (times) add(false, `No game times channel yet, so new times and postponed games go to ${cfg.scheduleChannelId ? `<#${cfg.scheduleChannelId}>` : 'nobody'} and no game graphics are posted. Use /game-times on`);
   for (const [label, id, needs] of channels) {
     const ch = await guild.channels.fetch(id).catch(() => null);
     if (!ch) {
@@ -80,6 +86,26 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
     const lacks = needs.filter(([, bit]) => !ch.permissionsFor(me)?.has(bit)).map(([n]) => n);
     add(!lacks.length, lacks.length ? `${label} <#${id}>: I need ${lacks.join(', ')}` : `${label}: <#${id}>`);
   }
+
+  for (const [kind, name] of Object.entries(CHANNELS)) {
+    const { channel, problem } = portalChannel(guild, kind);
+    add(!problem, problem ? `/${kind} can't post: ${problem}` : `/${kind} posts in <#${channel.id}>`);
+  }
+
+  const blocks = portalChannel(guild, 'block');
+  add(!blocks.problem, blocks.problem ? `The trade block can't post: ${blocks.problem}` : `The trade block posts in <#${blocks.channel.id}>`);
+
+  if (settings) {
+    const guard = createChannelGuard({ settings, cfg });
+    const locked = [...(await guard.list(guild)).values()];
+    const weak = locked.filter(({ channel }) => guard.lacks(channel, guild).includes('Manage Messages'));
+    if (weak.length) add(false, `To keep chat out of ${weak.map(({ channel }) => `<#${channel.id}>`).join(', ')}, I need Manage Messages there`);
+    else if (locked.length) add(true, `Only posts from the game and the bot in ${locked.map(({ channel }) => `<#${channel.id}>`).join(', ')}`);
+  }
+
+  const linkIn = linkChannels(guild, cfg);
+  if (linkIn.length) add(true, `/link only works in ${linkIn.map((c) => `<#${c.id}>`).join(' and ')}`);
+  else if (cfg.linkChannelId || cfg.linkChannelName) add(false, `I can't find ${cfg.linkChannelId ? 'the link channel' : `#${cfg.linkChannelName}`}, so /link works in every channel`);
 
   const intents = guild.client?.options?.intents;
   if (cfg.resultsChannelIds.length && intents) {

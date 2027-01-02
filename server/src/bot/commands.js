@@ -1,14 +1,25 @@
 // Slash command definitions. Run `npm run register-commands` after changing these.
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
+import { LOOKS, MOVES } from './move-bars.js';
+import { NOTE_MAX, SHOWS } from '../portal.js';
+import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
-export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'team-owner', 'team'];
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team'];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
-const whatOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
+const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
+const whatOption = (o) => pictureOption(o).addChoices({ name: 'Restored games (staff log)', value: 'restores' });
+const moveOption = (o) => o.setName('move').setDescription('Only for one kind of move').addChoices(...Object.entries(MOVES).map(([value, name]) => ({ name, value })));
+const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
+const spotOption = (name, text, list, required = false) => (o) => o.setName(name).setDescription(text).setRequired(required).addChoices(...list.map((p) => ({ name: p, value: p })));
+const noteOption = (o) => o.setName('message').setDescription('A short message, no links').setMaxLength(NOTE_MAX);
+const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').setRequired(true).addChoices({ name: 'Alternate', value: 'alternate' }, { name: 'Color rush', value: 'color_rush' }, { name: 'Normal home or away', value: 'normal' });
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
+
+const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
@@ -40,13 +51,14 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('roblox').setDescription('Or a Roblox username'))
-    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0.5 to 5').setMinValue(0.5).setMaxValue(5))
+    .addNumberOption((o) => o.setName('stars').setDescription('Star rating, 0 to 5').setMinValue(0).setMaxValue(5))
     .addStringOption((o) =>
       o
         .setName('role')
         .setDescription('Player (default), head coach or assistant coach')
         .addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' })
     )
+    .addStringOption((o) => o.setName('release').setDescription('Who the team releases if this would put it over the star cap').setAutocomplete(true))
     .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
 
   new SlashCommandBuilder()
@@ -83,11 +95,18 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
     .addStringOption((o) => o.setName('name').setDescription('Season name, e.g. Test Season').setRequired(true).setMaxLength(40))
-    .addIntegerOption((o) => o.setName('number').setDescription('Season number, 0 for a test season (default: next unused number)').setMinValue(0).setMaxValue(999))
+    .addIntegerOption((o) => o.setName('number').setDescription('Leave empty for the next free number. A number already in the history is refused').setMinValue(0).setMaxValue(999))
     .addBooleanOption((o) => o.setName('test').setDescription('Test season: kept out of career and all-time totals on the website'))
     .addStringOption((o) => o.setName('short').setDescription('Short label, e.g. TS0').setMaxLength(16))
     .addNumberOption((o) => o.setName('cap').setDescription('Team star cap (default: same as now)').setMinValue(1).setMaxValue(100))
-    .addBooleanOption((o) => o.setName('copy_rosters').setDescription('Start with the current rosters (default: no, empty rosters)')),
+    .addBooleanOption((o) => o.setName('copy_rosters').setDescription('Start with the current rosters (default: no, empty rosters)'))
+    .addBooleanOption((o) => o.setName('clear_owners').setDescription('Start with no team owners (default: no, teams keep their owners)')),
+  new SlashCommandBuilder()
+    .setName('delete-season')
+    .setDescription('Admin: delete a finished test season for good (shows what goes, and asks first)')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
+    .addIntegerOption((o) => o.setName('season').setDescription('Which test season').setRequired(true).setAutocomplete(true)),
   new SlashCommandBuilder()
     .setName('export-history')
     .setDescription('Staff: save a channel\'s message history to a file (for building readers)')
@@ -132,9 +151,55 @@ export const commandDefinitions = [
         .addIntegerOption((o) => o.setName('per_night').setDescription('Most games a team plays in a night (default: 1)').setMinValue(1).setMaxValue(10))
         .addIntegerOption((o) => o.setName('at_once').setDescription('Most games at the same time (default: no limit)').setMinValue(1).setMaxValue(50))
         .addStringOption((o) => o.setName('skip').setDescription('Dates with no games, e.g. 2027-02-14, 2027-03-07').setMaxLength(500))
+        .addStringOption((o) => o.setName('primetime').setDescription('Which of those times are primetime, e.g. Sat 9pm (default: nearest 8pm each night)').setMaxLength(100))
+        .addIntegerOption((o) => o.setName('primetime_per_week').setDescription('Primetime games a week (default: 1). Every team gets at least one a season').setMinValue(1).setMaxValue(20))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('edit')
+        .setDescription('Staff: switch home and away, or make a game primetime')
+        .addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))
+        .addBooleanOption((o) => o.setName('swap_sides').setDescription('The home team becomes the away team'))
+        .addBooleanOption((o) => o.setName('primetime').setDescription('In primetime, teams can wear an alternate or color rush'))
+    )
+    .addSubcommand((s) => s.setName('balance').setDescription("Staff: each team's home, away and primetime games, and what isn't even"))
+    .addSubcommand((s) =>
+      s
+        .setName('jersey')
+        .setDescription('Staff: pick what a team wears in a primetime game')
+        .addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('team').setDescription('The team').setRequired(true).setAutocomplete(true))
+        .addStringOption(jerseyOption)
+    )
+    .addSubcommand((s) => s.setName('postpone').setDescription('Staff: postpone a game until the teams agree on a new time').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('join-opens').setDescription("Staff: how long before a game its arena opens").addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before game time (default: 60)').setRequired(true).setMinValue(5).setMaxValue(1440)))
+    .addSubcommand((s) => s.setName('weeks').setDescription("Staff: weeks that aren't released yet, and a button to release the next one"))
+    .addSubcommand((s) =>
+      s
+        .setName('auto-release')
+        .setDescription("Staff: release each week's games by themselves")
+        .addStringOption((o) => o.setName('when').setDescription('Day and time in Eastern time, e.g. Mon 6pm, or off').setRequired(true).setMaxLength(30))
+        .addBooleanOption((o) => o.setName('post').setDescription('Post the week in the schedule channel (default: yes)'))
     )
     .addSubcommand((s) => s.setName('draft').setDescription('Staff: open the latest season draft again'))
     .addSubcommand((s) => s.setName('clear').setDescription('Staff: take back the unplayed games the season maker added (asks first)')),
+
+  new SlashCommandBuilder()
+    .setName('game-times')
+    .setDescription("Staff: post changed times, each day's games and tip-off graphics in a channel")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Pick the channel, and whether tip-off posts ping')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before a game for the first graphic, 0 for none (default: 15)').setMinValue(0).setMaxValue(60))
+        .addBooleanOption((o) => o.setName('ping').setDescription('Ping the two teams in the first graphic (default: yes)'))
+        .addBooleanOption((o) => o.setName('at_tipoff').setDescription('Post a second graphic when the game starts (default: yes)'))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Stop posting game times there'))
+    .addSubcommand((s) => s.setName('preview').setDescription('See the next game post without sending it').addBooleanOption((o) => o.setName('at_tipoff').setDescription('Show the one for when the game starts'))),
 
   new SlashCommandBuilder()
     .setName('reminders')
@@ -164,27 +229,28 @@ export const commandDefinitions = [
       s
         .setName('sign')
         .setDescription('Offer a free agent a place on your team')
-        .addUserOption((o) => o.setName('member').setDescription('The player (must have linked Roblox)').setRequired(true))
+        .addStringOption((o) => o.setName('player').setDescription('Pick from the free agents').setAutocomplete(true))
+        .addUserOption((o) => o.setName('member').setDescription('Or pick them from this Discord'))
         .addStringOption((o) => o.setName('role').setDescription('Default: player').addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' }))
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
       s
         .setName('trade')
-        .setDescription('Offer another team a trade')
+        .setDescription('Offer another team a trade. Pick only the team, and menus open for the players')
+        .addStringOption((o) => o.setName('team').setDescription('The other team').setAutocomplete(true))
         .addStringOption((o) => o.setName('give').setDescription('Your player').setAutocomplete(true))
         .addStringOption((o) => o.setName('get').setDescription('Their player').setAutocomplete(true))
         .addStringOption((o) => o.setName('give2').setDescription('Another of your players').setAutocomplete(true))
         .addStringOption((o) => o.setName('get2').setDescription('Another of their players').setAutocomplete(true))
         .addStringOption((o) => o.setName('give3').setDescription('Another of your players').setAutocomplete(true))
         .addStringOption((o) => o.setName('get3').setDescription('Another of their players').setAutocomplete(true))
-        .addStringOption((o) => o.setName('team').setDescription('The other team (only needed when you get no player back)').setAutocomplete(true))
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
       s
         .setName('game')
-        .setDescription('Ask another team for a game')
+        .setDescription('Send another team a schedule request')
         .addStringOption((o) => o.setName('opponent').setDescription('The other team').setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time, e.g. 2027-01-20 19:30').setRequired(true))
         .addStringOption((o) => o.setName('venue').setDescription('Arena or server name').setMaxLength(40))
@@ -193,9 +259,17 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('move')
-        .setDescription('Ask the other team to move one of your games')
+        .setDescription('Offer the other team a new time for one of your games, or ask to postpone it')
         .addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))
-        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time').setRequired(true))
+        .addStringOption((o) => o.setName('when').setDescription('YYYY-MM-DD HH:MM in Eastern time. Leave empty to postpone without a new time'))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('jersey')
+        .setDescription('Wear your alternate or color rush in a primetime game')
+        .addStringOption((o) => o.setName('game').setDescription('Your primetime game').setRequired(true).setAutocomplete(true))
+        .addStringOption(jerseyOption)
         .addStringOption(myTeamOption)
     )
     .addSubcommand((s) =>
@@ -235,6 +309,24 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName('roblox_id').setDescription('Or a Roblox user ID (leave both empty to clear)')),
 
   new SlashCommandBuilder()
+    .setName('owner-reveal')
+    .setDescription('Admin: line up new team owners in secret and reveal them one at a time')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.Administrator))
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription('Line up an owner and see the graphic, only you. Nothing changes until you reveal it')
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
+        .addStringOption((o) => o.setName('roblox_id').setDescription("Or a Roblox user ID (leave both empty for the team's owner now)"))
+    )
+    .addSubcommand((s) => s.setName('preview').setDescription('Look at one again, only you, with the button that posts it').addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('list').setDescription('See who is lined up and who is revealed'))
+    .addSubcommand((s) => s.setName('remove').setDescription('Take one off the list').addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('channel').setDescription('Where reveals post (default: #franchise-owners)').addChannelOption((o) => o.setName('channel').setDescription('Channel').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))),
+
+  new SlashCommandBuilder()
     .setName('team')
     .setDescription('Admin: add, edit or remove a team')
     .setContexts(InteractionContextType.Guild)
@@ -269,7 +361,7 @@ export const commandDefinitions = [
     .setName('rate')
     .setDescription("Staff: set a player's star rating for this season (counts toward the star cap)")
     .setContexts(InteractionContextType.Guild)
-    .addNumberOption((o) => o.setName('stars').setDescription('0.5 to 5, half-star steps').setRequired(true).setMinValue(0.5).setMaxValue(5))
+    .addNumberOption((o) => o.setName('stars').setDescription('0 to 5, half-star steps').setRequired(true).setMinValue(0).setMaxValue(5))
     .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
     .addStringOption((o) => o.setName('player').setDescription('Or a Roblox username')),
 
@@ -285,7 +377,7 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addSubcommand((s) => s.setName('status').setDescription('See what is on and where it goes'))
-    .addSubcommand((s) => s.setName('preview').setDescription('See one, only you, without posting it').addStringOption(whatOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See one, only you, without posting it').addStringOption(pictureOption))
     .addSubcommand((s) =>
       s
         .setName('on')
@@ -294,6 +386,47 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Where to post').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('off').setDescription('Stop posting').addStringOption(whatOption)),
+
+  new SlashCommandBuilder()
+    .setName('channel-lock')
+    .setDescription('Staff: channels that only hold posts from the game and the bot')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See which channels are locked'))
+    .addSubcommand((s) => s.setName('lock').setDescription('Delete messages typed in a channel, except by staff').addChannelOption((o) => o.setName('channel').setDescription('Which channel').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
+    .addSubcommand((s) => s.setName('unlock').setDescription('Let people chat in a channel').addChannelOption((o) => o.setName('channel').setDescription('Which channel').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))),
+
+  new SlashCommandBuilder()
+    .setName('move-bars')
+    .setDescription('Staff: the picture bar on every move in the transactions channel')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See if bars are on, and their background'))
+    .addSubcommand((s) =>
+      s
+        .setName('on')
+        .setDescription('Put a bar on every signing, draft pick, trade and release from now on')
+        .addBooleanOption((o) => o.setName('signups').setDescription('Also post each new season sign-up (default yes)'))
+    )
+    .addSubcommand((s) => s.setName('off').setDescription('Go back to plain posts'))
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription('Add a background to the group a kind of move picks from at random')
+        .addStringOption(whichMove)
+        .addStringOption((o) => o.setName('background').setDescription('A built-in texture or picture').addChoices(...Object.entries(LOOKS).map(([value, name]) => ({ name, value }))))
+        .addAttachmentOption((o) => o.setName('image').setDescription('Or your own picture, best at 1200 by 240 pixels'))
+        .addBooleanOption((o) => o.setName('keep_colors').setDescription("Keep your picture's own colors instead of the team's (default no)"))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('remove')
+        .setDescription('Take a background out of a group')
+        .addStringOption(whichMove)
+        .addStringOption((o) => o.setName('background').setDescription('Its name, as /move-bars status shows it').setRequired(true).setMaxLength(60))
+    )
+    .addSubcommand((s) => s.setName('reset').setDescription('Go back to the backgrounds the bars came with').addStringOption(moveOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See samples, only you, without posting them').addStringOption(moveOption)),
 
   new SlashCommandBuilder()
     .setName('media')
@@ -312,8 +445,9 @@ export const commandDefinitions = [
       s
         .setName('preview')
         .setDescription('See one, only you, without posting it')
-        .addStringOption((o) => o.setName('what').setDescription('Which post').setRequired(true).addChoices({ name: 'Recap after a game', value: 'recap' }, { name: 'Matchup before a game', value: 'matchup' }, { name: 'Weekly roundup', value: 'weekly' }))
+        .addStringOption((o) => o.setName('what').setDescription('Which post').setRequired(true).addChoices({ name: 'Recap after a game', value: 'recap' }, { name: 'Matchup before a game', value: 'matchup' }, { name: 'Weekly roundup', value: 'weekly' }, { name: 'Game of the Week', value: 'featured' }))
     )
+    .addSubcommand((s) => s.setName('feature').setDescription('Choose the Game of the Week yourself').addStringOption((o) => o.setName('game').setDescription('The game. Leave empty to go back to the automatic pick').setAutocomplete(true)))
     .addSubcommand((s) => s.setName('post').setDescription('Post one finished game yourself, such as one it skipped').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
@@ -337,8 +471,8 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addSubcommand((s) => s.setName('list').setDescription('See open requests and what is already combined'))
-    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
-    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)))
+    .addSubcommand((s) => s.setName('approve').setDescription("Say yes to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)).addStringOption(oldNameOption))
+    .addSubcommand((s) => s.setName('decline').setDescription("Say no to a player's request").addStringOption((o) => o.setName('player').setDescription('Their new username').setRequired(true).setMaxLength(20)).addStringOption(oldNameOption))
     .addSubcommand((s) => s.setName('undo').setDescription('Separate two accounts again').addStringOption((o) => o.setName('old-name').setDescription('The old username').setRequired(true).setMaxLength(20))),
 
   new SlashCommandBuilder()
@@ -353,6 +487,7 @@ export const commandDefinitions = [
         .setDescription('Let players sign up')
         .addStringOption((o) => o.setName('season').setDescription('Season name (default: the last one, or Season 1). A new name starts a new list').setMaxLength(40))
     )
+    .addSubcommand((s) => s.setName('owners').setDescription('Read who applied to own a team').addStringOption((o) => o.setName('player').setDescription('Show one application in full').setMaxLength(20)))
     .addSubcommand((s) => s.setName('close').setDescription('Stop signups and make the list the draft pool'))
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
@@ -376,4 +511,48 @@ export const commandDefinitions = [
         .addChannelOption((o) => o.setName('channel').setDescription('Default: WELCOME_CHANNEL_ID, or this channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     )
     .addSubcommand((s) => s.setName('preview').setDescription('Show it only to you, without posting')),
+
+  new SlashCommandBuilder()
+    .setName('star-votes')
+    .setDescription("Staff: the board's vote on every signed-up player's star rating")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('Who may vote, and who still needs votes'))
+    .addSubcommand((s) => s.setName('close').setDescription("End the vote: each player's average becomes their rating for the season"))
+    .addSubcommand((s) => s.setName('reopen').setDescription('Let the board vote again. Every vote is kept')),
+
+  new SlashCommandBuilder()
+    .setName('lft')
+    .setDescription('Free agents: post that you are looking for a team (once a week)')
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption(spotOption('position', 'The position you play', POSITIONS, true))
+    .addStringOption(spotOption('backup', 'Another position you can play', BACKUPS))
+    .addStringOption((o) => o.setName('show').setDescription('What to show off. Default: career').addChoices(...Object.entries(SHOWS).map(([value, name]) => ({ name, value }))))
+    .addStringOption(noteOption),
+
+  new SlashCommandBuilder()
+    .setName('lfp')
+    .setDescription("Owners and coaches: post that your team is looking for players (once a day)")
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption(spotOption('need', 'A position you need', BACKUPS, true))
+    .addStringOption(spotOption('need2', 'Another position', BACKUPS))
+    .addStringOption(spotOption('need3', 'Another position', BACKUPS))
+    .addStringOption(noteOption)
+    .addStringOption(myTeamOption),
+
+  new SlashCommandBuilder()
+    .setName('trade-block')
+    .setDescription('Players that teams are open to trading')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('add').setDescription('Owners and coaches: put one of your players on the block').addStringOption((o) => o.setName('player').setDescription('Your player').setRequired(true).setAutocomplete(true)).addStringOption((o) => o.setName('message').setDescription('What you want back, no links').setMaxLength(NOTE_MAX)))
+    .addSubcommand((s) => s.setName('remove').setDescription('Owners and coaches: take one of your players off the block').addStringOption((o) => o.setName('player').setDescription('Your player').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('list').setDescription('Show everybody on the block')),
+
+  new SlashCommandBuilder()
+    .setName('portal')
+    .setDescription('Staff: the Transfer Portal')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('Where posts go and how many are up'))
+    .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());

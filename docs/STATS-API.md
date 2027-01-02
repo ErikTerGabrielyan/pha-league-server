@@ -8,10 +8,10 @@ A stat that wasn't tracked in a season is `null`, never 0. Test seasons can be l
 
 | route | answer |
 |---|---|
-| `GET /v1/stats/leaders?season=&per=` | `season`: a number, `all`, or empty for the current one. `per=game` for averages. `{ season, name, per, seasons: [{ n, name }], leaders: [{ key, players: [{ rank, name, id, team, value }] }], teams }`. Keys: `pts ast tka int sv svp`, up to 25 players each. `400` for a season without stats. |
+| `GET /v1/stats/leaders?season=&per=` | `season`: a number, `all`, or empty for the current one. `per=game` for averages. `test: true` marks a test season, so the hub can show it to staff only. `{ season, name, per, seasons: [{ n, name, test? }], leaders: [{ key, players: [{ rank, name, id, team, value }] }], teams }`. Keys: `pts ast tka int sv svp`, up to 25 players each. `400` for a season without stats. |
 | `GET /v1/stats/races` | The current season. `{ season, name, test, races: [{ id, name, players: [...], last: { name, season } }], teams }`. Ids: `mvp opoty dpoty gkoty roty mdia calvitronic`, up to 5 players each, best first. `calvitronic` players have `share`, in percent. |
 | `GET /v1/stats/players` | Everyone with a page: `{ players: [{ name, team, seasons, first, last, aka, now }] }`. `now`: has played this season. |
-| `GET /v1/stats/player?id=&name=` | One page, by Roblox ID first, then by any name they have used. `{ name, id, aka, team, plays, seasons, hof, ranks, teams, field: { seasons, career }, goal: { seasons, career }, titles, awards, allStar }`. `404 no_player` if the league has nothing on them. |
+| `GET /v1/stats/player?id=&name=` | One page, by Roblox ID first, then by any name they have used. `{ name, id, aka, team, plays, seasons, hof, ranks, teams, field: { seasons, career }, goal: { seasons, career }, titles, awards, allStar, rating }`. `rating` is `{ stars, season, final }` or null, as in `me.rating` of the hub. `404 no_player` if the league has nothing on them. |
 
 `teams` has the name and colors of every team on the page, because most past teams aren't in the hub's own list.
 

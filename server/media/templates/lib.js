@@ -137,7 +137,7 @@ const FBL = (() => {
       ${cube(146, 40, 92, 92, 16, skin)}
       <rect x="168" y="70" width="12" height="16" rx="3" fill="#111"/><rect x="204" y="70" width="12" height="16" rx="3" fill="#111"/>
       <path d="M170 102 Q192 120 214 102" stroke="#111" stroke-width="5" fill="none" stroke-linecap="round"/>
-      ${gk ? "" : `<g transform="translate(318 2)">${FBL.logo(70).replace('class="ball" ', '')}</g>`}
+      ${gk ? "" : `<g transform="translate(306 2)">${FBL.logo(70).replace('class="ball" ', '')}</g>`}
     </svg>`;
   }
 
@@ -165,6 +165,10 @@ const FBL = (() => {
   }
   // Shot % to one decimal, like the league bot ("33.3%", "100%").
   const shp = (p) => p.sa ? (Math.round(1000 * p.sm / p.sa) / 10).toString() + "%" : "—";
+
+  // The player to watch (src/watch.js): "7.5 PTS  2.1 AST", and the season when the numbers are from an older one.
+  const SHORT = { pts: "pts", ast: "ast", tka: "tka", int: "int", sv: "sv", svp: "sv%", ga: "ga" };
+  const statline = (star, n = 4) => (star?.stats || []).slice(0, n).map((s) => `<b>${s.value}${s.key === "svp" ? "%" : ""}</b> ${s.key === "svp" ? "saved" : SHORT[s.key] || esc(s.label)}`).join("&ensp;");
 
   const ready = () => {
     const card = document.getElementById("card");
@@ -197,5 +201,11 @@ const FBL = (() => {
   }
   const _ready = () => document.fonts.ready.then(() => { window.__RENDERED__ = true; });
 
-  return { keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
+  // A rating star, drawn: the fonts here are Latin only and the server has no others, so a typed star comes out as an empty
+  // box. part is how much of it is filled, 0 to 1. Its size comes from the template's CSS.
+  const STAR = "M19 2l5.2 11.4 12.3 1.4-9.2 8.3 2.6 12.3L19 29.2 8.1 35.4l2.6-12.3-9.2-8.3 12.3-1.4z";
+  const star = (part = 1, on = "currentColor", off = "#4a4a4a") => `<svg viewBox="0 0 38 38">${part < 1 ? `<path d="${STAR}" fill="${off}"/>` : ""}<path d="${STAR}" fill="${on}" style="clip-path:inset(0 ${100 - part * 100}% 0 0)"/></svg>`;
+  const stars = (n, on, off) => [0, 1, 2, 3, 4].map((i) => star(Math.max(0, Math.min(1, n - i)), on, off)).join("");
+
+  return { statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
 })();

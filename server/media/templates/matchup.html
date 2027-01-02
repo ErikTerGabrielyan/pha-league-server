@@ -17,12 +17,15 @@
   .mid .at { font: 900 150px/.8 "Shoulders"; }
   .mid .day { margin-top: 30px; font: 800 30px/1.1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--volt); }
   .mid .time { margin-top: 8px; font: 900 62px/1 "Shoulders"; }
-  .lower { flex: 1; padding: 22px 56px; display: grid; grid-auto-rows: 1fr; }
-  .row { display: grid; grid-template-columns: 1fr 260px 1fr; align-items: center; border-bottom: 1px solid var(--line); }
+  .lower { flex: 1; padding: 12px 56px; display: flex; flex-direction: column; }
+  .row { flex: 1; display: grid; grid-template-columns: 1fr 260px 1fr; align-items: center; border-bottom: 1px solid var(--line); }
+  .row.tall { flex: 1.6; }
   .row:last-child { border: 0; }
   .row .v { font: 800 38px/1 "Shoulders"; letter-spacing: .5px; }
   .row .v small { font: 600 24px/1 "Barlow"; color: var(--muted); letter-spacing: .5px; margin: 0 10px; }
   .row .v.r { text-align: right; }
+  .row .line { margin-top: 8px; font: 600 24px/1 "Barlow"; color: var(--muted); text-transform: uppercase; }
+  .row .line b { font-weight: 800; color: #fff; }
   .row .lab { text-align: center; font: 800 20px/1 "Barlow"; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 </style></head>
 <body><div id="card" class="card"></div>
@@ -41,13 +44,16 @@ const run = (s) => s.streak > 0 ? `Won ${s.streak}` : s.streak < 0 ? `Lost ${-s.
 const rows = [
   ["Streak", run],
   ["Points a game", (s) => s.scored ?? none],
-  ["Top scorer", (s, r) => s.scorer ? (r ? `<small>${s.scorer.per} a game</small>${E(s.scorer.name)}` : `${E(s.scorer.name)}<small>${s.scorer.per} a game</small>`) : none],
+  ["Player to watch", (s) => s.star ? `${E(s.star.name)}${s.star.stats.length ? `<div class="line">${FBL.statline(s.star)}${s.star.season ? ` · ${E(s.star.season)}` : ""}</div>` : ""}` : none],
   ["Goalkeeper", (s, r) => s.keeper ? (r ? `<small>${s.keeper.pct}% saved</small>${E(s.keeper.name)}` : `${E(s.keeper.name)}<small>${s.keeper.pct}% saved</small>`) : none],
-].map(([lab, f]) => `<div class="row"><div class="v">${f(d.sides[d.away], false)}</div><div class="lab">${lab}</div><div class="v r">${f(d.sides[d.home], true)}</div></div>`).join("");
+]
+  // Before anyone has played, most rows have nothing to say for either team.
+  .filter(([, f]) => f(d.sides[d.away]) !== none || f(d.sides[d.home]) !== none)
+  .map(([lab, f]) => `<div class="row${lab === "Player to watch" ? " tall" : ""}"><div class="v">${f(d.sides[d.away], false)}</div><div class="lab">${lab}</div><div class="v r">${f(d.sides[d.home], true)}</div></div>`).join("");
 document.getElementById("card").innerHTML = `
   <div class="topbar">
     <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">Game day</span></div>
-    <div class="ctx">${E(d.stage)}</div>
+    <div class="ctx">${E(d.stage)}</div>${d.featured ? `<span class="pill volt" style="margin-left:24px">Game of the Week</span>` : ""}
     <div class="right">${d.venue ? `<span class="pill">${E(d.venue)}</span>` : ""}</div>
   </div>
   <div class="hero">${side(d.away, "away")}

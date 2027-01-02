@@ -4,6 +4,9 @@ import { EmbedBuilder, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
+import { quietHere } from './channel-guard.js';
+import { syncTeamRoles } from './team-roles.js';
+import { moveOf, postMove, tradeMoves } from './move-bars.js';
 
 const hex = (c, fallback = theme.accent) => {
   const v = Number.parseInt(String(c ?? '').replace('#', ''), 16);
@@ -21,7 +24,7 @@ function canTransact(interaction) {
 
 function denied(interaction) {
   return interaction.reply({
-    content: `Only ${config.transactionRoleNames.join(' or ')} can make roster moves.`,
+    content: `Only ${config.transactionRoleNames.join(' or ')} can use /${interaction.commandName}. Owners and coaches: use \`/gm ${interaction.commandName}\` for your own team.`,
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -34,55 +37,8 @@ function errorReply(interaction, err) {
   return interaction.editReply({ embeds: [embed] });
 }
 
-async function postToChannel(client, embed) {
-  if (!config.transactionsChannelId) return;
-  try {
-    const ch = await client.channels.fetch(config.transactionsChannelId);
-    if (ch?.isTextBased()) await ch.send({ embeds: [embed], allowedMentions: { parse: [] } });
-  } catch {
-    /* posting must never undo a move */
-  }
-}
-
-// Give/take the team role and the Free Agent role, when the player is linked and in this server.
-async function syncRoles(interaction, linking, who, { addTeam, removeTeam }) {
-  const notes = [];
-  if (!interaction.guild || !who) return notes;
-  const link = who.robloxUserId ? await linking.getLinkByRoblox(who.robloxUserId) : await linking.getLinkByUsername(who.name);
-  if (!link) return notes;
-  let member;
-  try {
-    member = await interaction.guild.members.fetch(link.discordUserId);
-  } catch {
-    return notes;
-  }
-  const byName = (name) => interaction.guild.roles.cache.find((r) => r.name === name);
-  const fa = byName(config.freeAgentRoleName);
-  const signed = config.signedRoleName ? byName(config.signedRoleName) : null;
-  const ops = [];
-  if (addTeam) {
-    const r = byName(addTeam);
-    if (r) ops.push(['add', r]);
-    else notes.push(`No "${addTeam}" role in this server yet`);
-    if (fa) ops.push(['remove', fa]);
-    if (signed) ops.push(['add', signed]);
-  }
-  if (removeTeam) {
-    const r = byName(removeTeam);
-    if (r) ops.push(['remove', r]);
-    if (fa && !addTeam) ops.push(['add', fa]);
-    if (signed && !addTeam) ops.push(['remove', signed]);
-  }
-  for (const [op, role] of ops) {
-    try {
-      if (op === 'add') await member.roles.add(role, `${config.leagueShort} roster move`);
-      else await member.roles.remove(role, `${config.leagueShort} roster move`);
-    } catch {
-      notes.push(`Couldn't update the "${role.name}" role (move the bot's role above it)`);
-    }
-  }
-  return notes;
-}
+/** Roles after a move, and what staff should know about them. */
+const syncRoles = async (interaction, ctx, who) => (await syncTeamRoles(interaction.guild, ctx, who)).notes;
 
 async function resolvePlayer(interaction, linking) {
   const member = interaction.options.getUser('member');
@@ -101,7 +57,7 @@ async function resolvePlayer(interaction, linking) {
   throw new LeagueError('bad_player', 'Pick a Discord member or type a Roblox username.');
 }
 
-async function handleSign(interaction, { linking, league }) {
+async function handleSign(interaction, { linking, league, media, settings }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
@@ -112,14 +68,16 @@ async function handleSign(interaction, { linking, league }) {
       team: interaction.options.getString('team', true),
       stars: interaction.options.getNumber('stars'),
       role: interaction.options.getString('role') ?? 'P',
+      release: [interaction.options.getString('release')].filter(Boolean),
       override: interaction.options.getBoolean('override_cap') ?? false,
       by: `discord:${interaction.user.id}`,
     });
     const { transaction: tx, team } = result;
     const [headshot, notes] = await Promise.all([
       p.robloxUserId ? robloxHeadshot(p.robloxUserId) : null,
-      syncRoles(interaction, linking, p, { addTeam: team.name }),
+      syncRoles(interaction, { league, linking }, p),
     ]);
+    for (const r of result.released) notes.push(...(await syncRoles(interaction, { league, linking }, { robloxUserId: r.robloxUserId, name: r.transaction.player })));
     const embed = new EmbedBuilder()
       .setColor(hex(team.primary))
       .setAuthor({ name: `${theme.brand}  ·  ${tx.type === 'HIRE' ? 'HIRING' : 'SIGNING'}` })
@@ -132,25 +90,26 @@ async function handleSign(interaction, { linking, league }) {
       )
       .setFooter({ text: `Season ${result.season} · ${theme.footer}` })
       .setTimestamp();
+    if (result.released.length) embed.addFields({ name: 'Released to make room', value: result.released.map((r) => r.transaction.player).join('\n') });
     if (p.robloxUserId) embed.setURL(profileUrl(p.robloxUserId));
     if (headshot) embed.setThumbnail(headshot);
     if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postToChannel(interaction.client, embed);
+    await postMove(interaction.client, embed, [...result.released.map((r) => moveOf(r.transaction, team, r.robloxUserId)), moveOf(tx, team, p.robloxUserId)], { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;
   }
 }
 
-async function handleRelease(interaction, { linking, league }) {
+async function handleRelease(interaction, { linking, league, media, settings }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
     const player = interaction.options.getString('player', true);
     const result = await league.release({ player, by: `discord:${interaction.user.id}` });
     const { transaction: tx, team } = result;
-    const notes = await syncRoles(interaction, linking, { robloxUserId: result.robloxUserId, name: tx.player }, { removeTeam: team.name });
+    const notes = await syncRoles(interaction, { league, linking }, { robloxUserId: result.robloxUserId, name: tx.player });
     const embed = new EmbedBuilder()
       .setColor(hex(team.primary, theme.muted))
       .setAuthor({ name: `${theme.brand}  ·  ${tx.type === 'FIRE' ? 'COACHING CHANGE' : 'RELEASE'}` })
@@ -160,14 +119,14 @@ async function handleRelease(interaction, { linking, league }) {
       .setTimestamp();
     if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postToChannel(interaction.client, embed);
+    await postMove(interaction.client, embed, [moveOf(tx, team, result.robloxUserId)], { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;
   }
 }
 
-async function handleTrade(interaction, { linking, league }) {
+async function handleTrade(interaction, { linking, league, media, settings }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
@@ -194,7 +153,7 @@ async function handleTrade(interaction, { linking, league }) {
     const notes = [];
     const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
     for (const m of result.moved) {
-      notes.push(...(await syncRoles(interaction, linking, { robloxUserId: m.robloxUserId, name: m.player }, { addTeam: teams[m.to]?.name, removeTeam: teams[m.from]?.name })));
+      notes.push(...(await syncRoles(interaction, { league, linking }, { robloxUserId: m.robloxUserId, name: m.player })));
     }
     const first = teams[result.moved[0].to];
     const embed = new EmbedBuilder()
@@ -207,14 +166,14 @@ async function handleTrade(interaction, { linking, league }) {
       .setTimestamp();
     if (notes.length) embed.addFields({ name: 'Heads up', value: [...new Set(notes)].map((x) => `• ${x}`).join('\n') });
     await interaction.editReply({ embeds: [embed] });
-    await postToChannel(interaction.client, embed);
+    await postMove(interaction.client, embed, tradeMoves(result.moved, teams), { media, settings });
   } catch (err) {
     if (err instanceof LeagueError) return errorReply(interaction, err);
     throw err;
   }
 }
 
-async function handleRoster(interaction, { league }) {
+async function handleRoster(interaction, { league, guard }) {
   try {
     const { team, season, cap, used, roster } = await league.teamSummary(interaction.options.getString('team', true));
     const lines = roster.map((r) => `${r.role === 'P' ? '' : `\`${r.role}\` `}**${r.name}**  ${starText(r.stars)}`);
@@ -227,7 +186,7 @@ async function handleRoster(interaction, { league }) {
       .setDescription(lines.length ? lines.join('\n') : '_No one on the roster yet._')
       .addFields({ name: 'Star cap', value: `${bar}  ${used} / ${cap}★` })
       .setFooter({ text: theme.footer });
-    return interaction.reply({ embeds: [embed] });
+    return interaction.reply({ embeds: [embed], ...(await quietHere(interaction, guard)) });
   } catch (err) {
     if (err instanceof LeagueError) return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral });
     throw err;
@@ -242,10 +201,10 @@ async function autocomplete(interaction, { league }) {
     choices = (await league.listTeams())
       .filter((t) => t.name.toLowerCase().includes(q) || t.code.toLowerCase().startsWith(q))
       .map((t) => ({ name: `${t.name} (${t.code})`, value: t.code }));
-  } else if (focused.name === 'player' || focused.name === 'for_player') {
+  } else if (['player', 'for_player', 'release'].includes(focused.name)) {
     const { number: season } = await league.currentSeason();
     choices = (await league.activeRoster(season))
-      .filter((r) => r.name.toLowerCase().includes(q))
+      .filter((r) => r.name.toLowerCase().includes(q) && (focused.name !== 'release' || (r.role !== 'OWN' && [null, r.team].includes(interaction.options.getString('team')))))
       .map((r) => ({ name: `${r.name} · ${r.team} · ${starText(r.stars)}`, value: r.name }));
   }
   await interaction.respond(choices.slice(0, 25));

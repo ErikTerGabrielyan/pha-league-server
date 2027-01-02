@@ -6,21 +6,30 @@ import { LinkError } from '../linking.js';
 import { theme, robloxHeadshot, profileUrl } from './theme.js';
 import { leagueHandlers, leagueAutocomplete } from './league-commands.js';
 import { watchResults, handleImportResults } from './results-watch.js';
-import { handleNewSeason, handleExportHistory } from './season-commands.js';
+import { deleteSeasonAutocomplete, handleDeleteSeason, handleDeleteSeasonButton, handleNewSeason, handleExportHistory } from './season-commands.js';
 import { wireMedia } from '../media.js';
 import { handleGm, handleGmButton, gmAutocomplete } from './gm-commands.js';
 import { handleBackup, handleBackupButton, backupAutocomplete } from './backup-commands.js';
+import { linkElsewhere } from './link-channel.js';
 import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
+import { handleMoveBars, setUpBars } from './move-bars.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
-import { handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
+import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
+import { createPortalBot } from './portal-commands.js';
+import { createTradeBlockBot } from './trade-block-commands.js';
+import { createChannelGuard, handleChannelLock, watchChannels } from './channel-guard.js';
+import { createSeasonDelete } from '../delete-season.js';
 import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
 import { createSettings } from '../settings.js';
+import { handleStarVotes, mayRate } from './star-commands.js';
 import { createSignups } from '../signups.js';
 import { createHistory } from '../history.js';
+import { createReveals } from '../owner-reveal.js';
+import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.js';
 import { handleHistory } from './history-commands.js';
 import { handleSignups } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
@@ -52,9 +61,9 @@ async function applyMemberUpdates(interaction, link, league, logger) {
 
   const roleNames = [config.linkedRoleName];
   if (link.linkType === 'main') {
-    // Someone already on a roster gets their team's role, not Free Agent.
-    const team = league ? await league.teamOf(link).catch(() => null) : null;
-    if (team) roleNames.push(team.name, config.signedRoleName);
+    // Someone already on a roster, or who owns a team, gets that team's role, not Free Agent.
+    const teams = league ? await league.teamsOf(link).catch(() => []) : [];
+    if (teams.length) roleNames.push(...teams.map((t) => t.name), config.signedRoleName);
     else roleNames.push(config.freeAgentRoleName);
   }
   for (const name of roleNames.filter(Boolean)) {
@@ -100,9 +109,10 @@ async function staffLog(client, text) {
 }
 
 async function handleLink(interaction, linking, league, logger) {
-  if (config.linkChannelId && interaction.channelId !== config.linkChannelId) {
+  const go = linkElsewhere(interaction);
+  if (go) {
     return interaction.reply({
-      content: `Use this command in <#${config.linkChannelId}>.`,
+      content: `Use \`/link\` in <#${go.id}>. Your code still works there.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -229,15 +239,25 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, portal = null, block = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+  const guard = settings ? createChannelGuard({ settings, logger }) : null;
+  const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
-  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, logger }) : null;
+  if (stars && league) stars.connect((id) => mayRate(client, league, id));
+  const reveals = db && league && office && media && settings ? createReveals({ db, league, office, media, settings, logger }) : null;
+  const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, featured: desk?.featured, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
   // because Discord refuses the login if "Message Content Intent" isn't switched on for the bot.
   const intents = [GatewayIntentBits.Guilds];
-  if (readMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
+  if (readMessages || config.lockPostChannels) intents.push(GatewayIntentBits.GuildMessages); // not one Discord has to approve
+  if (readMessages) intents.push(GatewayIntentBits.MessageContent);
   const client = new Client({ intents });
   if (league && readMessages) watchResults(client, league, logger, (r) => office?.announceFinal(r, { source: 'post' }));
+
+  if (guard) watchChannels(client, guard, logger);
+
+  let portalBot = null; // set once the bot is logged in
+  let blockBot = null;
 
   // Keep the slash commands in step with this version on every start (server commands update instantly).
   const registerCommands = async (c) => {
@@ -275,14 +295,17 @@ export async function startBot({ linking, league, db, office, backups = null, me
         if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
         else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && interaction.commandName === 'reminders') await reminderAutocomplete(interaction, { office, league, db });
-        else if (office && (interaction.commandName === 'gm' || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
+        else if (interaction.commandName === 'delete-season') await deleteSeasonAutocomplete(interaction, { seasonDelete });
+        else if (interaction.commandName === 'portal') await portalBot?.autocomplete(interaction);
+        else if (interaction.commandName === 'trade-block') await blockBot?.autocomplete(interaction);
+        else if (office && (['gm', 'lfp'].includes(interaction.commandName) || field === 'game')) await gmAutocomplete(interaction, { office, league, linking });
         else if (league) await leagueAutocomplete(interaction, { league });
       } catch (err) {
         logger.warn('[bot] autocomplete failed', err.message);
       }
       return;
     }
-    if (interaction.isButton() && interaction.customId.startsWith('offer:') && office) {
+    if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('offer:') && office) {
       try {
         return await handleOfferButton(interaction, { office, linking });
       } catch (err) {
@@ -290,12 +313,28 @@ export async function startBot({ linking, league, db, office, backups = null, me
         return interaction.reply({ content: 'Something went wrong. Try again in the Front Office.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
-    if (interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) {
+    if ((interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) || (interaction.isStringSelectMenu() && interaction.customId.startsWith('gm:'))) {
       try {
         return interaction.customId.startsWith('gm:') ? await handleGmButton(interaction, { office, linking }) : await handleBackupButton(interaction, { backups });
       } catch (err) {
         logger.error('[bot] button failed', err);
         return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      }
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
+      return handleDeleteSeasonButton(interaction, { seasonDelete, portal, block }).catch((err) => logger.error('[bot] delete season button failed', err));
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('reveal:') && reveals) {
+      return handleRevealButton(interaction, { reveals, league, linking, logger }).catch((err) => logger.error('[bot] owner reveal button failed', err));
+    }
+    const posts = interaction.isButton() && interaction.customId.startsWith('portal:') ? portalBot : (interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('block:') ? blockBot : null;
+    if (posts) {
+      try {
+        return await posts.buttons(interaction);
+      } catch (err) {
+        logger.error('[bot] post button failed', err);
+        const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
+        return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
       }
     }
     if (interaction.isButton() && /^(season|checkin):/.test(interaction.customId) && seasonSchedule && reminders) {
@@ -320,31 +359,47 @@ export async function startBot({ linking, league, db, office, backups = null, me
       return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can use /${interaction.commandName}.`, flags: MessageFlags.Ephemeral }).catch(() => {});
     }
     try {
+      if (interaction.commandName === 'channel-lock' && guard) return await handleChannelLock(interaction, { guard });
       if (interaction.commandName === 'link') return await handleLink(interaction, linking, league, logger);
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
-      if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league });
+      if (interaction.commandName === 'new-season' && league) return await handleNewSeason(interaction, { league, linking });
+      if (interaction.commandName === 'delete-season' && seasonDelete) return await handleDeleteSeason(interaction, { seasonDelete });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
+      if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
+      if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
-      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league });
+      if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
+      if (interaction.commandName === 'portal' && portalBot) return await portalBot.staff(interaction);
+      if (interaction.commandName === 'trade-block' && blockBot) return await blockBot.command(interaction);
+      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard, settings });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
       if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });
       if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
       if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
+      if (interaction.commandName === 'move-bars' && settings && league) return await handleMoveBars(interaction, { settings, media, league, linking });
       if (interaction.commandName === 'media' && settings) return await handleMedia(interaction, { desk, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
       if (interaction.commandName === 'devlog' && settings) return await handleDevlog(interaction, { settings });
-      if (interaction.commandName === 'cap') return await handleCap(interaction, { league });
-      if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, linking });
+      if (interaction.commandName === 'cap') {
+        await handleCap(interaction, { league });
+        return void office?.sweepOffers(); // some offers may fit now, or no longer
+      }
+      if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, league, linking });
+      if (interaction.commandName === 'owner-reveal') return await handleOwnerReveal(interaction, { reveals, linking });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
-      if (leagueHandler) return await leagueHandler(interaction, { linking, league });
+      if (leagueHandler) {
+        await leagueHandler(interaction, { linking, league, media, settings, guard });
+        office?.announce('transaction', { kind: 'staff' }); // posted already; the Transfer Portal and trade block still have to look
+        return;
+      }
     } catch (err) {
       logger.error(`[bot] /${interaction.commandName} failed`, err);
       const payload = { content: 'Something went wrong on the league server. Try again in a minute.', embeds: [] };
@@ -364,11 +419,17 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, desk, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, stars, portal, block, settings, logger, readMessages: false });
   }
-  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, logger });
-  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev) });
+  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
+  if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
+  if (portal && media && office) portalBot = createPortalBot({ client, portal, office, linking, media, logger });
+  if (block && media && office) blockBot = createTradeBlockBot({ client, block, office, linking, media, logger });
+  const barsReady = (c) => setUpBars(c, { settings, media, league, logger });
+  if (client.isReady()) barsReady(client);
+  else client.once(Events.ClientReady, barsReady);
   reminders?.start(client, { office });
+  seasonSchedule?.start({ logger });
   return client;
 }

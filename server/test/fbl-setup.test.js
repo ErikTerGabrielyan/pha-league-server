@@ -65,7 +65,10 @@ test('/check-setup lists what is missing', async () => {
   const guild = (top, roles, can) => ({
     members: { me: { permissions: { has: () => true }, roles: { highest: { position: top } } } },
     roles: { cache: Object.assign([...roles], {}) },
-    channels: { fetch: async (id) => ({ id, permissionsFor: () => ({ has: (b) => can.includes(b) }) }) },
+    channels: {
+      cache: ['looking-for-team', 'looking-for-players', 'trade-block'].map((name) => ({ id: name, name, type: 0, permissionsFor: () => ({ has: () => true }) })),
+      fetch: async (id) => ({ id, permissionsFor: () => ({ has: (b) => can.includes(b) }) }),
+    },
   });
   const all = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.ReadMessageHistory];
   const env = { RAILWAY_ENVIRONMENT_ID: 'x', RAILWAY_VOLUME_MOUNT_PATH: '/data' };
@@ -95,7 +98,7 @@ test('STAFF_RUN_LEAGUE shows league commands to staff, and only changes them whe
   const off = perms(''), on = perms('true');
   assert.deepEqual([off.team, off['team-owner'], off['new-season'], off['import-results']], [P.Administrator, P.Administrator, P.Administrator, P.ManageGuild].map(String));
   const changed = Object.keys(on).filter((k) => on[k] !== off[k]).sort();
-  assert.deepEqual(changed, ['import-results', 'new-season', 'team', 'team-owner']);
+  assert.deepEqual(changed, ['delete-season', 'import-results', 'new-season', 'owner-reveal', 'team', 'team-owner']);
   for (const k of changed) assert.equal(on[k], String(P.ManageRoles));
   const who = (admin, ...roles) => ({ member: { permissions: { has: () => admin }, roles: { cache: roles.map((name) => ({ name })) } } });
   const staff = config.transactionRoleNames[0];

@@ -3,15 +3,22 @@
 // reminder_posts remembers what was sent, so a restart never pings twice.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits, escapeMarkdown } from 'discord.js';
 import { LeagueError, notPlayedYet } from './league.js';
+import { leagueClock } from './media-desk.js';
 import { theme } from './bot/theme.js';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const LATE_MS = 30 * MIN; // check-in stays open this long after the start
 const MAX_TRIES = 3;
 const MAX_PINGS = 40;
+const TIPOFF_LATE_MS = 10 * MIN; // a tip-off post later than this (the server was down) isn't sent
+const TODAY_HOUR = 10; // league time
 const ts = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 
-export function createReminders({ db, league, linking, settings, logger = console, now = () => Date.now() }) {
+let timesOn = null;
+/** For /health: whether staff have picked a game times channel, as of the last look. Null before the first. */
+export const gameTimesOn = () => timesOn;
+
+export function createReminders({ db, league, linking, settings, media = null, featured = null, logger = console, now = () => Date.now() }) {
   let client = null;
   let timer = null;
 
@@ -137,8 +144,73 @@ export function createReminders({ db, league, linking, settings, logger = consol
     }
   }
 
-  /** Runs every minute. */
+  /** Runs every minute. One kind of post failing never holds up the other. */
   async function tick() {
+    for (const job of [checkins, gameTimes]) await job().catch((err) => logger.warn(`[reminders] ${err.message}`));
+  }
+
+  // ---------------------------------------------------------------- #game-times
+  /**
+   * The graphic for a game that starts soon, with a ping for the two teams unless staff turned pings off. started: the one
+   * at tip-off, which never pings, because the teams just had one.
+   */
+  async function tipoffMessage(g, channel, { ping, started = false }) {
+    const teams = await teamsByCode();
+    const name = (c) => teams[c]?.name ?? c;
+    const sides = await roll(g);
+    const pings = ping && !started ? [g.away, g.home].map((c) => pingFor(c, sides[c], teams, channel)) : [];
+    let file = null;
+    try {
+      if (media) file = await media.renderMatchup({ ...(await media.storylines.matchup(g, { until: now() })), started, featured: !!(await featured?.is(g.id)) }, 'tipoff');
+    } catch (err) {
+      logger.warn(`[reminders] no tip-off graphic: ${err.message}`);
+    }
+    return {
+      content: [`**${started ? 'TIP-OFF' : 'STARTING SOON'}** · ${name(g.away)} @ ${name(g.home)}${started ? '' : ` · ${ts(Number(g.starts_at), 'R')}`}`, ...(pings.length ? [pings.map((p) => p.text).join(' ')] : [])].join('\n').slice(0, 2000),
+      ...(file ? { files: [{ attachment: file, name: 'tipoff.png' }] } : {}),
+      allowedMentions: { parse: [], roles: [...new Set(pings.flatMap((p) => p.roles))], users: [...new Set(pings.flatMap((p) => p.users))] },
+    };
+  }
+
+  async function gameTimes() {
+    const cfg = await settings.gameTimes();
+    timesOn = !!cfg.channel;
+    if (!client || !cfg.channel) return;
+    const s = await season();
+    if (s.test) return;
+    if (cfg.tipoff) {
+      const on = await db('games').where({ season: s.number }).whereIn('status', ['scheduled', 'live']).where('starts_at', '>', now() - TIPOFF_LATE_MS).where('starts_at', '<=', now()).where(notPlayedYet(db)).orderBy('starts_at');
+      for (const g of on) {
+        // The arena marks a game live and restamps its start. Only one from the schedule counts, and only once.
+        const had = g.status === 'live' ? (await db('reminder_posts').where({ game_id: g.id })).map((r) => [r.kind, Number(r.starts_at)]) : null;
+        if (had && (!had.some(([kind]) => kind === 'tipoff') || had.some(([kind, at]) => kind === 'start' && at !== Number(g.starts_at)))) continue;
+        await post(g, 'start', cfg.channel, (ch) => tipoffMessage(g, ch, { ...cfg, started: true }));
+      }
+    }
+    const ahead = await db('games').where({ season: s.number, status: 'scheduled' }).where('starts_at', '>', now()).where('starts_at', '<', now() + 25 * HOUR).where(notPlayedYet(db)).orderBy('starts_at');
+    for (const g of ahead) {
+      if (cfg.minutes && Number(g.starts_at) - now() <= cfg.minutes * MIN) await post(g, 'tipoff', cfg.channel, (ch) => tipoffMessage(g, ch, cfg));
+    }
+    // The day's games, once, with the times as they stand that morning.
+    const today = leagueClock(now());
+    const list = ahead.filter((g) => leagueClock(Number(g.starts_at)).day === today.day);
+    if (today.hour < TODAY_HOUR || !list.length) return;
+    const teams = await teamsByCode();
+    const name = (c) => teams[c]?.name ?? c;
+    await post({ id: `day:${today.day}`, starts_at: 0 }, 'today', cfg.channel, () => ({
+      embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  GAMES TODAY` }).setDescription(list.slice(0, 40).map((g) => `${ts(Number(g.starts_at), 't')} · **${name(g.away)} @ ${name(g.home)}**`).join('\n').slice(0, 4000)).setFooter({ text: theme.footer })],
+      allowedMentions: { parse: [] },
+    }));
+  }
+
+  /** The next game's post, without the ping. started: the one at tip-off. */
+  async function tipoffPreview(channel, started = false) {
+    const s = await season();
+    const g = await db('games').where({ season: s.number, status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(db)).orderBy('starts_at').first();
+    return g ? { ...(await tipoffMessage(g, channel, { ...(await settings.gameTimes()), started })), allowedMentions: { parse: [] } } : null;
+  }
+
+  async function checkins() {
     const cfg = await settings.reminders();
     if (!client || !cfg.on || !cfg.channel) return;
     const s = await season();
@@ -165,10 +237,11 @@ export function createReminders({ db, league, linking, settings, logger = consol
   async function answer({ gameId, at, discordUserId, answer: said }) {
     const g = await db('games').where({ id: gameId }).first();
     if (!g) throw new LeagueError('no_game', 'That game was cancelled.');
+    if (g.status === 'postponed') throw new LeagueError('game_moved', "That game was postponed. You'll get a new check-in once it has a new time.");
     if (g.status !== 'scheduled' || now() > Number(g.starts_at) + LATE_MS) throw new LeagueError('game_started', 'Check-in for that game is closed.');
     if (Number(g.starts_at) !== Number(at)) throw new LeagueError('game_moved', `That game moved to ${ts(Number(g.starts_at), 'F')}. You'll get a new check-in for it.`);
     const links = await linking.getLinksByDiscord(discordUserId);
-    if (!links.length) throw new LeagueError('not_linked', 'Link your Roblox account first: join the game, get your code, then use /link here.');
+    if (!links.length) throw new LeagueError('not_linked', 'Link your Roblox account first: join the game, get your code, then use /link in Discord.');
     const wanted = new Set(links.flatMap((l) => [String(l.robloxUserId), l.robloxUsername.toLowerCase()]));
     for (const team of [g.away, g.home]) {
       for (const p of await league.activeRoster(Number(g.season), team)) {
@@ -198,12 +271,12 @@ export function createReminders({ db, league, linking, settings, logger = consol
 
   /** A game moved or was cancelled: say so on messages already sent and close their buttons. Nobody is pinged. */
   async function onSchedule(ev) {
-    const gone = ev.action === 'moved' && ev.from !== ev.game.startsAt ? [ev.game] : ev.action === 'cancelled' ? [ev.game] : ev.action === 'cleared' ? ev.games : [];
+    const gone = ev.action === 'moved' && ev.from !== ev.game.startsAt ? [ev.game] : ['cancelled', 'postponed'].includes(ev.action) ? [ev.game] : ev.action === 'cleared' ? ev.games : [];
     for (const g of gone) {
       const rows = (await db('reminder_posts').where({ game_id: g.id })).filter((r) => ev.action !== 'moved' || Number(r.starts_at) !== g.startsAt);
       for (const r of rows) {
         if (r.message_id) {
-          const content = ev.action === 'moved' ? `This game moved to ${ts(g.startsAt, 'F')}.` : 'This game was cancelled.';
+          const content = ev.action === 'moved' ? `This game moved to ${ts(g.startsAt, 'F')}.` : ev.action === 'postponed' ? 'This game was postponed. A new check-in comes once it has a new time.' : 'This game was cancelled.';
           try {
             const message = await (await client.channels.fetch(r.channel_id)).messages.fetch(r.message_id);
             await message.edit({ content, components: [], allowedMentions: { parse: [] } });
@@ -264,7 +337,8 @@ export function createReminders({ db, league, linking, settings, logger = consol
       busy = false;
     }, everyMs);
     timer.unref();
+    settings.gameTimes().then((cfg) => (timesOn = !!cfg.channel), () => {});
   }
 
-  return { tick, start, stop: () => clearInterval(timer), answer, report, status, preview, onSchedule };
+  return { tipoffPreview, tick, start, stop: () => clearInterval(timer), answer, report, status, preview, onSchedule };
 }

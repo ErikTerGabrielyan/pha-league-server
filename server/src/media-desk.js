@@ -13,6 +13,8 @@ import path from 'node:path';
 import { config } from './config.js';
 import { notPlayedYet } from './league.js';
 import { gameMessage } from './media.js';
+import { createFeatured, weekOf } from './featured.js';
+import { dayText } from './season-plan.js';
 import { createSettings } from './settings.js';
 
 const HOUR = 3600_000;
@@ -29,7 +31,7 @@ export function leagueClock(ms) {
   return { day: `${p.year}-${p.month}-${p.day}`, weekday: p.weekday, hour: Number(p.hour) };
 }
 
-export function createDesk({ db, league, media, settings = createSettings(db), logger = console, now = () => Date.now() }) {
+export function createDesk({ db, league, media, settings = createSettings(db), logger = console, now = () => Date.now(), featured = createFeatured({ db, league, storylines: media.storylines, settings, now }) }) {
   const stories = media.storylines;
   let client = null;
   let timer = null;
@@ -164,7 +166,7 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
 
   // ---------------------------------------------------------------- before a game
   async function matchupMessage(game) {
-    const m = await stories.matchup(game, { until: now() });
+    const m = { ...(await stories.matchup(game, { until: now() })), featured: await featured.is(game.id) };
     const A = m.teams[m.away].name, H = m.teams[m.home].name;
     const at = Math.floor(m.startsAt / 1000);
     let file = null;
@@ -174,7 +176,7 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
       logger.warn(`[media bot] no matchup graphic: ${err.message}`);
     }
     return {
-      content: `**GAME DAY** · ${A} @ ${H} · <t:${at}:R>`,
+      content: `**GAME DAY${m.featured ? ', GAME OF THE WEEK' : ''}** · ${A} @ ${H} · <t:${at}:R>`,
       embeds: [
         {
           title: `${A} (${m.sides[m.away].record}) @ ${H} (${m.sides[m.home].record})`,
@@ -187,6 +189,69 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
       files: file ? [{ attachment: file, name: path.basename(file) }] : [],
       allowedMentions: { parse: [] },
     };
+  }
+
+  // ---------------------------------------------------------------- the game of the week
+  async function featuredMessage(m, { sample = false } = {}) {
+    const A = m.teams[m.away].name, H = m.teams[m.home].name;
+    const at = Math.floor(m.startsAt / 1000);
+    const rec = (c) => (m.sides[c].gp ? ` (${m.sides[c].record}${m.sides[c].place ? `, ${m.sides[c].place}` : ''})` : '');
+    let file = null;
+    try {
+      file = await media.renderFeatured(m, { force: true, sample });
+    } catch (err) {
+      logger.warn(`[media bot] no game of the week graphic: ${err.message}`);
+    }
+    return {
+      content: `**GAME OF THE WEEK** · ${A} @ ${H} · <t:${at}:R>`,
+      embeds: [
+        {
+          title: `${A}${rec(m.away)} @ ${H}${rec(m.home)}`.slice(0, 256),
+          description: [`<t:${at}:F>${m.venue ? ` · ${m.venue}` : ''}`, '', ...(m.top ? ['• First place against second place.'] : []), ...m.notes.map((x) => `• ${x}`)].join('\n').slice(0, 4000),
+          color: YELLOW,
+          ...(file ? { image: { url: 'attachment://game-of-the-week.png' } } : {}),
+          footer: { text: `${config.leagueShort} · ${m.stage}` },
+        },
+      ],
+      files: file ? [{ attachment: file, name: 'game-of-the-week.png' }] : [],
+      allowedMentions: { parse: [] },
+    };
+  }
+
+  const featuredPrint = (m) => crypto.createHash('sha1').update(`${m.id} ${m.startsAt}`).digest('hex');
+  /** One post a week. If the pick or its time changes, that post changes too instead of a second one going out. */
+  async function postFeatured(channelId) {
+    const ref = dayText(weekOf(now()));
+    const was = await getPost('featured', ref);
+    const m = await featured.current();
+    if (!m) {
+      if (was?.status === 'posted' && was.message_id && was.fingerprint !== 'off') {
+        await editPost(was, 'off', async () => ({ content: '**GAME OF THE WEEK** · That game is off, and there is no other one to pick this week.', embeds: [], files: [] }));
+      }
+      return;
+    }
+    if (m.status !== 'scheduled' || m.startsAt <= now()) return;
+    const print = featuredPrint(m);
+    if (was?.status === 'posted') {
+      if (was.fingerprint === print || !was.message_id) return;
+      await editPost(was, print, () => featuredMessage(m));
+      return;
+    }
+    // This close to the game, its game day post is out and already says it's the Game of the Week.
+    if (m.startsAt - now() > PREVIEW_LEAD_MS && due(was)) await post('featured', ref, () => featuredMessage(m), { channelId, fingerprint: print });
+  }
+  async function editPost(was, print, build) {
+    try {
+      const channel = await client.channels.fetch(was.channel_id);
+      const old = await channel.messages.fetch(was.message_id);
+      await old.edit({ allowedMentions: { parse: [] }, ...(await build()), attachments: [] });
+      await mark('featured', was.ref, { status: 'posted', fingerprint: print });
+    } catch (err) {
+      // Tried a few more times, then left alone: someone may have deleted the post.
+      const attempts = Number(was.attempts) + 1;
+      await mark('featured', was.ref, { status: 'posted', attempts, note: err.message, ...(attempts > MAX_TRIES ? { fingerprint: print } : {}) });
+      throw err;
+    }
   }
 
   // ---------------------------------------------------------------- every Monday
@@ -227,6 +292,8 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
 
   /** Runs every minute: previews that are due, the Monday roundup, and anything that failed a moment ago. */
   async function tick() {
+    // The hub and the website show the pick too, so it's made even while the bot's own posts are off.
+    await featured.refresh().catch((err) => logger.warn(`[media bot] game of the week: ${err.message}`));
     const { on, channel } = await settings.mediaBot();
     if (!client || !on || !channel) return;
     const s = await season();
@@ -248,6 +315,8 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
       if (message) await inTurn(() => post('weekly', t.day, () => message, { channelId: channel }));
       else await mark('weekly', t.day, { status: 'skipped', note: 'no season games in the last 7 days' });
     }
+
+    await inTurn(() => postFeatured(channel)).catch((err) => logger.warn(`[media bot] game of the week: ${err.message}`));
 
     for (const row of await db('media_posts').where({ kind: 'recap', status: 'failed' })) {
       if (retry(row)) await inTurn(async () => post('recap', row.ref, () => recapMessage(row.ref), { channelId: channel, fingerprint: await fingerprintOf(row.ref) }));
@@ -276,15 +345,26 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
   }
 
   /** What each kind of post looks like right now, from the newest games. Nothing is sent. */
-  const preview = (kind) => inTurn(() => sample(kind));
-  async function sample(kind) {
+  // game: a made-up game for the matchup. any: take an older season's game when this one has none (the hub's test panel).
+  const preview = (kind, how) => inTurn(() => sample(kind, how));
+  async function sample(kind, { game = null, any = false } = {}) {
     const s = await season();
+    if (kind === 'featured') {
+      if (game) return featuredMessage(await featured.describe(game), { sample: true });
+      const picked = await featured.current();
+      if (picked) return featuredMessage(picked, { sample: true });
+      // No pick yet: the next game shows what the post looks like.
+      const next = await db('games').where({ status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(db)).orderBy('starts_at').first();
+      return next ? featuredMessage(await featured.describe(next), { sample: true }) : null;
+    }
     if (kind === 'matchup') {
+      if (game) return matchupMessage(game);
       const next = await db('games').where({ status: 'scheduled' }).where('starts_at', '>', now()).where(notPlayedYet(db)).orderBy('starts_at').first();
       const last = next ? null : (await stories.finals(s.number)).at(-1);
       return next ? matchupMessage(next) : last ? matchupMessage({ ...last, starts_at: now() + HOUR }) : null;
     }
-    const games = (await stories.finals(s.number)).reverse();
+    let games = (await stories.finals(s.number)).reverse();
+    if (!games.length && any) games = await db('games').where({ status: 'final' }).orderBy('starts_at', 'desc').limit(5);
     if (kind === 'weekly') return games.length ? roundupMessage({ until: games[0].at, onlyCovered: false }) : null;
     for (const g of games.slice(0, 5)) {
       const out = await recapMessage(g.id);
@@ -293,5 +373,5 @@ export function createDesk({ db, league, media, settings = createSettings(db), l
     return null;
   }
 
-  return { onFinal, postGame, tick, start, stop: () => clearInterval(timer), status, preview, whyNot };
+  return { onFinal, postGame, tick, start, stop: () => clearInterval(timer), status, preview, whyNot, featured };
 }

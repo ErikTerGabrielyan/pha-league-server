@@ -1,26 +1,28 @@
 // /gm: what a team's owner and coaches can do from Discord. Same rules and same offers as the Front Office place,
 // so an offer made here can be answered there and the other way round.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder } from 'discord.js';
 import { LeagueError } from '../league.js';
 import { theme } from './theme.js';
-import { isStaff, offerButtons, offerSummary } from './office-bot.js';
+import { startTrade, tradeStep } from './gm-pickers.js';
+import { NO_ROOM, isStaff, offerButtons, offerSummary, wearText } from './office-bot.js';
 
+const starText = (s) => (s === null || s === undefined ? 'not rated' : `${s}★`);
 const MAX_LISTED = 5; // Discord allows five rows of buttons
 
-async function whoIs(interaction, linking) {
+export async function whoIs(interaction, linking) {
   const links = await linking.getLinksByDiscord(interaction.user.id);
   const main = links.find((l) => l.linkType === 'main') ?? links[0];
   return { robloxUserId: main?.robloxUserId ?? null, discordUserId: interaction.user.id };
 }
 
-async function myTeam(interaction, office, actor) {
+export async function myTeam(interaction, office, actor) {
   const mine = await office.teamsManagedBy(actor);
   const asked = interaction.options.getString('my_team');
   if (asked) {
     if (!mine.includes(asked.toUpperCase())) throw new LeagueError('forbidden', "You don't run that team.");
     return asked.toUpperCase();
   }
-  if (!mine.length) throw new LeagueError('forbidden', actor.robloxUserId ? "You don't run a team. League staff set owners with /team-owner." : 'Link your Roblox account first: join the game, get your code, then use /link here.');
+  if (!mine.length) throw new LeagueError('forbidden', actor.robloxUserId ? "You don't run a team. League staff set owners with /team-owner." : 'Link your Roblox account first: join the game, get your code, then use /link in Discord.');
   if (mine.length > 1) throw new LeagueError('bad_request', `You run ${mine.join(' and ')}. Fill in my_team to say which one this is for.`);
   return mine[0];
 }
@@ -32,6 +34,25 @@ async function rosterId(league, name) {
   if (!spot) throw new LeagueError('not_on_team', `${name} isn't on a team.`);
   if (!spot.roblox_user_id) throw new LeagueError('bad_player', `${spot.player_name} has no Roblox ID on file. Ask league staff to make this move.`);
   return { id: spot.roblox_user_id, name: spot.player_name, team: spot.team };
+}
+
+const signed = (o) => `Offer sent to **${o.name}**. They have 3 days to answer.${o.releaseNames ? ` **${o.releaseNames.join('** and **')}** will only be released if they sign.` : ''}`;
+/**
+ * Offer a contract. Over the star cap it asks who to release first, and the menu sends the offer (gm:drop).
+ * Returns what to say, for /gm sign and for the Transfer Portal's button, in a server or in a DM.
+ */
+export async function offerOrAsk(office, { team, robloxUserId, role = 'P', actor }) {
+  try {
+    return { content: signed(await office.offerSign({ team, robloxUserId, role, actor })), components: [] };
+  } catch (err) {
+    if (!(err instanceof LeagueError) || err.code !== 'over_cap') throw err;
+    const roster = ((await office.teamsWithRosters()).teams.find((t) => t.code === team)?.roster ?? []).filter((r) => r.robloxUserId && r.role !== 'OWN' && r.stars).slice(0, 25);
+    if (!roster.length) throw err;
+    const menu = new StringSelectMenuBuilder().setCustomId(`gm:drop:${robloxUserId}:${team}:${role}`).setPlaceholder('Who would you release?').setMinValues(1).setMaxValues(Math.min(5, roster.length))
+      .addOptions(roster.map((r) => ({ label: r.name.slice(0, 100), description: `${r.stars}★`, value: String(r.robloxUserId) })));
+    return { content: `${err.message}
+Picking somebody sends the offer. They're only released if the player signs.`, components: [new ActionRowBuilder().addComponents(menu)] };
+  }
 }
 
 export async function handleGm(interaction, { office, league, linking }) {
@@ -51,20 +72,29 @@ export async function handleGm(interaction, { office, league, linking }) {
       const embed = new EmbedBuilder()
         .setColor(theme.accent)
         .setAuthor({ name: `${theme.brand}  ·  OFFERS` })
-        .setDescription(shown.map((o, i) => `**${i + 1}.** ${offerSummary(o, teams)}\nExpires <t:${Math.floor(o.expiresAt / 1000)}:R>`).join('\n\n'))
+        .setDescription(shown.map((o, i) => `**${i + 1}.** ${offerSummary(o, teams)}${o.releaseNames && o.canWithdraw ? ` Releases ${o.releaseNames.join(' and ')} if they sign.` : ''}${o.held ? `\n⏸️ On hold. ${NO_ROOM}` : ''}\nExpires <t:${Math.floor(o.expiresAt / 1000)}:R>`).join('\n\n'))
         .setFooter({ text: all.length > shown.length ? `Showing ${shown.length} of ${all.length}` : theme.footer });
-      const rows = shown.map((o, i) => (o.canAnswer && !(o.canWithdraw && o.kind !== 'brand') ? offerButtons(o.id, `${i + 1}. `) : withdrawButton(o.id, `${i + 1}. `)));
+      const rows = shown.map((o, i) => (o.canAnswer && !(o.canWithdraw && o.kind !== 'brand') ? offerButtons(o.id, `${i + 1}. `, o.kind) : withdrawButton(o.id, `${i + 1}. `)));
       return say('', { embeds: [embed], components: rows });
     }
 
     const team = await myTeam(interaction, office, actor);
     if (sub === 'sign') {
-      const member = interaction.options.getUser('member', true);
-      const links = await linking.getLinksByDiscord(member.id);
-      const main = links.find((l) => l.linkType === 'main') ?? links[0];
-      if (!main) throw new LeagueError('not_linked', `<@${member.id}> hasn't linked a Roblox account yet.`);
-      const o = await office.offerSign({ team, robloxUserId: main.robloxUserId, role: opt('role') ?? 'P', actor });
-      return say(`Offer sent to **${o.name}**. They have 3 days to answer.`);
+      const member = interaction.options.getUser('member');
+      const typed = opt('player');
+      let id;
+      if (typed) {
+        // Picked from the list it's an ID. Typed by hand it's a name.
+        const free = (await office.freeAgents()).find((f) => f.robloxUserId === typed || f.name.toLowerCase() === typed.trim().toLowerCase());
+        if (!free) throw new LeagueError('bad_player', `${typed} isn't a free agent with a linked Discord account.`);
+        id = free.robloxUserId;
+      } else if (member) {
+        const links = await linking.getLinksByDiscord(member.id);
+        id = (links.find((l) => l.linkType === 'main') ?? links[0])?.robloxUserId;
+        if (!id) throw new LeagueError('not_linked', `<@${member.id}> hasn't linked a Roblox account yet.`);
+      } else throw new LeagueError('bad_player', 'Pick a free agent in the player box, or a Discord member.');
+      const { content, components } = await offerOrAsk(office, { team, robloxUserId: id, role: opt('role') ?? 'P', actor });
+      return say(content, { components });
     }
     if (sub === 'trade') {
       const pick = async (names) => Promise.all(names.map(opt).filter(Boolean).map((n) => rosterId(league, n)));
@@ -73,7 +103,11 @@ export async function handleGm(interaction, { office, league, linking }) {
       const others = [...new Set(get.map((p) => p.team))];
       if (others.length > 1) throw new LeagueError('bad_trade', 'You can only trade with one team at a time.');
       const toTeam = opt('team') ?? others[0];
-      if (!toTeam) throw new LeagueError('bad_trade', 'Pick the players you want, or the team you are sending players to.');
+      if (!toTeam) throw new LeagueError('bad_trade', 'Pick the team you want to trade with in the team box, and menus open to choose the players.');
+      if (!give.length && !get.length) {
+        const { content, components } = await startTrade(office, { team, toTeam: (await league.getTeam(toTeam)).code });
+        return say(content, { components });
+      }
       const o = await office.offerTrade({ team, toTeam, give: give.map((p) => p.id), get: get.map((p) => p.id), actor });
       return say(`Trade offer sent. ${offerSummary(o, teams)}`);
     }
@@ -82,9 +116,10 @@ export async function handleGm(interaction, { office, league, linking }) {
       return say(`Request sent. ${offerSummary(o, teams)}`);
     }
     if (sub === 'move') {
-      const o = await office.offerMove({ gameId: opt('game'), at: opt('when'), team, actor });
+      const o = await office.offerMove({ gameId: opt('game'), at: opt('when'), postpone: !opt('when'), team, actor });
       return say(`Request sent. ${offerSummary(o, teams)}`);
     }
+    if (sub === 'jersey') return say(await wearText(league, await office.chooseJersey({ id: opt('game'), team, jersey: opt('jersey'), actor })));
     if (sub === 'team') {
       const o = await office.offerBrand({ team, name: opt('name'), primary: opt('color'), secondary: opt('color2'), logo: opt('logo'), actor });
       return say(`Sent to league staff. ${offerSummary(o, teams)} It changes once they approve it.`);
@@ -105,15 +140,17 @@ function withdrawButton(id, prefix = '') {
   return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`gm:withdraw:${id}`).setLabel(`${prefix}Withdraw`).setStyle(ButtonStyle.Secondary));
 }
 
-/** The Release and Withdraw buttons. Checks again who is pressing and whether it is still allowed. */
+/** The Release and Withdraw buttons, and the menu of who to release for a signing. Checks again who is pressing and whether it is still allowed. */
 export async function handleGmButton(interaction, { office, linking }) {
-  const [, what, id] = interaction.customId.split(':');
+  const [, what, id, team, role] = interaction.customId.split(':');
   try {
     const actor = await whoIs(interaction, linking);
     if (what === 'release') {
       const r = await office.releasePlayer({ robloxUserId: id, actor });
       return interaction.update({ content: `**${r.transaction.player}** was released.`, components: [], embeds: [] });
     }
+    if (what === 'drop') return interaction.update({ content: signed(await office.offerSign({ team, robloxUserId: id, role, release: interaction.values, actor })), components: [], allowedMentions: { parse: [] } });
+    if (['trade', 'give', 'get', 'tsend'].includes(what)) return interaction.update({ ...(await tradeStep(office, interaction, actor)), allowedMentions: { parse: [] } });
     await office.withdrawOffer({ id, actor });
     return interaction.update({ content: 'Offer withdrawn.', components: [], embeds: [] });
   } catch (err) {
@@ -126,7 +163,7 @@ export async function handleGmButton(interaction, { office, linking }) {
 export async function gmAutocomplete(interaction, { office, league, linking }) {
   const focused = interaction.options.getFocused(true);
   const q = String(focused.value ?? '').toLowerCase();
-  const inGm = interaction.commandName === 'gm';
+  const inGm = ['gm', 'lfp'].includes(interaction.commandName);
   const mine = inGm ? await office.teamsManagedBy(await whoIs(interaction, linking)) : [];
   const teams = await league.listTeams();
   let choices = [];
@@ -136,9 +173,14 @@ export async function gmAutocomplete(interaction, { office, league, linking }) {
   } else if (focused.name === 'game') {
     const name = (c) => teams.find((t) => t.code === c)?.name ?? c;
     const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    choices = (await office.upcoming({ limit: 100, includeLive: false }))
+    choices = (await office.upcoming({ limit: 1000, includeLive: false, also: inGm ? ['postponed'] : isStaff(interaction) ? ['postponed', 'planned'] : [] }))
+      .filter((g) => interaction.options.getSubcommand(false) !== 'jersey' || g.primetime)
       .filter((g) => !inGm || mine.includes(g.home) || mine.includes(g.away))
-      .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`.slice(0, 100), value: g.id }));
+      .map((g) => ({ name: `${name(g.away)} @ ${name(g.home)} · ${g.status === 'postponed' ? 'postponed' : `${g.startsAt ? when.format(g.startsAt) : 'no time'} ET`}${g.primetime ? ' · primetime' : ''}${g.status === 'planned' ? ' · not released' : ''}`.slice(0, 100), value: g.id }));
+  } else if (focused.name === 'player' && interaction.commandName === 'gm' && interaction.options.getSubcommand() === 'sign') {
+    const { number: season } = await league.currentSeason();
+    const found = (await office.freeAgents()).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 25);
+    choices = await Promise.all(found.map(async (f) => ({ name: `${f.name} · ${starText(await league.lastStars(season, f.name))}`, value: f.robloxUserId })));
   } else {
     const { number: season } = await league.currentSeason();
     const own = /^give|^player$/.test(focused.name);

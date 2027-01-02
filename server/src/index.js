@@ -17,7 +17,7 @@ const db = await openDb();
 
 // First start: load teams, the current rosters and the season history from seed/league.json.
 {
-  const { importLeague } = await import('./db/import-league.js');
+  const { refreshFromSeed } = await import('./db/import-league.js');
   const fs = await import('node:fs');
   const path = await import('node:path');
   const fromServer = (f) => path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), f);
@@ -26,14 +26,9 @@ const db = await openDb();
   // which refreshes teams, seasons and the archive but keeps rosters and transactions made since.
   if (fs.existsSync(seed)) {
     const data = JSON.parse(fs.readFileSync(seed, 'utf8'));
-    const teams = await db('teams').count({ c: '*' }).first();
-    const archive = await db('league_archive').where({ key: 'league' }).first();
     const liveFile = config.seedLiveFile ? fromServer(config.seedLiveFile) : null;
     const live = liveFile && fs.existsSync(liveFile) ? JSON.parse(fs.readFileSync(liveFile, 'utf8')) : null;
-    const liveKnown = !live?.games?.length || (await db('games').whereIn('id', live.games.map((g) => String(g.id))).count({ c: '*' }).first()).c * 1 >= live.games.length;
-    if (Number(teams?.c ?? 0) === 0 || archive?.json !== JSON.stringify(data) || !liveKnown) {
-      await importLeague(db, data, { live, log: (m) => console.log(`[db] ${m}`) });
-    }
+    await refreshFromSeed(db, data, { live, log: (m) => console.log(`[db] ${m}`) });
   }
 }
 const linking = createLinking(db);
@@ -46,19 +41,27 @@ const { createSettings } = await import('./settings.js');
 const { createSignups } = await import('./signups.js');
 const settings = createSettings(db);
 const signups = createSignups({ db, settings });
-const hub = createHub({ db, league, office, linking, signups });
+const { createMedia, memoryDetail } = await import('./media.js');
+const { createStats } = await import('./stats.js');
+const { createFeatured } = await import('./featured.js');
+const stats = createStats({ league });
+const media = createMedia({ db, league, stats });
+const featured = createFeatured({ db, league, storylines: media.storylines, settings });
+const hub = createHub({ db, league, office, linking, signups, stats, featured });
 const draft = createDraft({ db, league, office, settings, signups });
 const { createLiveFeed } = await import('./live-feed.js');
 const live = createLiveFeed(db);
 
 const { healthStatus } = await import('./bot/check-setup.js');
+const { gameTimesOn } = await import('./reminders.js');
+const { barsStatus } = await import('./bot/move-bars.js');
 let bot = null;
-const { createMedia } = await import('./media.js');
-const media = createMedia({ db, league });
 const { createDesk } = await import('./media-desk.js');
-const desk = createDesk({ db, league, media, settings });
+const desk = createDesk({ db, league, media, settings, featured });
 const { createLogos } = await import('./logos.js');
-const app = createApi({ addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => healthStatus(bot, { backups }), onFinal: (g) => office.announceFinal(g), media });
+const { createTestPosts } = await import('./bot/test-posts.js');
+const testPosts = createTestPosts({ client: () => bot, league, media, settings, desk });
+const app = createApi({ testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media, featured });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
@@ -70,7 +73,7 @@ backups.startDaily();
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office, backups, media, desk, settings }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups, media, desk, settings, stars: hub.stars, portal: hub.portal, block: hub.block }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });

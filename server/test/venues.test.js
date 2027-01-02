@@ -161,3 +161,16 @@ test('pressing Join on two teams never gives a new server to the wrong one', asy
   await enter('999', 'NYH', staff);
   assert.equal((await post('/v1/venues/claim', { psid: 'newer', user: '999' })).id, 'NYH');
 });
+
+test('each place a facility runs in has its own servers, and an older hub keeps the ones it had', async () => {
+  const join = (place, team = 'DCP') => enter('100', team, { staff: true, place }).then((r) => r.serverId);
+  const old = await join();
+  const real = await join('123456789');
+  assert.equal(await join(), old);
+  assert.equal(await join('123456789'), real);
+  assert.equal(new Set([old, real, await join('70771024556857'), await join('123456789', 'NYH')]).size, 4);
+  // Roblox names a reserved server by the ID it was made with, so it's known without a fresh visit from the hub
+  assert.equal((await post('/v1/venues/claim', { psid: real, user: '555' })).id, 'DCP');
+  assert.equal((await post('/v1/venues/claim', { psid: old, user: '555' })).id, 'DCP');
+  assert.equal((await enter('100', 'DCP', { staff: true, place: 'nope' })).status, 400);
+});

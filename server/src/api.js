@@ -5,6 +5,7 @@ import express from 'express';
 import { LinkError } from './linking.js';
 import { LeagueError } from './league.js';
 import { readGameReport } from './game-report.js';
+import { readRestore } from './bot/restore-log.js';
 
 function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
@@ -25,6 +26,8 @@ const STATUS_FOR = {
   no_offer: 404,
   offer_closed: 409,
   duplicate: 409,
+  too_soon: 409,
+  too_many: 409,
   no_player: 404,
   pick_taken: 409,
   season_changed: 409,
@@ -34,7 +37,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, media = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -123,6 +126,15 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     });
   }
 
+  // An official restored a saved game in the arena (contract in docs/GAME-SAVES.md). Only logged in Discord, never stored.
+  v1.post('/restores', async (req, res, next) => {
+    try {
+      res.json({ ok: true, posted: await onRestore(readRestore(req.body)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // ---- Live coverage (contract in docs/LIVE-API.md) ----
   if (live) {
     v1.post('/live/:id', async (req, res, next) => {
@@ -140,7 +152,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const user = String(req.query.user ?? '');
         if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
-        res.json(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) }));
+        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}) });
       } catch (err) {
         next(err);
       }
@@ -153,6 +165,20 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+  }
+
+  // ---- The hub's test panel: made-up posts to Discord, for the people in TEST_PANEL_USERS (contract in docs/HUB-API.md) ----
+  if (testPosts) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.get('/test-posts', answer((req) => testPosts.view({ user: req.query.user })));
+    v1.post('/test-posts', answer((req) => testPosts.send(req.body ?? {})));
+    v1.post('/test-posts/delete', answer((req) => testPosts.clear(req.body ?? {})));
   }
 
   // ---- Player pages, leaders and award races (contract in docs/STATS-API.md) ----
@@ -168,7 +194,10 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     v1.get('/stats/leaders', show((q) => hub.stats.leaders({ season: one(q.season), per: one(q.per) })));
     v1.get('/stats/races', show(() => hub.stats.races()));
     v1.get('/stats/players', show(() => hub.stats.players()));
-    v1.get('/stats/player', show((q) => hub.stats.player({ id: one(q.id), name: one(q.name) })));
+    v1.get('/stats/player', show(async (q) => {
+      const p = await hub.stats.player({ id: one(q.id), name: one(q.name) });
+      return { ...p, rating: (await hub.stars?.ratingOf(p.id, p.name)) ?? null };
+    }));
   }
 
   // ---- Arenas and team facilities (contract in docs/VENUES-API.md) ----
@@ -186,8 +215,24 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     v1.post('/venues/claim', answer((b, user) => hub.venues.claim({ psid: b.psid, user })));
     v1.post('/venues/enter', answer((b, user) => {
       if (!user) throw new LeagueError('bad_request', 'Missing user.');
-      return hub.venues.enter({ user, team: b.teamId, staff: b.staff === true });
+      return hub.venues.enter({ user, team: b.teamId, staff: b.staff === true, place: b.place });
     }));
+  }
+
+  // ---- Scheduled games in the arena (contract in docs/ARENA-API.md) ----
+  if (hub?.arenaGames) {
+    const answer = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(req.body ?? {}));
+      } catch (err) {
+        next(err);
+      }
+    };
+    v1.post('/arena/games', answer(() => hub.arenaGames.list()));
+    v1.post('/arena/game', answer((b) => hub.arenaGames.game(b.gameId)));
+    v1.post('/arena/enter', answer((b) => hub.arenaGames.enter({ gameId: b.gameId, place: b.place, staff: b.staff === true })));
+    v1.post('/arena/claim', answer((b) => hub.arenaGames.claim({ psid: b.psid })));
+    v1.post('/arena/time', answer((b) => hub.arenaGames.time({ ...b, staff: b.staff === true })));
   }
 
   // ---- Draft hall (contract in docs/DRAFT-API.md) ----
@@ -229,11 +274,22 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
     pub.get('/live', async (_req, res, next) => {
       try {
         const feed = await league.publicLive();
+        feed.featured = (await featured?.view().catch((err) => void logger.warn(`[api] game of the week: ${err.message}`))) ?? null;
         res.json(live ? await live.decorate(feed) : feed);
       } catch (err) {
         next(err);
       }
     });
+    if (hub?.board) {
+      pub.get('/board', async (_req, res, next) => {
+        try {
+          res.set('Cache-Control', 'public, max-age=5');
+          res.json(await hub.board());
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     if (live) {
       pub.get('/games/:id/stream', live.stream);
       pub.get('/games/:id/replay', (req, res, next) => live.replay(req, res).catch(next));
@@ -242,7 +298,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
   }
 
   // Post-game graphics previews (src/media.js).
-  if (media) mediaRoutes(app, media, logger);
+  if (media) mediaRoutes(app, media, logger, featured);
 
   app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
 

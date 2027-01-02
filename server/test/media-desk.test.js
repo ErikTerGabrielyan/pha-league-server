@@ -229,7 +229,7 @@ test('storylines: a comeback and the winning goal come from live coverage, if it
   const live = createLiveFeed(db, { logger: quiet });
   const goal = (i, sc, over = {}) => ({ n: i, t: i * 10, pd: 1, ck: i * 10, type: 'goal', side: 'H', p: 1, pts: 1, sc, ...over });
   const batch = (plays) => ({ game: { home: NAMES.PHI, away: NAMES.TOR, job: 'aaaaaa' }, roster: [['hero', 1, 'H', 0], ['rival', 2, 'A', 0]], frames: [[1, 1, 1, 0, 0, 0, 0, 0, 1, [1, 0, 0]]], plays, final: true });
-  await live.ingest('live-000001', batch([goal(1, [0, 5], { side: 'A', p: 2 }), goal(2, [3, 5]), goal(3, [6, 5], { pd: 2, ck: 130 })]));
+  await live.ingest('live-000001', batch([goal(1, [0, 5], { side: 'A', p: 2, pts: 5 }), goal(2, [3, 5]), goal(3, [6, 5], { pd: 2, ck: 130 })]));
   const g = await play('TOR', 5, 'PHI', 6, { emit: false });
   await live.linkResult(g.id, g);
   const t = await media.storylines.forGame(g.id);
@@ -237,6 +237,24 @@ test('storylines: a comeback and the winning goal come from live coverage, if it
   assert.ok(t.some((a) => a.text === 'hero scored the goal that put Philadelphia Phantoms ahead for good, 2:10 into the second half.'));
   await db('games').where({ id: g.id }).update({ home_score: 7 });
   assert.ok(!(await texts(g.id)).some((x) => /trailed|for good/.test(x)));
+  live.stop();
+});
+
+test('storylines: a restored game never gets a made-up comeback or run from its live coverage', async () => {
+  const live = createLiveFeed(db, { logger: quiet });
+  const goal = (i, sc, over = {}) => ({ n: i, t: i * 10, pd: 2, ck: i * 10, type: 'goal', side: 'H', p: 1, pts: 3, sc, ...over });
+  const cases = {
+    'undone goals (same server)': ['bbbbbb', [goal(1, [3, 0]), goal(2, [3, 7], { side: 'A', p: 2, pts: 7 }), goal(3, [6, 0])]],
+    'coverage from 9-0 on (new server)': ['cccccc', [goal(1, [12, 0])]],
+  };
+  for (const [what, [job, plays]] of Object.entries(cases)) {
+    await live.ingest(`live-${job}`, { game: { home: NAMES.PHI, away: NAMES.TOR, job }, roster: [['hero', 1, 'H', 0], ['rival', 2, 'A', 0]], frames: [[1, 1, 1, 0, 0, 0, 0, 0, 1, [1, 0, 0]]], plays, final: true });
+    const g = await play('TOR', 0, 'PHI', plays.at(-1).sc[0], { emit: false });
+    await live.linkResult(g.id, g);
+    const row = await db('live_games').where({ id: `live-${job}` }).first();
+    if (row.result_id !== g.id) await db('live_games').where({ id: `live-${job}` }).update({ result_id: g.id });
+    assert.ok(!(await texts(g.id)).some((x) => /trailed|unanswered|for good/.test(x)), what);
+  }
   live.stop();
 });
 
