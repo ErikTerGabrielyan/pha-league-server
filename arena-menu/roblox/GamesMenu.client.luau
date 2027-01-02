@@ -104,6 +104,14 @@ task.spawn(function()
 		if director:GetAttribute("Minimized") == true then show(false) end
 	end)
 end)
--- SETTINGS looks for this to know there's something to open
-local open = make("BindableEvent", { Name = "OpenGamesMenu" }, player:WaitForChild("PlayerGui"))
-open.Event:Connect(function() show(not (root and root.Visible)) end)
+-- SETTINGS looks for this to know there's something to open. Roblox clears it out of PlayerGui on every respawn, so it's made again
+local function offer()
+	local open = make("BindableEvent", { Name = "OpenGamesMenu" }, player:WaitForChild("PlayerGui"))
+	open.Event:Connect(function() show(not (root and root.Visible)) end)
+	open.AncestryChanged:Connect(function()
+		if open.Parent then return end
+		open:Destroy()
+		task.defer(offer)
+	end)
+end
+offer()
