@@ -357,7 +357,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
         kits[code] = kitOf(code, sides[code]);
         avatars[code] = inUniform(m.sides[code].star, code, sides[code])?.src ?? null;
       }
-      await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars, kits }, file, { avatars: false });
+      await r().render('featured', { ...m, league: config.leagueShort || 'FBL', teams, avatars, kits }, file, { avatars: false, timeout: 60_000 }); // drawing two figures takes a few seconds
       if (!sample) fs.writeFileSync(`${file}.version`, stamp);
       return file;
     })().finally(() => inflight.delete(key));

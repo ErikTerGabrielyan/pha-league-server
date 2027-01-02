@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { freshDb } from './helpers.js';
 import { createApi } from '../src/api.js';
 import { createLeague } from '../src/league.js';
@@ -205,4 +206,24 @@ test('players are shown in uniform: their own picture in the kit, or a faceless 
   assert.equal(name, 'featured');
   assert.deepEqual(drawn.avatars, { PHI: null, TOR: null });
   assert.deepEqual(drawn.kits, { PHI: '../assets/jerseys/philadelphia_away_kit.png', TOR: '../assets/jerseys/toronto_home_kit.png' });
+});
+
+test('the card still goes up when a figure cannot be drawn', async () => {
+  const dir = new URL('../media/templates/', import.meta.url);
+  const read = (f) => fs.readFileSync(new URL(f, dir), 'utf8');
+  const side = { star: { name: 'Someone', pos: 'F', gp: 0, stats: [] }, gp: 0 };
+  const team = (name) => ({ name, nick: name, primary: '#7700FF', secondary: '#00C4FF' });
+  const card = { innerHTML: '' };
+  let ready;
+  const drawn = new Promise((done) => (ready = done));
+  const window = { __DATA__: { away: 'PHX', home: 'KYO', stage: 'Season 1', startsAt: MON, sides: { PHX: side, KYO: side }, teams: { PHX: team('Prophecy'), KYO: team('Kitsune') } } };
+  const figure3d = async ({ toRight }) => { if (toRight) throw new Error('no canvas'); return 'data:drawn'; };
+  const page = vm.createContext({ window, document: { getElementById: () => card }, figure3d, console: quiet, Intl, Date, Promise });
+  vm.runInContext(read('lib.js'), page);
+  page.FBL = window.FBL ?? vm.runInContext('FBL', page);
+  page.FBL.ready = ready;
+  vm.runInContext(read('featured.html').match(/<script>([\s\S]*?)<\/script>/)[1], page);
+  await drawn;
+  assert.match(card.innerHTML, /Prophecy @ Kitsune/);
+  assert.deepEqual(card.innerHTML.match(/data-trim src="[^"]*"/g), ['data-trim src="data:drawn"']);
 });
