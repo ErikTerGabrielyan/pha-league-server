@@ -186,6 +186,9 @@ test('the website can read it, the arena has no say, and it is missing when swit
   assert.equal((await get('/public/analytics/combos?size=9')).status, 400);
   assert.equal((await get('/public/analytics/hardest')).body.goals.length, 10);
   assert.ok(!JSON.stringify((await get('/public/live')).body).includes('usage'));
+  const hub = (path, key = KEY) => fetch(base + path, { headers: { 'X-FBL-Game-Key': key } });
+  assert.equal((await hub('/v1/analytics/players', 'wrong')).status, 401);
+  assert.ok((await (await hub('/v1/analytics/matchup?a=SampleSniper&b=DemoGlove')).json()).aShooting.inGoal.shots > 0);
   assert.ok(!commandDefinitions.some((c) => c.name === 'analytics'));
 });
 

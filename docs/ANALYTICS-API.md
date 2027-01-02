@@ -59,6 +59,9 @@ Public and read-only, like `/public/league`. `season` is a number, `all` (test s
 | `GET /public/analytics/matchup?a=&b=` | both players, and how each shoots against the other in goal and as the closest defender |
 | `GET /public/analytics/hardest` | the ten least likely goals |
 
+The hub reads `players`, `player`, `combos` and `matchup` at `GET /v1/analytics/...` with the game key, and shows its Analytics page only when
+`GET /v1/hub` says `analytics: true`.
+
 In `shots`, `u` is studs out from the goal line and `v` studs to the shooter's right of the goal's middle; `ku` and `kv` are the keeper.
 
 In Discord: `/analytics player`, `best`, `usage` and `matchup`.

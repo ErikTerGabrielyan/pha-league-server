@@ -152,7 +152,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const user = String(req.query.user ?? '');
         if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
-        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}) });
+        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}), ...(analytics ? { analytics: true } : {}) });
       } catch (err) {
         next(err);
       }
@@ -198,6 +198,18 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       const p = await hub.stats.player({ id: one(q.id), name: one(q.name) });
       return { ...p, rating: (await hub.stars?.ratingOf(p.id, p.name)) ?? null };
     }));
+  }
+
+  // ---- Advanced analytics, for the hub (contract in docs/ANALYTICS-API.md). The arena never asks for these. ----
+  if (analytics) {
+    const show = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === 'string'))));
+      } catch (err) {
+        next(err);
+      }
+    };
+    for (const k of ['players', 'player', 'combos', 'matchup']) v1.get(`/analytics/${k}`, show((q) => analytics[k](q)));
   }
 
   // ---- Arenas and team facilities (contract in docs/VENUES-API.md) ----
