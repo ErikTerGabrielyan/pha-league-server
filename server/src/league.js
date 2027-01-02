@@ -17,6 +17,7 @@ export class LeagueError extends Error {
 const n = (v) => (v === null || v === undefined ? v : Number(v));
 const keyOf = (name) => String(name ?? '').trim().toLowerCase();
 import { gamePer, rowPer, totalPer, value as perValue } from './per.js';
+import { robloxLogo } from './default-logos.js';
 // PER's own totals skip a game with 0 minutes in it (src/per.js); the normal totals still count it.
 const addPer = (e, vk, mk, ls) => {
   const min = ls.reduce((a, l) => a + Number(l.min || 0), 0);
@@ -243,7 +244,7 @@ export function createLeague(db, opts = {}) {
       nick: t.nick,
       primary: t.primary_color,
       secondary: t.secondary_color,
-      logo: t.logo_asset_id ?? null, // Roblox image ID, only when someone set one
+      logo: robloxLogo(t), // Roblox image ID, or null
       picture: t.logo_picture_id ?? null, // the logo its owner picked (team-logos.js), once approved
       discordRoleId: t.discord_role_id,
     }));

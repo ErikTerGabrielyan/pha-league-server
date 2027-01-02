@@ -88,6 +88,12 @@ before(async () => {
 });
 after(async () => { await db.destroy(); fs.rmSync(designsDir, { recursive: true, force: true }); });
 
+test('a logo Erik approved shows until the team has its own', async () => {
+  assert.equal((await tor()).logo, '94617180172418');
+  assert.equal((await hub.view(OWNER)).teams.find((t) => t.id === 'TOR').logo, '94617180172418');
+  assert.equal((await league.getTeam('PHI')).logo, null);
+});
+
 test('closed until staff open it, with a private channel, and then only for the owner', async () => {
   assert.match((await gm(OWNER, 'logo')).content ?? '', /aren't open yet/);
   assert.match((await staffSays('open', { 'staff-channel': channel('general', true) })).content, /Everyone can see/);
