@@ -76,17 +76,28 @@ return {
 		Ui.box(root, 0, top, w, foot, C.dark)
 		Ui.box(root, 0, top, 168, foot, ctx.accent)
 		Ui.text(root, { Text = "UP NEXT", X = 20, Y = top, W = 128, H = foot, Size = 40, Color = Util.ink(ctx.accent), Fit = true })
-		local shown = 0
+		local shown, cx, round = 0, 212, slot.round
 		for i = d.current + 1, #d.slots do
 			local s = d.slots[i]
 			if not ctx.picked[i] and not s.skipped then
 				local t = ctx.rosters[s.team].team
-				local cx = 212 + shown * 196
+				if s.round ~= round then -- a marker where the next round starts
+					round = s.round
+					if cx + 84 + 188 > w then
+						break
+					end
+					local mark = Ui.box(root, cx - 8, top + 14, 72, foot - 28, ctx.accent)
+					mark.Name = "RoundBar"
+					Ui.text(mark, { Text = "ROUND", X = 4, Y = 2, W = 64, H = 24, Size = 24, Align = "Center", Color = Util.ink(ctx.accent), Fit = true })
+					Ui.text(mark, { Text = tostring(round), X = 4, Y = 24, W = 64, H = foot - 54, Size = 42, Align = "Center", Color = Util.ink(ctx.accent), Fit = true })
+					cx += 84
+				end
 				Ui.crest(root, cx, top + 18, 56, t, C.dark)
 				Ui.text(root, { Text = string.upper(t.Nick), X = cx + 66, Y = top + 14, W = 122, Size = 34, Color = C.white, Fit = true })
 				Ui.text(root, { Text = `Pick {s.overall}`, X = cx + 66, Y = top + 46, W = 122, Size = 28, Color = C.quiet, Weight = "medium" })
 				shown += 1
-				if shown == 6 then
+				cx += 196
+				if shown == 6 or cx + 188 > w then
 					break
 				end
 			end

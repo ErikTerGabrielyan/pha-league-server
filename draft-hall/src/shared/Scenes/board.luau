@@ -16,18 +16,27 @@ return {
 		local now = if d.slots[d.current] then d.slots[d.current].round else d.rounds
 		local first = math.clamp(now - perPage + 2, 1, math.max(1, d.rounds - perPage + 1))
 		local rows = math.min(perPage, d.rounds)
-		local x0, y0 = 84, 14
+		local x0, y0 = 104, 12
 		local gap = 6
+		local between = 18 -- room for the line between two rounds
 		local cw = (ctx.w - x0 - 20 + gap) / cols - gap
-		local ch = (ctx.h - y0 - 14 + gap) / rows - gap
+		local ch = (ctx.h - y0 - 12 + between) / rows - between
 		for r = 0, rows - 1 do
-			local y = y0 + r * (ch + gap)
-			Ui.text(root, { Text = `R{first + r}`, X = 14, Y = y, W = 60, H = ch, Size = 46, Color = if first + r == now then C.text else C.muted })
+			local y = y0 + r * (ch + between)
+			local on = first + r == now
+			if r > 0 then
+				Ui.box(root, 14, y - between / 2 - 2, ctx.w - 34, 4, C.dark).Name = "RoundLine"
+			end
+			local label = Ui.box(root, 14, y, 80, ch, if on then ctx.accent else C.dark)
+			local ink = if on then Util.ink(ctx.accent) else C.white
+			local small = math.min(24, ch * 0.34)
+			Ui.text(label, { Text = "ROUND", X = 6, Y = ch * 0.06, W = 68, H = small, Size = small, Align = "Center", Color = ink, Fit = true })
+			Ui.text(label, { Text = tostring(first + r), X = 6, Y = ch * 0.06 + small, W = 68, H = ch * 0.9 - small, Size = math.min(72, ch * 0.9 - small), Align = "Center", Color = ink, Fit = true })
 		end
 		for _, s in d.slots do
 			local r = s.round - first
 			if r >= 0 and r < rows then
-				local x, y = x0 + (s.index - 1) * (cw + gap), y0 + r * (ch + gap)
+				local x, y = x0 + (s.index - 1) * (cw + gap), y0 + r * (ch + between)
 				local team = ctx.rosters[s.team].team
 				local deep = Util.deep(team)
 				local pick = ctx.picked[s.overall]

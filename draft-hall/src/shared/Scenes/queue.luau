@@ -35,12 +35,19 @@ return {
 			return nil
 		end
 		Ui.sideHeading(root, ctx.w, "COMING UP", ctx.accent)
-		local y = 74
+		local y = 72
+		local round = 0
 		for i = math.max(1, d.current), #d.slots do
 			local s = d.slots[i]
 			if not ctx.picked[i] and not s.skipped then
-				if y + 68 > ctx.h then
+				local new = s.round ~= round
+				if y + (if new then 44 else 0) + 68 > ctx.h then -- never a round's name with nothing under it
 					break
+				end
+				if new then
+					round = s.round
+					Ui.roundBar(root, 18, y, ctx.w - 36, 37, round, ctx.accent)
+					y += 44
 				end
 				local team = ctx.rosters[s.team].team
 				local live = i == d.current
@@ -49,11 +56,11 @@ return {
 				Ui.text(row, { Text = tostring(s.overall), X = 4, Y = 0, W = 50, H = 66, Size = 42, Align = "Center", Fit = true, Color = ink })
 				Ui.crest(row, 58, 0, 66, team)
 				Ui.text(row, { Text = string.upper(team.Nick), X = 134, Y = 0, W = ctx.w - 36 - 144, Size = 36, Color = ink, Fit = true })
-				Ui.text(row, { Text = if live and d.phase ~= "setup" then "ON THE CLOCK" else `Round {s.round}`, X = 134, Y = 32, W = 176, Size = if live then 28 else 36, Color = if live then ink else C.muted, Weight = if live then "bold" else "medium" })
-				y += 73
+				Ui.text(row, { Text = if live and d.phase ~= "setup" then "ON THE CLOCK" elseif s.from and ctx.rosters[s.from] then `from {ctx.rosters[s.from].team.Nick}` else team.City, X = 134, Y = 32, W = 176, Size = if live then 28 else 34, Color = if live then ink else C.muted, Weight = if live then "bold" else "medium", Fit = true })
+				y += 72
 			end
 		end
-		if y == 74 then
+		if y == 72 then
 			Ui.text(root, { Text = "THAT'S A WRAP", X = 18, Y = 90, W = ctx.w - 36, Size = 44, Color = C.muted, Fit = true })
 		end
 		return nil

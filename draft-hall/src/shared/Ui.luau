@@ -250,6 +250,15 @@ function Ui.heading(parent: Instance, x: number, y: number, w: number, text: str
 end
 
 -- The title across the top of a side screen, 60 high.
+-- The bar between two rounds in a list of picks.
+function Ui.roundBar(parent: Instance, x: number, y: number, w: number, h: number, round: number, accent: Color3): Frame
+	local bar = Ui.box(parent, x, y, w, h, Ui.color.dark)
+	bar.Name = "RoundBar"
+	Ui.box(bar, 0, 0, 8, h, accent)
+	Ui.text(bar, { Text = `ROUND {round}`, X = 20, Y = 0, W = w - 32, H = h, Size = h * 0.84, Color = Ui.color.white, Fit = true })
+	return bar
+end
+
 function Ui.sideHeading(parent: Instance, w: number, text: string, accent: Color3)
 	Ui.box(parent, 0, 0, w, 56, Ui.color.dark)
 	Ui.box(parent, 0, 56, w, 4, accent)

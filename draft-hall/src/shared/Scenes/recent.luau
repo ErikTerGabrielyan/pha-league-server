@@ -16,12 +16,19 @@ return {
 			Ui.text(root, { Text = "THE FIRST PICK", X = 18, Y = 400, W = ctx.w - 36, Size = 50, Align = "Center", Fit = true })
 			Ui.text(root, { Text = "IS ON ITS WAY", X = 18, Y = 448, W = ctx.w - 36, Size = 50, Align = "Center", Fit = true })
 		end
-		local y = 74
+		local y = 72
+		local round = 0
 		for i = #picks, 1, -1 do
-			if y + 76 > ctx.h then
+			local p = picks[i]
+			local new = p.round ~= round
+			if y + (if new then 44 else 0) + 76 > ctx.h then
 				break
 			end
-			local p = picks[i]
+			if new then
+				round = p.round
+				Ui.roundBar(root, 18, y, ctx.w - 36, 37, round, ctx.accent)
+				y += 44
+			end
 			local team = ctx.rosters[p.team].team
 			local row = Ui.box(root, 18, y, ctx.w - 36, 74, C.panel)
 			Ui.head(row, 0, 0, 74, p.id, Util.block(team))

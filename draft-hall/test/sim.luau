@@ -994,6 +994,13 @@ for _, s in { "queue", "recent", "best", "roster", "callers", "off" } do
 	w.frames(30)
 	clean(`side {s}`)
 	snap(ec, "side-" .. s)
+	if s == "queue" then
+		local bars = {}
+		for _, b in ec.gui.DraftScreenLeft:GetDescendants() do
+			if b.Name == "RoundBar" then table.insert(bars, { y = b.Position.Y.Offset, says = texts(b) }) end
+		end
+		check(#bars == 2 and bars[1].says:find("ROUND 1") and bars[2].says:find("ROUND 2") and bars[1].y < bars[2].y, "a bar with its name starts every round")
+	end
 end
 w.act(erik, "set", { key = "left", value = "queue" })
 w.act(erik, "set", { key = "right", value = "best" })
