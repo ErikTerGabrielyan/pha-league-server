@@ -351,13 +351,11 @@ export async function migrate(knex) {
   }
 
   // Primetime games, and the alternate or color rush a team chose for one. Empty = the normal jersey (src/kits.js).
-  if (!(await knex.schema.hasColumn('games', 'primetime'))) {
-    await knex.schema.alterTable('games', (t) => {
-      t.boolean('primetime').notNullable().defaultTo(false);
-      t.string('home_jersey', 12);
-      t.string('away_jersey', 12);
-    });
-  }
+  for (const [column, add] of Object.entries({
+    primetime: (t) => t.boolean('primetime').notNullable().defaultTo(false),
+    home_jersey: (t) => t.string('home_jersey', 12),
+    away_jersey: (t) => t.string('away_jersey', 12),
+  })) if (!(await knex.schema.hasColumn('games', column))) await knex.schema.alterTable('games', (t) => void add(t));
 
   // What the media bot posted, or why it skipped a game. One row per thing, so a restart never posts it twice.
   if (!(await s.hasTable('media_posts'))) {

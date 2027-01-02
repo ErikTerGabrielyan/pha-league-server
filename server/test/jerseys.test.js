@@ -203,3 +203,24 @@ test('a later part of the season evens out the first, hidden weeks included', as
   assert.deepEqual(two.noPrimetime, []);
   assert.deepEqual(b.problems, []);
 });
+
+test('sides are fixed once the arena is open, or a server was already made for the game', async () => {
+  const swap = (id) => office.editGame({ id, swap: true, actor: staff });
+  const g = await add('TOR', 'PHI', 1);
+  clock = at(1) - 61 * 60_000;
+  assert.equal((await swap(g.id)).home, 'PHI');
+  clock = at(1) - 60 * 60_000;
+  await assert.rejects(swap(g.id), /arena is already open/);
+  assert.ok((await office.editGame({ id: g.id, primetime: true, actor: staff })).primetime);
+  const early = await add('NOR', 'EDM', 5);
+  await arena.enter({ gameId: early.id, place: '123', staff: true });
+  await assert.rejects(swap(early.id), /arena is already open/);
+});
+
+test('two teams choosing at the same moment never both save unchecked', async () => {
+  const g = await add('TOR', 'PHI', 1, { primetime: true });
+  const r = await Promise.allSettled([office.chooseJersey({ id: g.id, team: 'TOR', jersey: 'alternate', actor: staff }), office.chooseJersey({ id: g.id, team: 'PHI', jersey: 'alternate', actor: staff })]);
+  for (const x of r) if (x.status === 'rejected') assert.match(x.reason.message, /just changed/);
+  const worn = (await arena.game(g.id)).game.jerseys;
+  assert.equal([worn.home, worn.away].filter((j) => j === 'alternate').length, r.filter((x) => x.status === 'fulfilled').length);
+});

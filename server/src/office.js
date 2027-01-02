@@ -4,6 +4,8 @@
 import { EventEmitter } from 'node:events';
 import { LeagueError, TO_PLAY, notPlayedYet } from './league.js';
 import { JERSEYS, SPECIAL, jerseysFor, whyNot } from './kits.js';
+import { createSettings } from './settings.js';
+import { openMinutes } from './arena-games.js';
 import { tally, unfair } from './season-balance.js';
 
 export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
@@ -179,11 +181,20 @@ export function createOffice(db, league, linking, opts = {}) {
     return g;
   };
 
+  const ARENA_DAY_MS = 24 * 3600_000;
+  /** A running arena keeps the sides it started with. Staff can go in early, so a server made lately counts as open too. */
+  async function arenaIsOpen(g) {
+    const early = await db('arena_servers').where({ game_id: g.id }).where('created_at', '>', now() - ARENA_DAY_MS).first();
+    const opensAt = Number(g.starts_at) - (await openMinutes(createSettings(db))) * 60_000;
+    return !!early || (now() >= opensAt && (g.status !== 'postponed' || now() < Number(g.starts_at) + ARENA_DAY_MS));
+  }
+
   /** Staff: turn home and away around, or make a game primetime or a normal one. */
   async function editGame({ id, swap = false, primetime = null, actor = {} }) {
     if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can do that.');
     const g = await openGame(id);
     const flag = primetime ?? !!g.primetime;
+    if (swap && (await arenaIsOpen(g))) throw new LeagueError('game_started', "That game's arena is already open, and it can't switch sides any more. Switch home and away before the arena opens.");
     if (!swap && flag === !!g.primetime) throw new LeagueError('bad_request', primetime === null ? 'Choose what to change: swap_sides or primetime.' : `That game ${flag ? 'is already' : "isn't"} primetime.`);
     const was = await tally(db, Number(g.season));
     // A chosen jersey stays with its team, and goes when the game is no longer primetime.
@@ -213,7 +224,10 @@ export function createOffice(db, league, linking, opts = {}) {
       const no = whyNot(g, side, jersey, await teamNames());
       if (no) throw new LeagueError('bad_jersey', no);
     }
-    await db('games').where({ id: g.id }).update({ [`${side}_jersey`]: jersey === 'normal' ? null : jersey, updated_at: now() });
+    // Only if the game is still as it was checked: the other team may have chosen at the same moment.
+    const other = side === 'home' ? 'away_jersey' : 'home_jersey';
+    const saved = await db('games').where({ id: g.id, home: g.home, primetime: g.primetime, [other]: g[other] ?? null }).update({ [`${side}_jersey`]: jersey === 'normal' ? null : jersey, updated_at: now() });
+    if (!saved) throw new LeagueError('bad_request', 'That game just changed. Try again.');
     const game = gameOut(await db('games').where({ id: g.id }).first());
     if (g.status !== 'planned') emit('schedule', { action: 'jersey', game, team: code, by: byLabel(actor) });
     return game;

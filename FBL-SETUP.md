@@ -158,7 +158,7 @@ Games go into the current season, so run `/new-season` first. Built games are or
 
 **Jerseys.** The home team wears home and the away team wears away. In a primetime game, owners and coaches can pick their alternate or color rush with `/gm jersey` until game time. A jersey the arena doesn't have, or that looks too much like the other team's, is refused. The list is in [docs/JERSEYS.md](docs/JERSEYS.md).
 
-**Changing it later.** `/schedule balance` shows every team's home, away and primetime games. Adding, cancelling or editing a game warns you when a team is no longer even or loses its primetime game. `/schedule edit` switches home and away or makes another game primetime.
+**Changing it later.** `/schedule balance` shows every team's home, away and primetime games. Adding, cancelling or editing a game warns you when a team is no longer even or loses its primetime game. `/schedule edit` switches home and away, until the arena opens, or makes another game primetime.
 
 **Week by week.** Press **Save and release week by week** on the draft and only staff see the games. `/schedule weeks` lists the hidden weeks with a button to release the next one, and `/schedule auto-release when:Mon 6pm` does it every week. A released week is posted in #schedule and shows in the Front Office. Owners and players see nothing of later weeks.
 
