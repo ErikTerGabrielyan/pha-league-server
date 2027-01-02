@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  #card { width: 1600px; box-sizing: border-box; padding: 40px; background: #2b2d31; display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 36px 24px; }
+  .one { text-align: center; color: #fff; min-width: 0; }
+  .one img { width: 100%; height: 300px; object-fit: contain; }
+  .one b { display: block; margin-top: 10px; font: 900 64px/1 "Shoulders"; }
+  .one span { display: block; margin-top: 4px; font: 700 34px/1.1 "Barlow"; color: #d5d7dc; }
+</style></head>
+<body><div id="card"></div>
+<script src="lib.js"></script>
+<script>
+const { logos } = window.__DATA__;
+const card = document.getElementById("card");
+card.style.setProperty("--cols", Math.min(5, Math.max(1, logos.length)));
+card.innerHTML = logos.map((l) => `<div class="one"><img src="${FBL.esc(l.src)}"><b>${l.n}</b><span>${FBL.esc(l.name)}</span></div>`).join("");
+Promise.allSettled(['900 64px "Shoulders"', '700 34px "Barlow"'].map((f) => document.fonts.load(f))).then(() => (window.__RENDERED__ = true));
+</script></body></html>

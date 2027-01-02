@@ -600,4 +600,22 @@ export async function migrate(knex) {
       t.string('message_id', 25);
     });
   }
+
+  // Logos owners picked (src/team-logos.js). A team wears the one in teams.logo_picture_id, set once staff approve it.
+  if (!(await s.hasTable('team_logos'))) {
+    await s.createTable('team_logos', (t) => {
+      t.increments('id');
+      t.string('team', 6).notNullable();
+      t.binary('image').notNullable(); // PNG
+      t.string('design', 80); // the design's name, or null for their own picture
+      t.string('made_by', 25);
+      t.boolean('sent').notNullable().defaultTo(false); // false while they only look at it
+      t.string('roblox_id', 20);
+      t.string('roblox_operation', 64); // an upload to Roblox that was started
+      t.bigInteger('created_at').notNullable();
+    });
+  }
+  if (!(await knex.schema.hasColumn('teams', 'logo_picture_id'))) {
+    await knex.schema.alterTable('teams', (t) => void t.integer('logo_picture_id'));
+  }
 }

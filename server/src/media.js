@@ -540,8 +540,10 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
   }
 
-  /** A team's logo as a data URI, or null while Roblox has none to show. */
+  /** A team's logo as a data URI, or null while it has none to show. */
   async function logoOf(t) {
+    const own = t.picture && (await db('team_logos').where({ id: t.picture }).first('image')); // the one its owner picked
+    if (own) return `data:image/png;base64,${Buffer.from(own.image).toString('base64')}`;
     if (!t.logo || config.robloxLookup === false) return null;
     try {
       const { teams: [x] } = await addLogoUrls({ teams: [{ logo: t.logo }] });

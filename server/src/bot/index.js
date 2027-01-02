@@ -30,6 +30,8 @@ import { createSettings } from '../settings.js';
 import { handleStarVotes, mayRate } from './star-commands.js';
 import { createSignups } from '../signups.js';
 import { createHistory } from '../history.js';
+import { createTeamLogos } from '../team-logos.js';
+import { handleLogos } from './logo-commands.js';
 import { createReveals } from '../owner-reveal.js';
 import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.js';
 import { handleHistory } from './history-commands.js';
@@ -276,6 +278,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
   const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
   if (stars && league) stars.connect((id) => mayRate(client, league, id));
+  const logos = db && league && office && settings ? createTeamLogos({ db, league, office, settings, logger }) : null;
   const reveals = db && league && office && media && settings ? createReveals({ db, league, office, media, settings, logger }) : null;
   const reminders = db && league && linking && settings ? createReminders({ db, league, linking, settings, media, featured: desk?.featured, logger }) : null;
   // Reading result posts needs message intents; only ask for them when a results channel is set,
@@ -353,7 +356,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     }
     if ((interaction.isButton() && /^(gm|backup):/.test(interaction.customId)) || (interaction.isStringSelectMenu() && interaction.customId.startsWith('gm:'))) {
       try {
-        return interaction.customId.startsWith('gm:') ? await handleGmButton(interaction, { office, linking }) : await handleBackupButton(interaction, { backups });
+        return interaction.customId.startsWith('gm:') ? await handleGmButton(interaction, { office, linking, logos }) : await handleBackupButton(interaction, { backups });
       } catch (err) {
         logger.error('[bot] button failed', err);
         return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
@@ -427,8 +430,9 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'trade-block' && blockBot) return await blockBot.command(interaction);
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard, settings });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
+      if (interaction.commandName === 'logos' && league && settings) return await handleLogos(interaction, { logos, league, settings });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
-      if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });
+      if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking, logos });
       if (interaction.commandName === 'backup') return await handleBackup(interaction, { backups });
       if (interaction.commandName === 'check-setup' && league) return await handleCheckSetup(interaction, { league, settings });
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
@@ -475,7 +479,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     await client.destroy();
     return startBot({ linking, league, db, office, backups, media, desk, writers, stars, portal, block, analytics, settings, logger, readMessages: false });
   }
-  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
+  if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, logos, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
   writers?.start(client, writerPosts(client, writers));

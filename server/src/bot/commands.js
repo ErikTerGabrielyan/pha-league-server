@@ -301,6 +301,41 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('color2').setDescription('Second color, like #FFFFFF').setMaxLength(7))
         .addStringOption((o) => o.setName('logo').setDescription('Roblox image ID or link').setMaxLength(200))
         .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('logo')
+        .setDescription("Owners: pick your team's logo, or send your own")
+        .addAttachmentOption((o) => o.setName('image').setDescription('Your own picture. Leave empty to see the designs made for your team'))
+        .addStringOption(myTeamOption)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('logos')
+    .setDescription('Staff: let owners pick team logos')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription("See if picks are open, and every team's logo"))
+    .addSubcommand((s) =>
+      s
+        .setName('open')
+        .setDescription('Let owners pick a logo with /gm logo')
+        .addChannelOption((o) => o.setName('staff-channel').setDescription('Private channel where staff accept or decline each pick').setRequired(true).addChannelTypes(ChannelType.GuildText))
+    )
+    .addSubcommand((s) => s.setName('close').setDescription('Stop new picks. Teams keep their logos'))
+    .addSubcommand((s) =>
+      s
+        .setName('choose')
+        .setDescription('Pick a logo for a team yourself, also while picks are closed')
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addAttachmentOption((o) => o.setName('image').setDescription('A picture, instead of one of the designs'))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('roblox')
+        .setDescription("Finish an approved logo: put it on Roblox, or link it once it's there")
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('image').setDescription('Roblox image ID or link, if you uploaded it by hand').setMaxLength(200))
     ),
 
   new SlashCommandBuilder()
