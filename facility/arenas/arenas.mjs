@@ -27,7 +27,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
   for(const q of[-93,-43,43,93])k.put('Truss',[q,42,s*122.4],[2,18,2],[1,0,0,0,1,0,0,0,1],G,{m:'Metal'})
   for(let i=-10;i<=10;i++)if(i%2)k.bb(i*11.8,84,s*167,6,5,4.4,DK,{m:'Brick'})
   // telescopes and long banners on the back wall
-  for(const x of[-96,-48,0,48,96]){k.sign(x,72,s*164.6,17,23,s>0?180:0,'banner')}
+  for(const x of[-96,-48,0,48,96]){if(s<0&&!x)continue;k.sign(x,72,s*164.6,17,23,s>0?180:0,'banner')}
  }
  // end terraces beside the team boxes
  for(const s of sgn){for(const z of sgn)k.tier({segs:end(s,Math.min(z*36,z*94),Math.max(z*36,z*94),121),rows:12,y0:20.5,seat:(r)=>r%4===3?W:S,step:ST,stepM:'Slate',secs:()=>2,fanC,skirt:3})
@@ -39,7 +39,7 @@ export function TOR(){const k=new Kit(11),P='#4b1f8f',D='#2a1158',S='#4fb4ff',W=
   const c=[s*190,156,0],u=22,v=8;for(const q of[0,1,2,3]){const a=q*Math.PI/2,b=a+Math.PI/4,d=a-Math.PI/4;const pt=(an,r)=>[c[0],c[1]+Math.sin(an)*r,Math.cos(an)*r];k.tri(pt(a,u),pt(b,6),pt(d,6),W,{m:'Neon',th:1.6});k.tri(c,pt(b,6),pt(d,6),W,{m:'Neon',th:1.6})}
  }
  // walkways round the towers, so you can walk the whole bowl
- k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*139,28,z*115,42,6,42,ST,{m:'Slate'});k.bb(x*172,20,z*140,46,37,92,DK,{m:'Slate'})}k.bb(0,54,172,250,4.5,14,DK,{m:'Slate'});k.g='Shell'
+ k.g='Ground';for(const x of sgn)for(const z of sgn){k.bb(x*139,28,z*115,42,6,42,ST,{m:'Slate'});k.bb(x*178,20,z*140,62,36.6,94,DK,{m:'Slate'})}for(const s of sgn){k.bb(0,54,s*173,304,2.7,16,DK,{m:'Slate'});k.bb(s*196,40,0,24,16.6,192,DK,{m:'Slate'})}k.g='Shell'
  // four wizard towers with bent pointed hats
  for(const sx of sgn)for(const sz of sgn){const x=sx*152,z=sz*134;k.cyl(x,18,z,27,92,ST,{m:'Brick'});for(const y of[36,62,92])k.cyl(x,y,z,28.2,2.2,G,{m:'Metal'})
   for(let i=0;i<10;i++){const a=i/10*6.283;k.box(x+Math.cos(a)*27,76,z+Math.sin(a)*27,5,13,1.4,'#ffcf70',{m:'Neon',nc:1,r:[0,90-a*57.2958,0]});k.bb(x+Math.cos(a)*27.5,110,z+Math.sin(a)*27.5,7,6,4,ST,{m:'Brick',r:[0,90-a*57.2958,0]})}

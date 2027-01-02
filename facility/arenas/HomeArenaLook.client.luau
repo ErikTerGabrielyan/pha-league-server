@@ -11,8 +11,9 @@ local function apply()
 			if v ~= nil and Lighting[k] ~= v then Lighting[k] = v end
 		end
 	elseif before then
-		for _, k in ipairs(KEYS) do Lighting[k] = before[k] end
-		before = nil
+		local old = before
+		before = nil -- first: setting the time below calls this again
+		for _, k in ipairs(KEYS) do Lighting[k] = old[k] end
 	end
 end
 workspace:GetAttributeChangedSignal("HomeArena"):Connect(function() task.defer(apply) end)
