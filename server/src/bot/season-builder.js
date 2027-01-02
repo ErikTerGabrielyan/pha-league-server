@@ -3,6 +3,7 @@ import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedB
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { LEAGUE_TZ, parseLeagueTime } from '../office.js';
+import { nightText } from '../season-plan.js';
 import { isStaff } from './office-bot.js';
 import { theme } from './theme.js';
 
@@ -20,7 +21,7 @@ export function draftText(d, names) {
   for (const g of d.games) {
     if (g.week !== week) { week = g.week; date = ''; lines.push('', `WEEK ${week}`); }
     if (day.format(g.at) !== date) { date = day.format(g.at); lines.push(date); }
-    lines.push(`  ${clock.format(g.at).padEnd(9)} ${names[g.away] ?? g.away} @ ${names[g.home] ?? g.home}`);
+    lines.push(`  ${clock.format(g.at).padEnd(9)} ${names[g.away] ?? g.away} @ ${names[g.home] ?? g.home}${g.primetime ? '  [PRIMETIME]' : ''}`);
   }
   return lines.join('\n');
 }
@@ -33,6 +34,14 @@ export function draftMessage(d, names) {
   if (d.season.test) notes.push(`These games would go in **${d.season.name}**, which is a test season. For the real one, run \`/new-season\` first and build again.`);
   if (low !== high) notes.push(`Not every team gets the same number of games: ${Object.entries(d.perTeam).filter(([, c]) => c === low).map(([t]) => names[t] ?? t).slice(0, 5).join(', ')} ${low === high - 1 && counts.filter((c) => c === low).length === 1 ? 'gets' : 'get'} ${low}.`);
   if (d.already) notes.push(`${plural(d.already, 'game')} already on the schedule will stay. This draft works around ${d.already === 1 ? 'it' : 'them'}.`);
+  const list = (codes) => codes.map((t) => names[t] ?? t).join(', ');
+  const ahead = {};
+  for (const g of d.games) { ahead[g.home] = (ahead[g.home] ?? 0) + 1; ahead[g.away] = (ahead[g.away] ?? 0) - 1; }
+  const tilted = Object.keys(ahead).filter((t) => Math.abs(ahead[t] + (d.before?.[t] ?? 0)) > 1);
+  const primetime = d.games.filter((g) => g.primetime).length;
+  if (tilted.length) notes.push(`With the games already on the schedule, home and away can't come out even for ${list(tilted)}.`);
+  if (d.noPrimetime?.length) notes.push(`There's no primetime game for ${list(d.noPrimetime)}. Add more primetime start times and build again.`);
+  const sides = counts.every((c) => c % 2 === 0) ? 'as many home as away games' : 'home and away games even, or one apart when the number is odd';
   const embed = new EmbedBuilder()
     .setColor(theme.accent)
     .setAuthor({ name: `${theme.brand}  ·  SCHEDULE DRAFT` })
@@ -40,9 +49,11 @@ export function draftMessage(d, names) {
     .setDescription(
       [
         `**${plural(counts.length, 'team')}**, ${low === high ? plural(low, 'game') : `${low} to ${high} games`} each, ${day.format(d.games[0].at)} to ${day.format(d.games.at(-1).at)}`,
+        ...(tilted.length ? [] : [`Every team gets ${sides}`]),
+        ...(d.primetimeAt ? [`⭐ ${plural(primetime, 'primetime game')}, ${nightText(d.primetimeAt)}${d.noPrimetime.length ? '' : '. Every team has at least one'}`] : []),
         ...(d.groups.length > 1 ? d.groups.map((g, i) => `Group ${i + 1}: ${g.join(', ')}`) : []),
         '',
-        ...first.map((g) => `Week ${g.week} · <t:${Math.floor(g.at / 1000)}:f> · ${names[g.away] ?? g.away} @ ${names[g.home] ?? g.home}`),
+        ...first.map((g) => `Week ${g.week} · <t:${Math.floor(g.at / 1000)}:f> · ${names[g.away] ?? g.away} @ ${names[g.home] ?? g.home}${g.primetime ? ' ⭐' : ''}`),
         ...(d.games.length > first.length ? [`and ${d.games.length - first.length} more in the file`] : []),
       ].join('\n').slice(0, 4000)
     )
@@ -64,7 +75,7 @@ export function weeksMessage(weeks, auto, names, season) {
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const lines = weeks.slice(0, 20).map((w) => `**Week ${w.week}**: ${plural(w.games.length, 'game')}, ${day.format(w.games[0].startsAt)} to ${day.format(w.games.at(-1).startsAt)}${w.at ? ` · out <t:${Math.floor(w.at / 1000)}:f>` : ''}`);
   const next = weeks[0];
-  const games = weeks.flatMap((w) => w.games.map((g) => ({ home: g.home, away: g.away, at: g.startsAt, week: g.week })));
+  const games = weeks.flatMap((w) => w.games.map((g) => ({ home: g.home, away: g.away, at: g.startsAt, week: g.week, primetime: g.primetime })));
   const release = (what, label, style) => new ButtonBuilder().setCustomId(`season:${what}:${season.number}.${next.week}`).setLabel(label).setStyle(style);
   return {
     content: '',
@@ -118,7 +129,7 @@ export async function handleSeasonBuild(interaction, { seasonSchedule, league })
     }
     const d = sub === 'draft'
       ? await seasonSchedule.current()
-      : await seasonSchedule.build({ start: s('start'), nights: s('nights'), teams: s('teams'), skip: s('skip'), timesEach: i('times_each'), timesOther: i('times_other'), gamesPerTeam: i('games_per_team'), series: i('series'), perWeek: i('per_week'), perNight: i('per_night'), atOnce: i('at_once') });
+      : await seasonSchedule.build({ start: s('start'), nights: s('nights'), teams: s('teams'), skip: s('skip'), timesEach: i('times_each'), timesOther: i('times_other'), gamesPerTeam: i('games_per_team'), series: i('series'), perWeek: i('per_week'), perNight: i('per_night'), atOnce: i('at_once'), primetime: s('primetime'), primetimeWeek: i('primetime_per_week') });
     if (!d) return interaction.editReply('There is no draft right now. Make one with `/schedule build`.');
     return interaction.editReply(draftMessage(d, await teamNames(league)));
   } catch (err) {

@@ -41,6 +41,12 @@ export function parseNights(text) {
   return [...out.values()].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
 }
 
+/** [{ day: 5, time: '19:30' }] -> "Fri 7:30 PM" */
+export const nightText = (nights) => nights.map(({ day, time }) => {
+  const h = Number(time.slice(0, 2));
+  return `${DAYS[day][0].toUpperCase()}${DAYS[day].slice(1)} ${h % 12 || 12}${time.endsWith(':00') ? '' : time.slice(2)} ${h < 12 ? 'AM' : 'PM'}`;
+}).join(', ');
+
 /** "2027-02-05" -> days since 1970, so dates can be counted without time zones. */
 export function parseDay(text) {
   const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(text ?? '').trim());
@@ -145,8 +151,12 @@ function place(list, weeks, { series, perWeek, perNight, atOnce, busy, spread })
   return { games, last, uneven: loads.reduce((s, x) => s + x * x, 0) };
 }
 
-/** Home and away: teams that meet again swap, and everyone ends within one game of even. */
-function setHomes(games) {
+/**
+ * Home and away: teams that meet again swap, and everyone ends even, or one game off with an odd number of games.
+ * Returns how many teams it couldn't get even.
+ * before: Map team -> home games minus away games already on the schedule, so a season built in parts stays even.
+ */
+function setHomes(games, before) {
   const byPair = new Map();
   for (const g of games) {
     const k = [...g.pair].sort().join(' ');
@@ -180,6 +190,104 @@ function setHomes(games) {
       g.away = g.home === x ? y : x;
     });
   }
+  // What was there before can still tip a team over. Turn a chain of games around from a team with too many home games
+  // to one with too few: teams in between stay as they were. Pairs that meet again only if nothing else works.
+  const ahead = new Map(before);
+  for (const g of games) { ahead.set(g.home, (ahead.get(g.home) ?? 0) + 1); ahead.set(g.away, (ahead.get(g.away) ?? 0) - 1); }
+  const turn = (g) => { [g.home, g.away] = [g.away, g.home]; };
+  for (const lists of [[...byPair.values()].filter((l) => l.length % 2), games.map((g) => [g])]) {
+    for (let again = true; again; ) {
+      again = false;
+      for (const from of [...new Set(games.flatMap((g) => g.pair))].sort((a, b) => ahead.get(b) - ahead.get(a))) {
+        const via = new Map([[from, null]]);
+        for (const t of via.keys()) for (const l of lists) if (l[0].home === t && !via.has(l[0].away)) via.set(l[0].away, l);
+        const to = [...via.keys()].reduce((a, b) => (ahead.get(b) < ahead.get(a) ? b : a));
+        if (ahead.get(from) - ahead.get(to) <= 2) continue;
+        for (let t = to, l; (l = via.get(t)); ) { t = l[0].home; l.forEach(turn); }
+        ahead.set(from, ahead.get(from) - 2);
+        ahead.set(to, ahead.get(to) + 2);
+        again = true;
+        break;
+      }
+    }
+  }
+  return [...new Set(games.flatMap((g) => g.pair))].filter((t) => Math.abs(ahead.get(t)) > 1).length;
+}
+
+const PRIME = 20 * 60; // 8 PM
+const clock = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+const noon = (time) => (clock(time) + 720) % 1440; // just after midnight is late, not early
+/** Primetime unless staff choose: on each game night, the start time nearest 8 PM (the later of two as near). */
+export function primetimeOf(times) {
+  const off = (t) => Math.abs(noon(t.time) - (PRIME - 720));
+  const best = new Map();
+  for (const t of times) if (!best.has(t.day) || off(t) <= off(best.get(t.day))) best.set(t.day, t);
+  return [...best.values()];
+}
+
+/**
+ * Marks the primetime games: perWeek a week in the primetime start times, and more if that is what it takes to give every
+ * team one. A game at another time trades places with one in primetime that week, or moves there if there's room.
+ * had: teams that already have a primetime game. Returns the teams it couldn't give one.
+ */
+function setPrimetime(games, weeks, isPrime, { perWeek, perNight, atOnce, series, busy, had, random }) {
+  const byWeek = [...new Set(games.map((g) => g.w))].map((w) => games.filter((g) => g.w === w));
+  const slots = new Map(byWeek.map((list) => [list, weeks[list[0].w].flatMap((n) => n.slots.filter((at) => isPrime.has(at)))]));
+  const teams = [...new Set(games.flatMap((g) => g.pair))];
+  const dayOf = new Map(weeks.flatMap((w) => w.flatMap((n) => n.slots.map((at) => [at, n.day]))));
+  /** Is every one of these teams' games still playable? */
+  const fine = (changed) => changed.every((t) => {
+    const mine = games.filter((g) => g.pair.includes(t)).map((g) => g.at);
+    const nights = {};
+    for (const at of mine) nights[dayOf.get(at)] = (nights[dayOf.get(at)] ?? 0) + 1;
+    const all = [...mine, ...(busy.get(t) ?? [])].sort((a, b) => a - b);
+    return Object.values(nights).every((c) => c <= perNight) && all.every((at, i) => !i || at - all[i - 1] >= MIN_GAP_MS);
+  });
+  /** Gets a game into primetime that week. False if there's no way, and then nothing changed. */
+  function lift(g, list) {
+    if (isPrime.has(g.at)) return true;
+    if (series > 1) return false; // the games of a series stay together
+    const from = g.at;
+    for (const at of slots.get(list)) {
+      const there = list.filter((x) => x.at === at);
+      for (const other of [...there.filter((x) => !x.primetime), ...(there.length < atOnce ? [null] : [])]) {
+        g.at = at;
+        if (other) other.at = from;
+        if (fine([...g.pair, ...(other?.pair ?? [])])) return true;
+        g.at = from;
+        if (other) other.at = at;
+      }
+    }
+    return false;
+  }
+  const start = games.map((g) => g.at);
+  let best = null;
+  for (let i = 0; i < 20; i++) {
+    games.forEach((g, k) => { g.at = start[k]; g.primetime = false; });
+    const times = new Map(teams.map((t) => [t, had.has(t) ? 1 : 0]));
+    const mark = (g) => { g.primetime = true; for (const t of g.pair) times.set(t, times.get(t) + 1); };
+    // Teams without one first, then whoever had the fewest, then a game that is in primetime already.
+    const rank = (g) => [-g.pair.filter((t) => !times.get(t)).length, times.get(g.pair[0]) + times.get(g.pair[1]), isPrime.has(g.at) ? 0 : 1];
+    const order = (list) => shuffled(list, random).map((g) => [g, rank(g)]).sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(([g]) => g);
+    for (const list of shuffled(byWeek, random)) {
+      for (let n = 0; n < perWeek; n++) {
+        const g = order(list.filter((x) => !x.primetime)).find((x) => lift(x, list));
+        if (g) mark(g);
+      }
+    }
+    for (let more = true; more; ) {
+      const g = order(games.filter((x) => !x.primetime && x.pair.some((t) => !times.get(t)))).find((x) => lift(x, byWeek.find((l) => l.includes(x))));
+      more = !!g;
+      if (g) mark(g);
+    }
+    const counts = [...times.values()];
+    const missing = teams.filter((t) => !times.get(t));
+    const score = [missing.length, games.filter((g) => g.primetime).length, Math.max(...counts) - Math.min(...counts), games.filter((g, k) => g.at !== start[k]).length];
+    const better = !best || score.reduce((r, x, k) => r || x - best.score[k], 0) < 0;
+    if (better) best = { score, missing, games: games.map((g) => [g.at, g.primetime]) };
+  }
+  games.forEach((g, k) => { [g.at, g.primetime] = best.games[k]; });
+  return best.missing;
 }
 
 function shuffled(list, random) {
@@ -197,10 +305,12 @@ function shuffled(list, random) {
  * timesEach: games against each team in the same group; timesOther: against each team in the other groups
  * gamesPerTeam: instead of timesEach, a number of games per team
  * series: games in a row against the same team; perWeek / perNight: most games per team; atOnce: most games at one time
- * busy: Map team -> [start times] already on the schedule
- * Returns { games: [{ home, away, at, week }], weeks, perTeam: { PHI: 10 } } sorted by time.
+ * primetime: text for parseNights, which of the nights are primetime (default: see primetimeOf); primetimeWeek: how many a week
+ * busy: Map team -> [start times] already on the schedule; before and had: see setHomes and setPrimetime
+ * Returns { games: [{ home, away, at, week, primetime }], weeks, perTeam: { PHI: 10 }, primetimeAt: [{ day, time }],
+ * noPrimetime: [teams it couldn't give one] } sorted by time.
  */
-export function planSeason({ groups, start, nights, skip = '', timesEach, timesOther, gamesPerTeam, series = 1, perWeek, perNight, atOnce, busy = new Map(), now = Date.now(), random = Math.random }) {
+export function planSeason({ groups, start, nights, skip = '', timesEach, timesOther, gamesPerTeam, series = 1, perWeek, perNight, atOnce, primetime, primetimeWeek = 1, busy = new Map(), before = new Map(), had = new Set(), now = Date.now(), random = Math.random }) {
   const teams = groups.flat();
   if (groups.some((g) => g.length < 2)) throw bad(groups.length > 1 ? 'Each group needs at least two teams.' : 'A schedule needs at least two teams.');
   if (new Set(teams).size !== teams.length) throw bad('A team is listed twice.');
@@ -220,6 +330,11 @@ export function planSeason({ groups, start, nights, skip = '', timesEach, timesO
   const first = parseDay(start);
   const off = new Set(String(skip ?? '').split(/[\s,;]+/).filter(Boolean).map(parseDay));
   const times = parseNights(nights);
+  const same = (a, b) => a.day === b.day && a.time === b.time;
+  const primetimeAt = primetime ? parseNights(primetime) : primetimeOf(times);
+  const notOne = primetimeAt.find((p) => !times.some((t) => same(t, p)));
+  if (notOne) throw bad(`Primetime has to be one of the start times in nights, and ${nightText([notOne])} isn't. Add it to nights, or leave primetime empty.`);
+  const isPrime = new Set();
   const weeks = [];
   for (let w = 0; w < MAX_WEEKS; w++) {
     const week = [];
@@ -228,6 +343,7 @@ export function planSeason({ groups, start, nights, skip = '', timesEach, timesO
       const weekday = (day + 4) % 7; // day 0, January 1, 1970, was a Thursday
       const slots = times.filter((t) => t.day === weekday).map((t) => parseLeagueTime(`${dayText(day)} ${t.time}`)).sort((a, b) => a - b);
       if (slots.length) week.push({ day, slots });
+      for (const t of primetimeAt) if (t.day === weekday) isPrime.add(parseLeagueTime(`${dayText(day)} ${t.time}`));
     }
     weeks.push(week);
   }
@@ -240,19 +356,25 @@ export function planSeason({ groups, start, nights, skip = '', timesEach, timesO
   if (!count) throw bad('That makes no games.');
   if (count > MAX_GAMES) throw bad(`That is ${count} games. The most I can build at once is ${MAX_GAMES}.`);
 
-  // Try different team orders and keep the best: fewest weeks, then the most even nights.
+  // Try different team orders and keep the best: fewest weeks, then home and away together with what's on the schedule already, then the most even nights.
   let best = null;
   const tries = Math.max(8, Math.min(200, Math.floor(12_000 / count)));
   for (let i = 0; i < tries; i++) {
     const list = meetings(groups.map((g) => shuffled(g, random)), { timesEach, timesOther, gamesPerTeam, series });
     const r = place(list, weeks, { series, perWeek, perNight, atOnce, busy, spread: i % 2 === 0 });
-    if (r && (!best || r.last < best.last || (r.last === best.last && r.uneven < best.uneven))) best = r;
+    if (!r || (best && r.last > best.last)) continue;
+    r.tilted = before.size ? setHomes(r.games, before) : 0;
+    if (!best || r.last < best.last || r.tilted < best.tilted || (r.tilted === best.tilted && r.uneven < best.uneven)) best = r;
   }
   if (!best) throw bad(`${count} games don't fit in ${MAX_WEEKS / 52} years. Add nights or start times, or raise per_week or at_once.`);
 
-  const games = best.games.sort((a, b) => a.at - b.at || (a.pair.join() < b.pair.join() ? -1 : 1));
-  setHomes(games);
+  const games = best.games;
+  const inOrder = () => games.sort((a, b) => a.at - b.at || (a.pair.join() < b.pair.join() ? -1 : 1));
+  inOrder();
+  const noPrimetime = setPrimetime(games, weeks, isPrime, { perWeek: primetimeWeek, perNight, atOnce, series, busy, had, random });
+  inOrder();
+  setHomes(games, before);
   const used = [...new Set(games.map((g) => g.w))].sort((a, b) => a - b);
   const perTeam = Object.fromEntries(teams.map((t) => [t, games.filter((g) => g.pair.includes(t)).length]));
-  return { games: games.map((g) => ({ home: g.home, away: g.away, at: g.at, week: used.indexOf(g.w) + 1 })), weeks: used.length, perTeam };
+  return { games: games.map((g) => ({ home: g.home, away: g.away, at: g.at, week: used.indexOf(g.w) + 1, primetime: g.primetime })), weeks: used.length, perTeam, primetimeAt, noPrimetime };
 }

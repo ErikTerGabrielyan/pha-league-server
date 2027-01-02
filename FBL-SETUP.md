@@ -68,6 +68,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Release the next week of games | `/schedule weeks` |
 | Release each week by itself | `/schedule auto-release when:Mon 6pm` (`off` to stop) |
 | Postpone a game | `/schedule postpone` |
+| Switch home and away, or make a game primetime | `/schedule edit` |
+| See if home, away and primetime are even | `/schedule balance` |
 | Post new times and tip-off graphics | `/game-times on channel:#game-times` (then `/game-times preview`) |
 | Ping teams before games, with check-in | `/reminders on channel:#...` (then `/reminders status`) |
 | See who's coming, or who didn't show | `/reminders checkins` |
@@ -145,8 +147,18 @@ The Board of Directors role and every role above it, plus server admins, rate ev
 | More games each week | `per_week:2`, and `per_night:2` if both can be on one night |
 | A limit on games at the same time | `at_once:2` |
 | Weeks off | `skip:2027-02-14, 2027-03-07` |
+| Your own primetime slot | `primetime:Sat 9pm`, one or more of the times in `nights` |
+| More primetime games | `primetime_per_week:2` |
 
 Games go into the current season, so run `/new-season` first. Built games are ordinary `/schedule` games: staff can move or cancel them, and teams can ask to.
+
+**Home and away.** Every team gets as many home as away games, or one apart when the number is odd. Games already on the schedule count, so a season built in parts stays even.
+
+**Primetime.** One game a week is primetime, and every team gets at least one a season. Primetime is the start time nearest 8 PM on each game night unless you choose. A game keeps its primetime when it moves. The draft says so if there aren't enough primetime slots for everyone.
+
+**Jerseys.** The home team wears home and the away team wears away. In a primetime game, owners and coaches can pick their alternate or color rush with `/gm jersey` until game time. A jersey the arena doesn't have, or that looks too much like the other team's, is refused. The list is in [docs/JERSEYS.md](docs/JERSEYS.md).
+
+**Changing it later.** `/schedule balance` shows every team's home, away and primetime games. Adding, cancelling or editing a game warns you when a team is no longer even or loses its primetime game. `/schedule edit` switches home and away or makes another game primetime.
 
 **Week by week.** Press **Save and release week by week** on the draft and only staff see the games. `/schedule weeks` lists the hidden weeks with a button to release the next one, and `/schedule auto-release when:Mon 6pm` does it every week. A released week is posted in #schedule and shows in the Front Office. Owners and players see nothing of later weeks.
 
@@ -177,6 +189,7 @@ Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` 
 | Offer a trade (up to three players each way) | `/gm trade team:`, then pick the players from menus |
 | Send a schedule request | `/gm game` |
 | Offer a new time, or ask to postpone | `/gm move` |
+| Wear an alternate or color rush in primetime | `/gm jersey` |
 | Release a player | `/gm release` |
 | Ask for a new team name, colours or logo | `/gm team` |
 
