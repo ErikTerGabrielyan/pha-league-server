@@ -37,7 +37,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, analytics = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -280,6 +280,23 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+    // ---- Advanced analytics (contract in docs/ANALYTICS-API.md). The arena never reads these. ----
+    if (analytics) {
+      const show = (fn) => async (req, res, next) => {
+        try {
+          res.set('Cache-Control', 'public, max-age=60');
+          const q = Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === 'string'));
+          res.json(await fn(q));
+        } catch (err) {
+          next(err);
+        }
+      };
+      pub.get('/analytics/players', show((q) => analytics.players(q)));
+      pub.get('/analytics/player', show((q) => analytics.player(q)));
+      pub.get('/analytics/combos', show((q) => analytics.combos(q)));
+      pub.get('/analytics/matchup', show((q) => analytics.matchup(q)));
+      pub.get('/analytics/hardest', show(({ season }) => analytics.hardest({ season })));
+    }
     if (hub?.board) {
       pub.get('/board', async (_req, res, next) => {
         try {
