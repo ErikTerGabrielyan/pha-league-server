@@ -16,8 +16,12 @@
   "-- the other FBL games, side by side\nlocal pair = Instance.new(\"Frame\")\npair.Name = \"Places\" pair.LayoutOrder = 8 pair.Size = UDim2.fromOffset(360, 54) pair.BackgroundTransparency = 1 pair.Parent = col\nlocal hubBtn = button(\"HubButton\", 8, TEXT.hub, BTN_DARK)\nlocal draftBtn = button(\"DraftButton\", 8, TEXT.draft, BTN_DARK)\nfor k, b in ipairs({hubBtn, draftBtn}) do\n\tb.Size = UDim2.fromOffset(174, 54) b.TextSize = 22 b.Parent = pair\n\tb.AnchorPoint = Vector2.new(0.5, 0.5) b.Position = UDim2.fromOffset(k == 1 and 87 or 273, 27)\nend\n\nlocal status = Instance.new(\"TextLabel\")\n"
  ],
  [
-  "status.LayoutOrder = 8 status.Size",
-  "status.LayoutOrder = 9 status.Size"
+  "status.LayoutOrder = 8 status.Size = UDim2.fromOffset(420, 40)",
+  "status.LayoutOrder = 9 status.Size = UDim2.fromOffset(420, 76)"
+ ],
+ [
+  "status.FontFace = ITALIC status.TextSize = 26",
+  "status.FontFace = ITALIC status.TextYAlignment = Enum.TextYAlignment.Top status.TextSize = 22"
  ],
  [
   "status.Parent = col\n\n",

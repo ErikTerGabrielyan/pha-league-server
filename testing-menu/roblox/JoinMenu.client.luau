@@ -278,8 +278,8 @@ for k, b in ipairs({hubBtn, draftBtn}) do
 end
 
 local status = Instance.new("TextLabel")
-status.LayoutOrder = 9 status.Size = UDim2.fromOffset(420, 40) status.BackgroundTransparency = 1 status.Visible = false
-status.FontFace = ITALIC status.TextSize = 26 status.TextColor3 = YEL status.TextWrapped = true
+status.LayoutOrder = 9 status.Size = UDim2.fromOffset(420, 76) status.BackgroundTransparency = 1 status.Visible = false
+status.FontFace = ITALIC status.TextYAlignment = Enum.TextYAlignment.Top status.TextSize = 22 status.TextColor3 = YEL status.TextWrapped = true
 local sts = Instance.new("UIStroke") sts.Thickness = 2 sts.Color = Color3.new(0, 0, 0) sts.Parent = status
 status.Parent = col
 
