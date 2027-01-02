@@ -28,7 +28,7 @@ Needs `X-FBL-Game-Key`. `:id` is made by the arena (`live-20261231013000-abc123`
 |---|---|
 | `game.job` | first 6 characters of the Roblox server's JobId. The results report's `gameId` ends in the same 6, which is how a result finds its replay |
 | `roster` | everyone who has been on the field, in order: name, user ID, `H` or `A`, 1 if in goal now. Everything else refers to people by their place in this list, starting at 1. Only ever added to |
-| `frames` | seconds since the start, period, scoreboard clock (seconds, counting up), home score, away score, ball x, ball z, ball height, who has the ball (0 = nobody), then `[person, x, z, ...]` |
+| `frames` | 4 a second, and one more each time the ball leaves someone's hands. Seconds since the start, period, scoreboard clock (seconds, counting up), home score, away score, ball x, ball z, ball height, who has the ball (0 = nobody), then `[person, x, z, ...]` |
 | `plays` | numbered from 1. `type`: `goal`, `save`, `miss`, `takeaway`, `interception`, `turnover`, `timeout`, `period`, `final` |
 | `box` | only when it changed: name, user ID, side, in goal, then PTS, AST, SM, SA, TKA, INT, TO, SV, GA |
 | `final` | `true` at the final whistle, `"stopped"` if the game was abandoned |
@@ -45,7 +45,7 @@ Server-sent events: `init`, `snap`, `play`, `box`, `end`. The shapes are in the 
 
 ## `GET /public/games/:id/replay`
 
-The whole game as JSON: `roster`, `frames` and `box` as above but cleaned up, `plays` and `boxScore` as the website shows them. `:id` can be the live ID or
+The whole game as JSON: `roster`, `frames` and `box` as above but cleaned up, `keepers` (`[seconds, Home's keeper, Away's]`, a line each time one changes), `plays` and `boxScore` as the website shows them. `:id` can be the live ID or
 the official game's ID. While a game is on, `?from=` and `?to=` (seconds) return only that stretch.
 
 A full game is about 150 KB in the database.

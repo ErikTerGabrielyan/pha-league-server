@@ -40,13 +40,14 @@ const d = window.__DATA__, E = FBL.esc;
 const at = (o) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", ...o }).format(new Date(d.startsAt));
 // Long names shrink instead of running into the other side.
 const fit = (text, px, room) => Math.min(px, Math.floor(room / (String(text).length * 0.5)));
+// The jersey in the corner is the kit this team wears in this game, like the player.
 const side = (code, cls) => {
   const t = FBL.team(d, code), s = d.sides[code], p = s.star, nick = t.nick || t.name;
   const rec = [s.gp ? s.record : "Season opener", s.place].filter(Boolean).join(" · ");
   const from = p && (p.stats.length ? (p.season ? `${p.season} averages per game` : `Per game, ${p.gp} game${p.gp === 1 ? "" : "s"} this season`) : "No league stats yet");
   const pic = pics[code];
   return `<div class="side ${cls}" style="--c:${FBL.wash(t)};--a:${FBL.accent(t)};--ink:${FBL.ink(FBL.wash(t))}"><div class="wash"></div>
-    <div class="team">${FBL.badge(t, 200)}<div class="city">${E(t.city || "")}</div><div class="nick" style="font-size:${fit(nick, 72, 330)}px">${E(nick)}</div><div class="rec">${E(rec)}</div></div>
+    <div class="team">${FBL.badge({ ...t, jersey: d.kits?.[code] || t.jersey }, 200)}<div class="city">${E(t.city || "")}</div><div class="nick" style="font-size:${fit(nick, 72, 264)}px">${E(nick)}</div><div class="rec">${E(rec)}</div></div>
     ${pic ? `<div class="avatar"><img data-trim src="${E(pic)}"></div>` : ""}
     <div class="who">${p ? `<div class="name" style="font-size:${fit(p.name, 56, 560)}px">${E(p.name)}</div>
       ${p.stats.length ? `<div class="cells">${p.stats.map((c) => `<div class="cell"><b>${c.value}${c.key === "svp" ? "%" : ""}</b><small>${E(c.label)}</small></div>`).join("")}</div>` : ""}<div class="from">${E(from)}</div>` : ""}</div></div>`;

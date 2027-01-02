@@ -16,6 +16,16 @@ export class LeagueError extends Error {
 
 const n = (v) => (v === null || v === undefined ? v : Number(v));
 const keyOf = (name) => String(name ?? '').trim().toLowerCase();
+import { gamePer, rowPer, totalPer, value as perValue } from './per.js';
+import { robloxLogo } from './default-logos.js';
+// PER's own totals skip a game with 0 minutes in it (src/per.js); the normal totals still count it.
+const addPer = (e, vk, mk, ls) => {
+  const min = ls.reduce((a, l) => a + Number(l.min || 0), 0);
+  e[vk] = round1(n0(e[vk]) + (min > 0 ? ls.reduce((a, l) => a + perValue(l), 0) : 0));
+  e[mk] = round1(n0(e[mk]) + (min > 0 ? min : 0));
+};
+const n0 = (x) => Number(x) || 0;
+const sumLines = (ls) => Object.fromEntries(['min', 'pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga'].map((k) => [k, ls.reduce((a, l) => a + n0(l[k]), 0)]));
 const STAT_COLS = ['pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga'];
 const ROLES = ['P', 'HC', 'AHC'];
 
@@ -234,7 +244,8 @@ export function createLeague(db, opts = {}) {
       nick: t.nick,
       primary: t.primary_color,
       secondary: t.secondary_color,
-      logo: t.logo_asset_id ?? null, // Roblox image ID, only when someone set one
+      logo: robloxLogo(t), // Roblox image ID, or null
+      picture: t.logo_picture_id ?? null, // the logo its owner picked (team-logos.js), once approved
       discordRoleId: t.discord_role_id,
     }));
   }
@@ -340,7 +351,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Sign a free agent (or hire a coach) onto a team. */
-  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null, allowUnrated = false, release: letGo = [] }) {
+  async function sign({ player, robloxUserId = null, team, stars, role = 'P', by, override = false, draft = null, allowUnrated = false, waivers = false, release: letGo = [] }) {
     if (!player || !/^[A-Za-z0-9_]{3,20}$/.test(player)) throw new LeagueError('bad_player', 'Give a valid Roblox username.');
     role = String(role || 'P').toUpperCase();
     if (!ROLES.includes(role)) throw new LeagueError('bad_role', 'Role must be P (player), HC or AHC.');
@@ -393,7 +404,7 @@ export function createLeague(db, opts = {}) {
       const note = draft
         ? `Round ${draft.round}, pick ${draft.overall} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
         : role === 'P'
-          ? `Signed from free agency · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
+          ? `${waivers ? 'Claimed off waivers' : 'Signed from free agency'} · ${s === null ? 'not rated yet' : `${s}★`}${used + s > cap ? ' · cap override' : ''}`
           : `Hired as ${role === 'HC' ? 'head coach' : 'assistant coach'}${s === null ? '' : ` · ${s}★`}`;
       const tx = await logTransaction(trx, { season, type, player, to: t.code, role, stars: s, note, by });
       if (draft) {
@@ -799,6 +810,10 @@ export function createLeague(db, opts = {}) {
       } else {
         team.push(tag({ name: r.player_name, pos: 'F', min: Number(r.min), pts: Number(r.pts), ast: Number(r.ast), sm: Number(r.sm), sa: Number(r.sa), tka: Number(r.tka), int: Number(r.int), to: Number(r.to) }));
       }
+      // From the whole line, so a keeper's takeaways count too. Kept and played the field: one PER, on the field line.
+      const both = rows.filter((x) => x.game_id === r.game_id && x.team === r.team && x.player_name === r.player_name);
+      const split = both.length > 1 && both.some((x) => x.pos === 'GK') && both.some((x) => x.pos !== 'GK');
+      team.at(-1).per = !split ? gamePer(r) : r.pos === 'GK' ? null : gamePer(sumLines(both));
     }
     return out;
   }
@@ -997,6 +1012,18 @@ export function createLeague(db, opts = {}) {
         }
         return players.get(k);
       };
+      // A player who kept and played the field in one game has two lines, with all the minutes on one of them. Those
+      // games count toward PER only as a whole (field and goal together), never split (docs/PER.md).
+      const splitKey = (l) => `${l.game_id}|${keyOf(l.player_name)}|${l.team}`;
+      const byPlayerGame = new Map();
+      for (const l of lines) byPlayerGame.set(splitKey(l), [...(byPlayerGame.get(splitKey(l)) ?? []), l]);
+      const splitOf = (l) => { const both = byPlayerGame.get(splitKey(l)); return both.length > 1 && both.some((x) => x.pos === 'GK') && both.some((x) => x.pos !== 'GK') ? both : null; };
+      const forPer = (e, l) => {
+        e.perValue ??= 0; e.perMin ??= 0; // a row from games never falls back to its plain totals
+        const both = splitOf(l);
+        if (!both) return addPer(e, 'perValue', 'perMin', [l]);
+        if (l.pos !== 'GK') addPer(e, 'perSplitValue', 'perSplitMin', both); // once per game, on the field row
+      };
       for (const l of lines) {
         const g = gameById[l.game_id];
         const s = Number(g.season);
@@ -1007,6 +1034,8 @@ export function createLeague(db, opts = {}) {
           let e = p.gk.find((x) => x.s === s && x.t === l.team);
           if (!e) p.gk.push((e = { s, t: l.team, sv: 0, ga: 0, ast: 0, w: 0, l: 0, min: 0, gp: 0 }));
           e.sv += Number(l.sv); e.ga += Number(l.ga); e.ast += Number(l.ast); e.min = round1(e.min + Number(l.min)); e.gp += 1;
+          for (const extra of ['tka', 'int', 'to']) e[extra] = (e[extra] ?? 0) + Number(l[extra]); // for PER
+          forPer(e, l);
           const won = winnerOf(g);
           if (won) e[(won === 'home') === (l.team === g.home) ? 'w' : 'l'] += 1;
         } else {
@@ -1015,12 +1044,21 @@ export function createLeague(db, opts = {}) {
           e.pts += Number(l.pts); e.ast += Number(l.ast); e.tka += Number(l.tka); e.int += Number(l.int); e.min = round1(e.min + Number(l.min)); e.gp += 1;
           e.fgm = (e.fgm ?? 0) + Number(l.sm); e.fga = (e.fga ?? 0) + Number(l.sa); // the site's names for shots made and taken
           for (const extra of ['sm', 'sa', 'to']) if (e[extra] !== undefined || Number(l[extra]) > 0) e[extra] = (e[extra] ?? 0) + Number(l[extra]);
+          forPer(e, l);
         }
       }
     }
 
     base.updatedAt = now();
-    return links ? withLinks(base) : base;
+    const out = links ? await withLinks(base) : base;
+    // PER on every season row, and each player's career PER (test seasons left out). null = not tracked or too few minutes.
+    const testSeasons = new Set(out.seasons.filter((x) => x.test).map((x) => Number(x.n)));
+    for (const p of out.players) {
+      for (const k of ['f', 'gk']) for (const r of p[k] ?? []) r.per = rowPer(r, k === 'gk');
+      const real = (k) => (p[k] ?? []).filter((r) => !testSeasons.has(Number(r.s)));
+      p.per = totalPer(real('f'), real('gk'));
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- teams (admin)
@@ -1048,9 +1086,9 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Admin: rename a team or change its colors. The code stays the same, since rosters and games use it. */
-  async function editTeam({ team, name, primary, secondary, logo }) {
+  async function editTeam({ team, name, primary, secondary, logo, picture }) {
     const t = await getTeam(team);
-    const patch = await teamPatch({ team: t, name, primary, secondary, logo });
+    const patch = await teamPatch({ team: t, name, primary, secondary, logo, picture });
     await db.transaction(async (trx) => {
       await trx('teams').where({ code: t.code }).update({ ...patch, edited_at: now() });
       if (patch.name && keyOf(patch.name) !== keyOf(t.name)) {
@@ -1062,7 +1100,7 @@ export function createLeague(db, opts = {}) {
   }
 
   /** Checks a name, color or logo change and returns the columns it would write. */
-  async function teamPatch({ team: t, name, primary, secondary, logo }) {
+  async function teamPatch({ team: t, name, primary, secondary, logo, picture }) {
     const patch = {};
     if (name !== null && name !== undefined && String(name).trim()) {
       const n = String(name).trim().replace(/\s+/g, ' ');
@@ -1079,6 +1117,13 @@ export function createLeague(db, opts = {}) {
       const id = String(logo).trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:www\.|create\.)?roblox\.com\/\S*?)?(\d{5,20})(?:[/?#]\S*)?$/i)?.[1];
       if (!id) throw new LeagueError('bad_request', 'Give the logo as a Roblox image ID, like 1234567890.');
       patch.logo_asset_id = id;
+      patch.logo_picture_id = null;
+    }
+    if (picture) {
+      const p = await db('team_logos').where({ id: Number(picture), team: t.code }).first('id', 'roblox_id');
+      if (!p) throw new LeagueError('bad_image', 'That picture is gone. Pick the logo again.');
+      // The old logo's Roblox image goes with it. The new one follows when it's on Roblox.
+      Object.assign(patch, { logo_picture_id: p.id, logo_asset_id: p.roblox_id ?? null });
     }
     if (!Object.keys(patch).length) throw new LeagueError('bad_request', 'Nothing to change. Give a new name, color or logo.');
     return patch;

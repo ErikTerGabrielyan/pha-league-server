@@ -5,6 +5,7 @@
 // Before anyone has played, the highest star rating on the roster, with the averages from the last season they played.
 import { LeagueError } from './league.js';
 import { addUp, createStats } from './stats.js';
+import { totalPer } from './per.js';
 
 const MIN_PAST_GAMES = 3; // an older season needs this many games to say anything about a player
 const FIELD = ['gp', 'pts', 'ast', 'tka', 'int'];
@@ -26,6 +27,7 @@ export function lineOf(field, goal) {
   const cells = keeps
     ? [['sv', 'Saves', per(g, 'sv')], ['svp', 'Save %', g.ga !== null && g.sv + g.ga > 0 ? Math.round((g.sv / (g.sv + g.ga)) * 100) : null], ['ga', 'Goals allowed', per(g, 'ga')], ['ast', 'Assists', per(g, 'ast') ?? per(f, 'ast')]]
     : [['pts', 'Points', per(f, 'pts')], ['ast', 'Assists', per(f, 'ast')], ['tka', 'Takeaways', per(f, 'tka')], ['int', 'Interceptions', per(f, 'int')]];
+  cells.push(['per', 'PER', totalPer(field, goal).all]); // src/per.js: null (left out) until 40 tracked minutes
   // A stat nobody tracked that season is left out, not shown as 0.
   return { gp, pos: keeps ? 'GK' : 'F', score, stats: cells.filter(([, , v]) => v !== null).map(([key, label, v]) => ({ key, label, value: round1(v) })) };
 }

@@ -98,7 +98,7 @@ test('STAFF_RUN_LEAGUE shows league commands to staff, and only changes them whe
   const off = perms(''), on = perms('true');
   assert.deepEqual([off.team, off['team-owner'], off['new-season'], off['import-results']], [P.Administrator, P.Administrator, P.Administrator, P.ManageGuild].map(String));
   const changed = Object.keys(on).filter((k) => on[k] !== off[k]).sort();
-  assert.deepEqual(changed, ['delete-season', 'import-results', 'new-season', 'owner-reveal', 'team', 'team-owner']);
+  assert.deepEqual(changed, ['delete-season', 'import-results', 'new-season', 'owner-reveal', 'team', 'team-owner', 'welcome']);
   for (const k of changed) assert.equal(on[k], String(P.ManageRoles));
   const who = (admin, ...roles) => ({ member: { permissions: { has: () => admin }, roles: { cache: roles.map((name) => ({ name })) } } });
   const staff = config.transactionRoleNames[0];

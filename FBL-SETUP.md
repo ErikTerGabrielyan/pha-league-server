@@ -57,6 +57,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | See what's still missing | `/check-setup` |
 | Link an account | `/link code` in #bot-commands, with the code shown in the game. It shows the Roblox account and asks "Is this yours?" before it links |
 | Undo a bad link | `/unlink` |
+| Use our own verification instead of Bloxlink | `/verification on role:@Flickballers` (see below) |
+| Get your roles back after leaving and rejoining | `/myroles` (anyone) |
 | Sign, release, trade | `/sign`, `/release`, `/trade` |
 | Set a team's owner | `/team-owner team:TOR member:@someone` |
 | Reveal a new owner | `/owner-reveal add team:TOR member:@someone`, then **Reveal now** when it's time |
@@ -78,6 +80,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Keep a channel for posts from the game and the bot | `/channel-lock lock` (`status` lists them, `unlock` opens one). See below |
 | Delete a finished test season | `/delete-season`, after `/new-season`. It shows what goes and what stays, and deletes only when you press the button. It saves a full copy first. Real seasons and the current one are refused |
 | Approve a team's new name, colours or logo | `/gm offers` (or the buttons in the staff channel, if `STAFF_CHANNEL_ID` is set) |
+| Let owners pick their team's logo | `/logos open` with a private staff channel. `/logos close` stops it |
 | Save a copy of the league | `/backup now` |
 | Go back to a saved copy | `/backup restore` |
 
@@ -86,6 +89,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Post score graphics and recaps | `/posts on what:Score graphics and recaps channel:#...` |
 | Have the bot cover season games by itself | `/media on channel:#...` (then `/media status`) |
 | See what the media bot would post | `/media preview` |
+| Set up the beat writers (drafts wait for staff) | Give the bot **Manage Webhooks** in the news channel, then `/writers setup`, `/writers preview` and `/writers on` |
 | Choose the Game of the Week yourself (the bot picks one every Monday) | `/media feature` |
 | Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
 | Stop either one | `/posts off` |
@@ -98,6 +102,8 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Open season signups | `/signups open` |
 | See who signed up | `/signups list` |
 | Read who applied to own a team | `/signups owners`, and `/signups owners player:` for one in full |
+| Empty the signup list and start over | `/signups clear`. It shows how many it covers and asks whether to clear the owner applications too |
+| Put back the list you cleared last | `/signups undo-clear` |
 | See how the board's star vote is going | `/star-votes status` |
 | End the star vote | `/star-votes close` (see below) |
 | Close signups and draft from that list | `/signups close` |
@@ -109,6 +115,18 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 
 Score graphics, recaps, draft cards, the log of restored games and the dev log are all off until staff turn them on. The game already posts scores in #league-games, so the graphics need another channel, and the bot refuses that one. In #transactions, a draft card takes the place of the plain draft post. The bars are off until staff turn them on too, and a pick that gets a card there never also gets a bar. The bot needs Attach Files in #transactions; if a bar can't be drawn, the plain post stays.
 
+
+### Our own verification
+
+A `/link` code is only shown to a player inside Roblox, so using one proves the account is theirs. With `/verification on` the bot also gives the verified role and sets the nickname to the Roblox name, which is what Bloxlink does today. It's off until staff turn it on. To switch over:
+
+1. In Bloxlink's settings, write down which roles and nicknames it gives. Group rank roles and its nickname style are not copied: ours gives one role and the plain Roblox name.
+2. Run `/verification on role:@Flickballers`. If Bloxlink gives new members an "Unverified" role, add it as `remove:`. The reply lists anything in the way. New members must be able to see and use #bot-commands before they're verified.
+3. Run `/verification catch-up`. Everyone who linked before gets the role. Their nicknames stay as they are.
+4. Have someone who isn't verified link, and check their role and nickname.
+5. Then remove Bloxlink. Until then both bots can run side by side.
+
+People Bloxlink verified who never used `/link` keep their role, because our bot never takes it away. `/unlink` leaves it on too. Someone who leaves the server and comes back uses `/myroles`, since a linked account gets no new code. If Roblox won't let an account link, staff give the role by hand. `/verification off` stops it all.
 
 ### Locked channels
 
@@ -192,6 +210,7 @@ Off until `/reminders on`, and quiet in a test season. Each game on `/schedule` 
 | Wear an alternate or color rush in primetime | `/gm jersey` |
 | Release a player | `/gm release` |
 | Ask for a new team name, colours or logo | `/gm team` |
+| Pick the team's logo, once staff open it | `/gm logo` |
 
 They need a linked Roblox account. Offers can be answered in Discord or in the hub, whichever is easier.
 

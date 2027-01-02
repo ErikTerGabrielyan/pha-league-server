@@ -25,6 +25,7 @@ local STUDIO = RunService:IsStudio()
 if not STUDIO then Config.LeagueMinPlayers = 2 end
 Config.LeagueShortLossSeconds, Config.LeagueShortForfeitSeconds, Config.LeagueShortTieSeconds = 120, 120, 120
 
+local HttpService = game:GetService("HttpService")
 local folder = Instance.new("Folder")
 folder.Name = "Facility"
 folder:SetAttribute("Name", "")
@@ -38,6 +39,8 @@ say.Parent = folder
 folder.Parent = RS
 
 local team = nil -- {id, name, color, color2}, once the league server has said whose server this is
+local others = {} -- the other teams: {id, name, status, online, scrim}, scrim = "asked_you" | "waiting" | "go" | "coming"
+local guests = {} -- who has an invite: {id, name, minutes}
 local seen = {} -- [player] = true once the league server has said what they may do
 
 ---------------------------------------------------------------- the way back to the hub
@@ -68,6 +71,11 @@ end
 
 ---------------------------------------------------------------- roles
 local function role(p) return p:GetAttribute("FacilityRole") end
+-- the panel reads these two lists from the folder
+local function publish()
+	folder:SetAttribute("Teams", HttpService:JSONEncode(others))
+	folder:SetAttribute("Guests", HttpService:JSONEncode(guests))
+end
 local function inCharge(p) local r = role(p) return r == "boss" or r == "player" end
 local function waiting() local d = _G.GameDirector return d ~= nil and d.state == "WaitingForPlayers" end
 
@@ -137,8 +145,17 @@ local function setTeam(t)
 	team = t
 	folder:SetAttribute("Name", t.name)
 	folder:SetAttribute("Color", t.color or "#FFC400")
+	task.spawn(function() -- the team's own arena round the same field, when it has one (facility/arenas)
+		local arenas = game:GetService("ServerScriptService"):FindFirstChild("HomeArenas")
+		local key = arenas and franchise(t.name)
+		if key then require(arenas).load(key) end
+	end)
 	task.spawn(function()
-		for _ = 1, 60 do if waiting() and RS:FindFirstChild("LeagueSetup") then break end task.wait(0.5) end
+		for _ = 1, 60 do
+			local setup = RS:FindFirstChild("LeagueSetup") -- the folder is there about a second before its settings are
+			if waiting() and setup and setup:GetAttribute("AwayKit") ~= nil then break end
+			task.wait(0.5)
+		end
 		dress("Home", t.name)
 	end)
 end
@@ -151,11 +168,27 @@ local function claim()
 	end
 	return false
 end
+local function tellTeam(text) for _, p in ipairs(Players:GetPlayers()) do if inCharge(p) then say:FireClient(p, text) end end end
+-- a challenge, and the answer to one, is said once to everyone on the team
+local function news(list)
+	local before = {}
+	for _, t in ipairs(others) do before[t.id] = t.scrim end
+	for _, t in ipairs(list) do
+		if t.scrim == before[t.id] then continue end
+		if t.scrim == "asked_you" then tellTeam("The " .. t.name .. " challenge you to a scrimmage. /accept " .. t.name .. " or /decline " .. t.name)
+		elseif t.scrim == "go" then tellTeam("The " .. t.name .. " said yes. /go " .. t.name .. " takes you to their facility.")
+		elseif before[t.id] == "waiting" and not t.scrim then tellTeam("The " .. t.name .. " didn't take your challenge.") end
+	end
+	others = list
+end
 local function beat()
 	if #Players:GetPlayers() == 0 or not claim() then return end
 	local d = Link.post("/v1/venues/beat", Link.report("facility", {team = team.id}))
 	if not d then return end -- the league server is away: everyone keeps what they have
 	folder:SetAttribute("Status", d.status or "private")
+	if type(d.teams) == "table" then news(d.teams) end
+	if type(d.guests) == "table" then guests = d.guests end
+	publish()
 	for _, p in ipairs(Players:GetPlayers()) do
 		local r = d.roles and d.roles[tostring(p.UserId)]
 		if not r then continue end
@@ -167,7 +200,11 @@ end
 
 -- Studio: no league server unless a test one is set up. The first player is the owner, the second a player, the rest visitors.
 local function pretend()
-	if not team then setTeam({id = "TOR", name = "Toronto Wizards", color = "#55AAFF"}) end
+	if not team then
+		setTeam({id = "TOR", name = "Toronto Wizards", color = "#55AAFF"})
+		others = {{id = "KYO", name = "Kyoto Hinotori", status = "scrim", online = 4, scrim = "asked_you"}, {id = "PHX", name = "Phoenix Pyros", status = "private", online = 2}, {id = "EDM", name = "Edmonton Elders", status = "open", online = 0}}
+		publish()
+	end
 	for i, p in ipairs(Players:GetPlayers()) do
 		if not seen[p] then setRole(p, i == 1 and "boss" or i == 2 and "player" or "guest", i <= 2 and "TOR" or "PHX") end
 	end
@@ -203,14 +240,77 @@ local function setStatus(p, status)
 	folder:SetAttribute("Status", status)
 	return true, d.message
 end
+local function post(p, action, more)
+	local body = {user = tostring(p.UserId), action = action, teamId = team.id, staff = Link.isStaff(p)}
+	for k, v in pairs(more) do body[k] = v end
+	local d, _, why = Link.post("/v1/hub/action", body)
+	if not d then return false, why or "The league server isn't answering. Try again in a minute." end
+	refresh() -- the other team's news comes with the next report
+	return true, d.message
+end
+-- a team by the start of its name or any word in it
+local function which(text)
+	text = string.lower(string.match(text or "", "^%s*(.-)%s*$"))
+	if text == "" then return nil, "Say which team." end
+	local found
+	for _, t in ipairs(others) do
+		local name = string.lower(t.name)
+		if string.lower(t.id) == text or name == text then return t end
+		if string.sub(name, 1, #text) == text or string.find(name, " " .. text, 1, true) then
+			if found then return nil, "That fits more than one team. Type more of the name." end
+			found = t
+		end
+	end
+	return found, "There's no other team called " .. text .. "."
+end
+local function pretendScrim(t, state, text) t.scrim = state publish() return true, text .. " (Studio test)." end
+local function challenge(p, arg)
+	local t, why = which(arg)
+	if not t then return false, why end
+	if alone then return pretendScrim(t, "waiting", "The " .. t.name .. " have been challenged") end
+	return post(p, "facility_challenge", {otherTeamId = t.id})
+end
+local function answer(yes)
+	return function(p, arg)
+		local t, why = nil, nil
+		if arg == "" then -- nobody named: fine when only one team asked
+			for _, o in ipairs(others) do if o.scrim == "asked_you" then t, why = not why and o or nil, "More than one team asked. Say which." end end
+			if not t then return false, why or "Nobody has challenged you." end
+		else
+			t, why = which(arg)
+			if not t then return false, why end
+		end
+		if alone then return pretendScrim(t, yes and "coming" or nil, yes and "Scrimmage on with the " .. t.name or "You turned down the " .. t.name) end
+		return post(p, "facility_answer", {otherTeamId = t.id, accept = yes})
+	end
+end
+-- to another team's facility: the league server says whether they may
+local function go(p, arg)
+	local t, why = which(arg)
+	if not t then return false, why end
+	if STUDIO then return false, "Travel only works in the published game." end
+	local d, _, no = Link.post("/v1/venues/enter", {user = tostring(p.UserId), teamId = t.id, staff = Link.isStaff(p)})
+	if not d then return false, no or "The league server isn't answering. Try again in a minute." end
+	local options = Instance.new("TeleportOptions")
+	options.ReservedServerId = d.serverId
+	local ok = pcall(function() TeleportService:TeleportAsync(game.PlaceId, {p}, options) end)
+	if not ok then return false, "Couldn't get you there. Try again in a moment." end
+	return true, "Heading to the " .. d.name .. " facility."
+end
 local function invite(p, name, back)
 	name = string.match(name or "", "^@?([%w_]+)$")
 	if not name or #name < 3 or #name > 20 then return false, "Type a Roblox username." end
 	local ok, id = pcall(Players.GetUserIdFromNameAsync, Players, name)
 	if not ok or not id then return false, "There's no Roblox player called " .. name .. "." end
-	if alone then return true, name .. (back and " is off the list" or " is invited") .. " (Studio test)." end
+	local function keep() -- shows at once; the next report brings the league server's own list
+		for i = #guests, 1, -1 do if guests[i].id == tostring(id) then table.remove(guests, i) end end
+		if not back then table.insert(guests, {id = tostring(id), name = name, minutes = 720}) end
+		publish()
+	end
+	if alone then keep() return true, name .. (back and " is off the list" or " is invited") .. " (Studio test)." end
 	local d, _, why = Link.post("/v1/hub/action", {user = tostring(p.UserId), action = back and "facility_uninvite" or "facility_invite", teamId = team.id, guestId = tostring(id), name = name, staff = Link.isStaff(p)})
 	if not d then return false, why or "The league server isn't answering. Try again in a minute." end
+	keep()
 	return true, d.message
 end
 -- who a command is for: nobody named = yourself, "all", "guests", "team", or the start of a name
@@ -240,6 +340,37 @@ local function move(side)
 		return true, n == 1 and #list == 1 and list[1].Name .. " moved to " .. side .. "." or n .. " moved to " .. side .. "."
 	end
 end
+-- everyone on Home and Away, moved in one go. to(list) says who goes where: {[player] = "Home" | "Away"}
+local function rearrange(pick, text)
+	return function()
+		local setup = RS:FindFirstChild("LeagueSetup")
+		if not waiting() or setup and setup:GetAttribute("LeagueState") == "countdown" then return false, "Not during a scrimmage." end
+		local list = {}
+		for _, q in ipairs(Players:GetPlayers()) do if q.Team and (q.Team.Name == "Home" or q.Team.Name == "Away") then table.insert(list, q) end end
+		if #list == 0 then return false, "Nobody is on Home or Away." end
+		for q, side in pairs(pick(list)) do
+			if q.Team.Name ~= side then
+				TM.toFans(q, "team facility")
+				TM.draftTo(q, side, "team facility")
+			end
+		end
+		return true, text
+	end
+end
+local function shuffled(list)
+	for i = #list, 2, -1 do
+		local j = math.random(i)
+		list[i], list[j] = list[j], list[i]
+	end
+	local first, out = math.random(2), {}
+	for i, q in ipairs(list) do out[q] = (i + first) % 2 == 0 and "Home" or "Away" end
+	return out
+end
+local function swapped(list)
+	local out = {}
+	for _, q in ipairs(list) do out[q] = q.Team.Name == "Home" and "Away" or "Home" end
+	return out
+end
 local function practicing() if waiting() then return true end return false, "Not during a scrimmage." end
 local function kick(p, arg)
 	if string.match(arg or "", "^%s*$") then return false, "Say who: /kick name, or /kick guests." end
@@ -257,7 +388,9 @@ local HELP = {
 	"/private  /scrim  /open: who can join",
 	"/invite name  /uninvite name: one guest, for 12 hours",
 	"/home name  /away name  /fans name: move someone (also all, guests, team)",
+	"/shuffle: random even teams.  /swap: Home and Away trade sides",
 	"/give name: hand over the ball.  /center: ball to the middle",
+	"/challenge team  /accept team  /decline team  /go team: scrimmage another team",
 	"/kick name: send someone back to the hub.  /hub: go back yourself",
 	"Scrimmages: press LEAGUE SETUP. Admin commands such as :bring, :to and :respawn work too, :cmds lists them",
 }
@@ -269,6 +402,8 @@ COMMANDS = {
 	invite = function(p, arg) return invite(p, arg) end,
 	uninvite = function(p, arg) return invite(p, arg, true) end,
 	home = move("Home"), away = move("Away"), fans = move("Fans"),
+	shuffle = rearrange(shuffled, "New teams."), swap = rearrange(swapped, "Sides swapped."),
+	challenge = challenge, accept = answer(true), decline = answer(false), go = go,
 	give = function(p, arg)
 		local ok, why = practicing()
 		if not ok then return false, why end

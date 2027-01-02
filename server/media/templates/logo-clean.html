@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html, body { margin: 0; background: transparent; } #card { display: block; }</style></head>
+<body><canvas id="card" width="512" height="512"></canvas>
+<script>
+// An owner's picture, whole and centered on a clear square. Never renders when the picture can't be read.
+const img = new Image();
+img.onload = () => {
+  const k = Math.min(512 / img.naturalWidth, 512 / img.naturalHeight);
+  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  const c = document.getElementById("card").getContext("2d");
+  c.imageSmoothingQuality = "high";
+  c.drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h);
+  window.__RENDERED__ = true;
+};
+img.src = window.__DATA__.src;
+</script></body></html>

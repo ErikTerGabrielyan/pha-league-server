@@ -214,10 +214,10 @@ function Node:FireClient(p, ...) if self._sent then self._sent(p, ...) end end
 function Node:FireAllClients() end
 function Node:Fire(...) event(self, "Event"):Fire(...) end
 function Node:Invoke(...) return self.OnInvoke(...) end
-function Node:GetRankInGroup() return self._p.Rank or 0 end
+function Node:GetRankInGroup() if self._p.NoRank then error("HTTP 500") end return self._p.Rank or 0 end
 function Node:LoadCharacter() end
 function Node:GetNetworkPing() return 0.05 end
-function Node:Kick() end
+function Node:Kick(text) self._p.Kicked = text or "" end
 function Node:GetJoinData() return self._p.JoinData or {} end
 
 -- ===== the shared data store =====

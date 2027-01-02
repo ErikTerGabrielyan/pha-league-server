@@ -155,13 +155,15 @@ Made-up transactions sent to Discord, to see how they look and that the game rea
 ## Discord side
 - `/gm offers|sign|trade|game|move|release|team` does the same things as the actions above for owners and coaches. Trade, game and move requests are also sent to the other team's owner and coaches as a DM with Accept/Decline buttons, and whoever asked hears the answer.
 - Team change requests go to `STAFF_CHANNEL_ID` (or the link log) with buttons for staff; staff also see them in `/gm offers`.
+- `/gm logo` lets a team's owner (not its coaches) pick one of the designs in `media/assets/logo-designs` or attach their own picture (PNG, JPG or WebP, 128 to 4096 pixels a side, up to 4 MB; it is drawn again at 512 by 512). Off until staff run `/logos open`. Each pick goes to the private channel named there with the picture, and can only be accepted in Discord: here it shows with `canAnswer: false`. `/logos choose` does the same for any team, for staff.
+- An approved logo shows at once in the Discord graphics that have logos. The hub, the draft hall and the website show `logo` and `logoUrl`, so it also has to be on Roblox, which moderates it. With `ROBLOX_ASSETS_KEY` and `ROBLOX_ASSETS_CREATOR` set the server uploads it. Without them staff get the file to upload, and link it with `/logos roblox team image`. Until then `logo` is null.
 - `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule postpone game`, `/schedule cancel game`, `/schedule edit game [swap_sides] [primetime]`, `/schedule jersey game team jersey`, `/schedule balance` (changes are staff only). Owners and coaches pick their own jersey with `/gm jersey`. `/public/live` games have `primetime` and `jerseys` too.
 - Weeks built with "Save and release week by week" are hidden here, in `/public/live` and from `/schedule list` until staff release them (`/schedule weeks` or `/schedule auto-release`). `games.status` is `planned` until then.
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
 - `/history list|approve|decline|undo` decides requests to count an old account's history (staff). Approved links are applied when the feed is built, so `undo` puts everything back.
-- `/signups list|open|close|remove|owners` runs season signups (staff). Closing makes the list the draft pool. `owners` reads the applications to own a team.
+- `/signups list|open|close|remove|owners|clear|undo-clear` runs season signups (staff). `clear` empties the current list after a confirm button, with or without the owner applications, and `undo-clear` puts back the last cleared one. Closing makes the list the draft pool. `owners` reads the applications to own a team.
 - `/star-votes status|close|reopen` runs the board's star vote (staff). Closing it makes each average, to the nearest half star, that player's rating for the season.
 - `/lft` and `/lfp` show a preview with a random background and post it in the channels named `#looking-for-team` and `#looking-for-players` (the bot needs View Channel, Send Messages, Embed Links and Attach Files there). Posts made in the hub go there too. Notes written in Discord haven't been through Roblox's text filter, so a Roblox place must filter every `note` before showing it. A post comes down by itself when the player joins a team.
 - `/trade-block add|remove|list` is the same trade block. Each player gets a post in the channel named `#trade-block` (same permissions as above), with a button that offers a trade for them. Its notes need Roblox's text filter too. Putting a player back on within a day changes their last post and sends no new one.
@@ -170,3 +172,5 @@ Made-up transactions sent to Discord, to see how they look and that the game rea
 
 Only players who linked Discord with `/link` appear in `freeAgents` and can be offered contracts.
 - `/sign`, `/release`, `/trade`, `/roster` work as before and show up in the hub at once.
+
+Free agency after the draft and waivers for late joiners add `freeAgency` to the view and the `waiver_claim` and `waiver_unclaim` actions: see [FREE-AGENCY.md](FREE-AGENCY.md).

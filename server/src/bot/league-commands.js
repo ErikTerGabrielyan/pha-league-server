@@ -57,11 +57,15 @@ async function resolvePlayer(interaction, linking) {
   throw new LeagueError('bad_player', 'Pick a Discord member or type a Roblox username.');
 }
 
-async function handleSign(interaction, { linking, league, media, settings }) {
+async function handleSign(interaction, { linking, league, media, settings, office = null }) {
   if (!canTransact(interaction)) return denied(interaction);
   await interaction.deferReply();
   try {
     const p = await resolvePlayer(interaction, linking);
+    if (!interaction.options.getBoolean('skip_waivers')) {
+      const late = await office?.freeAgency.onWaivers(p.robloxUserId ?? p.name);
+      if (late) throw new LeagueError('on_waivers', `${late.name} joined after the draft and is on waivers. Teams claim them, worst record first. To sign them anyway, use this again with \`skip_waivers:True\`.`);
+    }
     const result = await league.sign({
       player: p.name,
       robloxUserId: p.robloxUserId,

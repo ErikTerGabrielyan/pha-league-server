@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .pitch { display: none; }
+  #card { width: 1600px; background: #ff3d9a; color: #22104a; padding: 70px 60px; }
+  .b { background: #ffe14a; border: 14px solid #22104a; border-radius: 64px; padding: 50px 64px 56px; transform: rotate(-1.5deg); text-transform: uppercase; }
+  .b small { display: block; font: 900 54px/1 "Shoulders"; letter-spacing: 3px; }
+  .b div { font: 900 150px/.95 "Shoulders"; margin-top: 18px; text-wrap: balance; }
+</style></head>
+<body><div id="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__;
+document.getElementById("card").innerHTML = `<div class="b"><small>Hot Mike's very serious question</small><div>${FBL.esc(d.banner)}</div></div>`;
+FBL.ready();
+</script></body></html>

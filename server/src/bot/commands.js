@@ -1,5 +1,6 @@
 // Slash command definitions. Run `npm run register-commands` after changing these.
 import { PLAY_COMMANDS } from './play-commands.js';
+import { ANALYTICS_COMMANDS } from './analytics-commands.js';
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
 import { LOOKS, MOVES } from './move-bars.js';
@@ -8,7 +9,7 @@ import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
-export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team'];
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team', ...(config.leagueShort === 'FBL' ? ['welcome'] : [])];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
@@ -21,6 +22,18 @@ const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').s
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
+
+const guideOption = (o) => o.setName('which').setDescription('Which post').setRequired(true).addChoices({ name: 'Welcome guide (#things-to-know)', value: 'guide' }, { name: 'How to link (#bot-commands)', value: 'linking' });
+const guidesCommand = new SlashCommandBuilder()
+  .setName('welcome')
+  .setDescription("Staff: the League Office's welcome guide and how-to-link post")
+  .setContexts(InteractionContextType.Guild)
+  .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.ManageGuild))
+  .addSubcommand((s) => s.setName('preview').setDescription('See it, only you, without posting').addStringOption(guideOption))
+  .addSubcommand((s) => s.setName('post').setDescription('Post and pin it, or update the one already there').addStringOption(guideOption)
+    .addChannelOption((o) => o.setName('channel').setDescription('Default: the channel named in the choice').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)));
+
+const writerOption = (o) => o.setName('who').setDescription('Which writer').setRequired(true).addChoices({ name: 'Topper Shelf (power rankings)', value: 'topper' }, { name: 'Penn Signwell (signings and trades)', value: 'penn' }, { name: 'Hot Mike (polls and jokes)', value: 'mike' });
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
@@ -60,7 +73,8 @@ export const commandDefinitions = [
         .addChoices({ name: 'Player', value: 'P' }, { name: 'Head coach', value: 'HC' }, { name: 'Assistant coach', value: 'AHC' })
     )
     .addStringOption((o) => o.setName('release').setDescription('Who the team releases if this would put it over the star cap').setAutocomplete(true))
-    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap')),
+    .addBooleanOption((o) => o.setName('override_cap').setDescription('Allow going over the star cap'))
+    .addBooleanOption((o) => o.setName('skip_waivers').setDescription('Sign somebody who joined after the draft and is on waivers')),
 
   new SlashCommandBuilder()
     .setName('release')
@@ -237,6 +251,16 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) =>
       s
+        .setName('claim')
+        .setDescription('Claim a player who is on waivers. Only your team sees it')
+        .addStringOption((o) => o.setName('player').setDescription('Who you want').setRequired(true).setAutocomplete(true))
+        .addIntegerOption((o) => o.setName('choice').setDescription('1 = the player you want most (default: after your other claims)').setMinValue(1).setMaxValue(25))
+        .addStringOption((o) => o.setName('release').setDescription('Who to release if you need the cap room').setAutocomplete(true))
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) => s.setName('claims').setDescription('See your waiver claims, or take one back').addStringOption(myTeamOption))
+    .addSubcommand((s) =>
+      s
         .setName('trade')
         .setDescription('Offer another team a trade. Pick only the team, and menus open for the players')
         .addStringOption((o) => o.setName('team').setDescription('The other team').setAutocomplete(true))
@@ -289,6 +313,41 @@ export const commandDefinitions = [
         .addStringOption((o) => o.setName('color2').setDescription('Second color, like #FFFFFF').setMaxLength(7))
         .addStringOption((o) => o.setName('logo').setDescription('Roblox image ID or link').setMaxLength(200))
         .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('logo')
+        .setDescription("Owners: pick your team's logo, or send your own")
+        .addAttachmentOption((o) => o.setName('image').setDescription('Your own picture. Leave empty to see the designs made for your team'))
+        .addStringOption(myTeamOption)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('logos')
+    .setDescription('Staff: let owners pick team logos')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription("See if picks are open, and every team's logo"))
+    .addSubcommand((s) =>
+      s
+        .setName('open')
+        .setDescription('Let owners pick a logo with /gm logo')
+        .addChannelOption((o) => o.setName('staff-channel').setDescription('Private channel where staff accept or decline each pick').setRequired(true).addChannelTypes(ChannelType.GuildText))
+    )
+    .addSubcommand((s) => s.setName('close').setDescription('Stop new picks. Teams keep their logos'))
+    .addSubcommand((s) =>
+      s
+        .setName('choose')
+        .setDescription('Pick a logo for a team yourself, also while picks are closed')
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addAttachmentOption((o) => o.setName('image').setDescription('A picture, instead of one of the designs'))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('roblox')
+        .setDescription("Finish an approved logo: put it on Roblox, or link it once it's there")
+        .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('image').setDescription('Roblox image ID or link, if you uploaded it by hand').setMaxLength(200))
     ),
 
   new SlashCommandBuilder()
@@ -452,6 +511,30 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('post').setDescription('Post one finished game yourself, such as one it skipped').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
+    .setName('writers')
+    .setDescription('Staff: the beat writers, whose posts wait for your OK')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See who is on, where they post and their latest drafts'))
+    .addSubcommand((s) =>
+      s
+        .setName('setup')
+        .setDescription('Choose where they post and where staff check their drafts')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where approved posts go').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addChannelOption((o) => o.setName('staff-channel').setDescription('A private channel for drafts').setRequired(true).addChannelTypes(ChannelType.GuildText))
+    )
+    .addSubcommand((s) => s.setName('on').setDescription('Turn a writer on').addStringOption(writerOption))
+    .addSubcommand((s) => s.setName('off').setDescription('Turn a writer off').addStringOption(writerOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See what one would write, only you, without posting it').addStringOption(writerOption))
+    .addSubcommand((s) =>
+      s
+        .setName('leave-out')
+        .setDescription('Keep a player out of Hot Mike\'s jokes and polls')
+        .addStringOption((o) => o.setName('player').setDescription('Their Roblox username').setRequired(true).setMaxLength(20))
+        .addBooleanOption((o) => o.setName('undo').setDescription('Allow it again'))
+    ),
+
+  new SlashCommandBuilder()
     .setName('devlog')
     .setDescription('Staff: read the next dev log entry, edit it, and post it when you like it')
     .setContexts(InteractionContextType.Guild)
@@ -465,6 +548,30 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addStringOption((o) => o.setName('who').setDescription('Leave empty to see the current choice').addChoices({ name: 'Any free agent', value: 'any' }, { name: 'Only players who linked their Discord', value: 'linked' }, { name: 'Only players who signed up', value: 'signups' })),
+
+  new SlashCommandBuilder()
+    .setName('free-agency')
+    .setDescription('Staff: release everyone who was not drafted into free agency')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('open').setDescription('After the draft: see who would be released, then press the button'))
+    .addSubcommand((s) => s.setName('status').setDescription('Is free agency open, and who is on waivers'))
+    .addSubcommand((s) => s.setName('close').setDescription('Undo it, if you opened it too early')),
+
+  new SlashCommandBuilder()
+    .setName('waivers')
+    .setDescription('Players who joined after the draft')
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName('list').setDescription('Who is on waivers, and the order teams pick in'))
+    .addSubcommand((s) => s.setName('open').setDescription('Staff: let teams put in claims now. It happens by itself in the waiver week'))
+    .addSubcommand((s) =>
+      s
+        .setName('settings')
+        .setDescription('Staff: change the week claims open and how long they stay open')
+        .addIntegerOption((o) => o.setName('week').setDescription('Week of the season').setMinValue(1).setMaxValue(52))
+        .addIntegerOption((o) => o.setName('hours').setDescription('How long teams have to claim a player').setMinValue(1).setMaxValue(336))
+    )
+    .addSubcommand((s) => s.setName('clear').setDescription('Staff: let a player skip waivers and sign anywhere').addStringOption((o) => o.setName('player').setDescription('Who').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
     .setName('history')
@@ -501,7 +608,9 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
-    ),
+    )
+    .addSubcommand((s) => s.setName('clear').setDescription('Empty the whole list (asks first, and can be undone)'))
+    .addSubcommand((s) => s.setName('undo-clear').setDescription('Put back the list that was cleared last')),
 
   new SlashCommandBuilder()
     .setName('cap')
@@ -509,6 +618,7 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .addNumberOption((o) => o.setName('stars').setDescription('Total stars a team may carry').setRequired(true).setMinValue(1).setMaxValue(1000)),
 
+  config.leagueShort === 'FBL' ? guidesCommand :
   new SlashCommandBuilder()
     .setName('welcome')
     .setDescription('Admin: post or refresh the #getting-started welcome message')
@@ -567,3 +677,26 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());
 if (config.playGames) commandDefinitions.push(...PLAY_COMMANDS);
+if (config.advancedStats) commandDefinitions.push(...ANALYTICS_COMMANDS);
+if (config.leagueShort === 'FBL') {
+  commandDefinitions.push(
+    ...[
+      new SlashCommandBuilder()
+        .setName('myroles')
+        .setDescription('Already linked? Get your roles back, for example after you left and came back')
+        .setContexts(InteractionContextType.Guild),
+      new SlashCommandBuilder()
+        .setName('verification')
+        .setDescription('Staff: let /link give the verified role and nickname')
+        .setContexts(InteractionContextType.Guild)
+        .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+        .addSubcommand((s) => s.setName('status').setDescription('Is it on, and is anything in the way'))
+        .addSubcommand((s) => s.setName('on').setDescription('Start giving the role to everyone who links')
+          .addRoleOption((o) => o.setName('role').setDescription('The verified role').setRequired(true))
+          .addRoleOption((o) => o.setName('remove').setDescription('A role to take off, if new members get an unverified one'))
+          .addBooleanOption((o) => o.setName('nicknames').setDescription('Set nicknames to Roblox names. Default: yes')))
+        .addSubcommand((s) => s.setName('catch-up').setDescription('Give the role to everyone who linked before'))
+        .addSubcommand((s) => s.setName('off').setDescription('Stop. Nobody loses a role')),
+    ].map((c) => c.toJSON())
+  );
+}

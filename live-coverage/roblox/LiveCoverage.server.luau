@@ -302,6 +302,11 @@ OF.ShotClockExpired:Connect(function(team) against(team, "Shot clock") end)
 OF.DelayOfGame:Connect(function(offender) against(offender, "Delay of game") end)
 OF.OutOfBounds:Connect(function(restart) against(restart == "Home" and "Away" or "Home", "Out of bounds") end)
 
+-- One extra picture at the moment the ball leaves someone's hands, so shot maps know exactly where everyone stood.
+BM.Released:Connect(function()
+	if live and not live.over then pcall(sample) end
+end)
+
 BM.PossessionChanged:Connect(function(new)
 	local s = shot
 	if new and s then task.delay(0.2, missed, s) end -- the save is counted in this same moment

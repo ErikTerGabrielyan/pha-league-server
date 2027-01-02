@@ -12,6 +12,8 @@ Server contract: [docs/VENUES-API.md](../docs/VENUES-API.md).
 
 `python build.py out` makes two installers to run once in Studio's Edit mode: `facility-install.lua` turns a **copy** of the league arena into the facility place, and `arena-report-install.lua` adds the arena script. The facility installer refuses to run in the real league and public places.
 
+`light.lua` is for a private test copy only. It swaps out the files owned by FBL or GoatedErik so Roblox has fewer permissions to ask about when publishing.
+
 ## Setting it up
 1. Deploy this server, then publish the facility as a second place **in the same experience as the hub**, with "Team Facility" in its name. The hub finds it by that name. A reserved server can't be reached from another experience.
 2. That experience needs HTTP requests on and the secret `fbl_game_key`.

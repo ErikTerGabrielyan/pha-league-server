@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { width: 1600px; }
+  .in { padding: 32px 40px 30px; }
+  h1 { font: 900 64px/1 "Shoulders"; text-transform: uppercase; }
+  .sub { margin-top: 10px; font: 600 25px/1.3 "Barlow"; color: var(--muted); }
+  table { width: 100%; margin-top: 24px; border-collapse: collapse; }
+  th { padding: 0 14px 12px; font: 700 20px/1 "Barlow"; color: var(--muted); text-align: right; border-bottom: 2px solid var(--line); }
+  td { height: 74px; padding: 0 14px; font: 800 34px/1 "Shoulders"; font-variant-numeric: tabular-nums; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th.l, td.l { text-align: left; }
+  td.l { font: 700 30px/1.1 "Barlow"; }
+  td.r { width: 54px; color: var(--muted); text-align: left; }
+  td.t { width: 92px; }
+  td.t .badge { padding: 4px; background: rgba(255,255,255,.14); }
+  td.main { font-size: 42px; font-weight: 900; }
+  .bar { position: relative; width: 300px; height: 26px; background: rgba(255,255,255,.07); }
+  .bar i { position: absolute; top: 0; bottom: 0; }
+  .bar u { position: absolute; top: -5px; bottom: -5px; width: 2px; background: #fff; opacity: .6; }
+</style></head>
+<body><div id="card" class="card"></div>
+<script src="lib.js"></script>
+<script>
+// data: { kind, title, sub, stage, sample?, teams, columns: [{ k, name, main?, sign?, unit? }], bar: { k, max, mid? }, rows: [{ team, who, ... }], foot }
+const d = window.__DATA__, E = FBL.esc;
+const show = (c, v) => v === null || v === undefined ? "–" : (c.sign && v > 0 ? "+" : "") + v + (c.unit || "");
+const bar = (r) => {
+  if (!d.bar) return "";
+  const v = r[d.bar.k], q = Math.min(1, Math.abs(v) / d.bar.max);
+  if (d.bar.mid === undefined) return `<td><div class="bar"><i style="left:0;width:${q * 100}%;background:var(--volt)"></i>${d.bar.mark ? `<u style="left:${d.bar.mark / d.bar.max * 100}%"></u>` : ""}</div></td>`;
+  return `<td><div class="bar"><i style="${v < 0 ? "right" : "left"}:50%;width:${q * 50}%;background:${v < 0 ? "#3f8cff" : "var(--volt)"}"></i><u style="left:50%"></u></div></td>`;
+};
+document.getElementById("card").dataset.noPitch = "1";
+document.getElementById("card").innerHTML = `
+  <div class="topbar">
+    <div class="brand">${FBL.logo(54)}<span class="sep"></span><span class="kind">${E(d.kind)}</span></div>
+    <div class="ctx">${E(d.stage)}</div>
+    <div class="right">${d.sample ? '<span class="pill volt">Sample data</span>' : ""}</div>
+  </div>
+  <div class="in"><h1>${E(d.title)}</h1><div class="sub">${E(d.sub)}</div>
+  <table><tr><th></th><th></th><th class="l">${E(d.who || "Player")}</th>${d.bar ? "<th></th>" : ""}${d.columns.map((c) => `<th>${E(c.name)}</th>`).join("")}</tr>
+  ${d.rows.map((r, i) => `<tr><td class="r">${i + 1}</td><td class="t">${FBL.badge(FBL.team(d, r.team), 58)}</td><td class="l">${E(r.who)}</td>${bar(r)}${d.columns.map((c) => `<td class="${c.main ? "main" : ""}">${E(show(c, r[c.k]))}</td>`).join("")}</tr>`).join("")}
+  </table></div>
+  <div class="footer"><span>${E(d.foot)}</span><span>Advanced analytics · Flickball League</span></div>`;
+FBL.ready();
+</script></body></html>

@@ -373,6 +373,45 @@ export async function migrate(knex) {
     });
   }
 
+  // Each Monday's power rankings, kept so next week's arrows compare with what was really published.
+  if (!(await s.hasTable('power_rankings'))) {
+    await s.createTable('power_rankings', (t) => {
+      t.integer('season').notNullable();
+      t.string('week', 10).notNullable(); // the Monday, 2027-01-11
+      t.string('team', 6).notNullable();
+      t.integer('rank').notNullable();
+      t.integer('last_rank');
+      t.integer('score').notNullable();
+      t.string('record', 12);
+      t.string('why', 300);
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'week', 'team']);
+    });
+  }
+
+  // What the beat writers wrote. Nothing goes to the league until staff press Post on it.
+  if (!(await s.hasTable('writer_drafts'))) {
+    await s.createTable('writer_drafts', (t) => {
+      t.increments('id');
+      t.string('writer', 10).notNullable(); // topper | penn | mike
+      t.string('ref', 64).notNullable(); // the week, the day or the newest move it covers
+      t.string('status', 10).notNullable(); // making | draft | posting | posted | skipped | expired | failed
+      t.text('facts'); // JSON: all a writer was given
+      t.text('copy'); // JSON: what it wrote
+      t.string('by', 10); // claude | built-in
+      t.integer('rewrites').notNullable().defaultTo(0);
+      t.string('note', 300);
+      t.string('staff_channel_id', 25);
+      t.string('staff_message_id', 25);
+      t.string('channel_id', 25);
+      t.string('message_id', 25);
+      t.string('decided_by', 25);
+      t.bigInteger('created_at').notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.unique(['writer', 'ref']);
+    });
+  }
+
   // Each team's own facility: its Roblox server and who may come in (src/venues.js).
   if (!(await s.hasTable('facilities'))) {
     await s.createTable('facilities', (t) => {
@@ -560,5 +599,46 @@ export async function migrate(knex) {
       t.string('channel_id', 25);
       t.string('message_id', 25);
     });
+  }
+
+  // Free agency and waivers (src/free-agency.js): who may sign this season, and the claims on late joiners.
+  if (!(await s.hasTable('free_agency_pool'))) {
+    await s.createTable('free_agency_pool', (t) => {
+      t.integer('season').notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.string('how', 10).notNullable(); // draft | waivers | staff
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'roblox_user_id']);
+    });
+  }
+  if (!(await s.hasTable('waiver_claims'))) {
+    await s.createTable('waiver_claims', (t) => {
+      t.integer('season').notNullable();
+      t.string('team', 6).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.integer('rank').notNullable(); // the team's first choice is 1
+      t.string('release_id', 20); // who the team releases if it needs the cap room
+      t.string('made_by', 40);
+      t.bigInteger('created_at').notNullable();
+      t.primary(['season', 'team', 'roblox_user_id']);
+    });
+  }
+
+  // Logos owners picked (src/team-logos.js). A team wears the one in teams.logo_picture_id, set once staff approve it.
+  if (!(await s.hasTable('team_logos'))) {
+    await s.createTable('team_logos', (t) => {
+      t.increments('id');
+      t.string('team', 6).notNullable();
+      t.binary('image').notNullable(); // PNG
+      t.string('design', 80); // the design's name, or null for their own picture
+      t.string('made_by', 25);
+      t.boolean('sent').notNullable().defaultTo(false); // false while they only look at it
+      t.string('roblox_id', 20);
+      t.string('roblox_operation', 64); // an upload to Roblox that was started
+      t.bigInteger('created_at').notNullable();
+    });
+  }
+  if (!(await knex.schema.hasColumn('teams', 'logo_picture_id'))) {
+    await knex.schema.alterTable('teams', (t) => void t.integer('logo_picture_id'));
   }
 }

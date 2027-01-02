@@ -66,6 +66,15 @@ test('leaders: this season, all-time without the test season, and per game', asy
   await assert.rejects(s.leaders({ season: 'x' }), /no stats/);
 });
 
+test('leaders: the PER list only for hubs that ask for it', async () => {
+  const s = stats();
+  const plain = await s.leaders();
+  assert.deepEqual(plain.leaders.map((l) => l.key), ['pts', 'ast', 'tka', 'int', 'sv', 'svp']); // older hubs know exactly these six
+  const asked = await s.leaders({ with: 'per' });
+  assert.deepEqual(asked.leaders.map((l) => l.key), ['pts', 'ast', 'tka', 'int', 'sv', 'svp', 'per']);
+  assert.equal((await s.leaders()).leaders.length, 6); // the kept answer for one doesn't leak into the other
+});
+
 test('award races', async () => {
   const r = await stats().races();
   const of = (id) => r.races.find((x) => x.id === id);

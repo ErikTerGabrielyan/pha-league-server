@@ -1,5 +1,5 @@
 // /signups: staff open, close, read and tidy the season signups players send from the Front Office game.
-import { AttachmentBuilder, EmbedBuilder, MessageFlags, escapeMarkdown } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, escapeMarkdown } from 'discord.js';
 import { config } from '../config.js';
 import { LeagueError } from '../league.js';
 import { createNameResolver } from '../roblox.js';
@@ -57,6 +57,51 @@ async function addPlayer(interaction, { signups, db, resolveNames }) {
   }
 }
 
+const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const both = (s, a) => [s && many(s, 'signup'), a && many(a, 'owner application')].filter(Boolean).join(' and ');
+
+/** /signups clear: says what would go, with a button for each choice. Nothing is cleared yet. */
+async function askClear({ signups, settings, league }) {
+  const c = await signups.clearable();
+  const agency = await settings.get(`free_agency:${(await league.currentSeason()).number}`); // written once staff release free agents after the draft
+  const name = escapeMarkdown(c.season);
+  if (!c.signups && !c.applications) return { content: `There's nothing to clear. Nobody is signed up for ${name}.`, components: [] };
+  const button = (what, label) => new ButtonBuilder().setCustomId(`signups:clear:${what}:${c.signups}:${c.applications}:${c.season}`).setLabel(label).setStyle(ButtonStyle.Danger);
+  const buttons = [
+    c.signups && button('signups', c.applications ? 'Clear signups only' : 'Clear signups'),
+    c.signups && c.applications && button('all', 'Clear signups and applications'),
+    !c.signups && button('owners', 'Clear applications'),
+    new ButtonBuilder().setCustomId('signups:cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+  ].filter(Boolean);
+  return {
+    content: [
+      `**Clear the ${name} list?** It has ${both(c.signups, c.applications)}.`,
+      'Everyone you clear has to sign up again. Star votes, rosters and linked accounts stay. You can put the list back with `/signups undo-clear`.',
+      c.signups && agency && agency.open !== false && 'Free agency is open. Clearing signups also takes everyone who signed up after the draft off waivers.',
+      c.open && `Signups are open, so people can sign up again right away. To stop that, run \`/signups close\` first.`,
+    ].filter(Boolean).join('\n'),
+    components: [new ActionRowBuilder().addComponents(buttons)],
+  };
+}
+
+export async function handleSignupsButton(interaction, { signups, settings, league }) {
+  if (!isStaff(interaction)) return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can use /signups.`, flags: MessageFlags.Ephemeral });
+  const [, action, what, s, a, ...season] = interaction.customId.split(':');
+  if (action !== 'clear') return interaction.update({ content: 'Nothing was cleared.', components: [] });
+  await interaction.deferUpdate();
+  const show = (m) => interaction.editReply({ components: [], allowedMentions: { parse: [] }, ...m });
+  try {
+    const r = await signups.clear({ what, seen: { season: season.join(':'), signups: Number(s), applications: Number(a) }, by: `discord:${interaction.user.id}` });
+    const empty = r.signups && (await settings.draftPool()) === 'signups';
+    return show({ content: `Cleared ${both(r.signups, r.applications)} for **${escapeMarkdown(r.season)}**. To put them back, use \`/signups undo-clear\`.${empty ? '\nOnly players who signed up can be drafted, so nobody can be until people sign up again. `/draft-pool` changes that.' : ''}` });
+  } catch (err) {
+    if (!(err instanceof LeagueError)) throw err;
+    if (err.code !== 'changed') return show({ content: err.message });
+    const again = await askClear({ signups, settings, league });
+    return show({ ...again, content: `${err.message}\n\n${again.content}` });
+  }
+}
+
 export async function handleSignups(interaction, { signups, settings, league, db, resolveNames = createNameResolver(db, config.robloxLookup ? {} : { fetchImpl: null }) }) {
   const say = (m) => interaction.reply({ ...(typeof m === 'string' ? { content: m } : m), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   if (!isStaff(interaction)) return say(`Only ${config.transactionRoleNames.join(' or ')} can use /signups.`);
@@ -75,6 +120,17 @@ export async function handleSignups(interaction, { signups, settings, league, db
   if (sub === 'add') {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral }); // Roblox can be slow to answer
     return interaction.editReply({ content: await addPlayer(interaction, { signups, db, resolveNames }), allowedMentions: { parse: [] } });
+  }
+  if (sub === 'clear') return say(await askClear({ signups, settings, league }));
+  if (sub === 'undo-clear') {
+    try {
+      const r = await signups.undoClear();
+      const put = both(r.signups, r.applications);
+      return say(`${put ? `Put back ${put}` : 'Nothing needed putting back'} for **${escapeMarkdown(r.season)}**.${r.newer ? ` ${r.newer} had already been sent in again, so I kept the newer ${r.newer === 1 ? 'one' : 'ones'}.` : ''}`);
+    } catch (err) {
+      if (err instanceof LeagueError) return say(err.message);
+      throw err;
+    }
   }
   const { season, open } = await signups.round();
   const rows = await signups.rows(season);

@@ -88,7 +88,8 @@ The pictures in 1 come from Roblox Studio. Capture each player in a still pose t
 
     python3 scripts/cut-captures.py <folder of captures>
 
-Commit the new files and deploy. A traded player needs a capture in the new team's kit.
+The away player stands on the left and the home player on the right, so capture the away kit running to the right and the home kit running to
+the left: a picture can't be flipped without flipping the team name. Commit the new files and deploy. A traded player needs a capture in the new team's kit.
 
 It's one post a week. If the game moves within the week, the post is edited. If it's postponed, cancelled or moved to another week, another
 game is picked and the post changes to it. When the pick is made under 3 hours before the game, only the game day post goes out.
@@ -132,6 +133,29 @@ first place, the night's and the season's series, season highs, scoring streaks,
 former team, and the biggest win. When live coverage recorded the game and ends on the official score, also comebacks, scoring runs and
 the winning goal.
 
+## Beat writers
+
+`server/src/writers.js` runs three automated writers, each with its own name, picture and voice. All are off until staff run `/writers on`,
+and quiet in a test season. Nothing they write reaches the league by itself: a draft goes to a private staff channel with Post, Rewrite
+(3 at most) and Skip. An unanswered draft expires after 2 days (3 for the power rankings). `writer_drafts` keeps every draft, so none posts twice.
+
+| Writer | Covers | When |
+| --- | --- | --- |
+| Topper Shelf | Power rankings: this week's rank, last week's, a green or red arrow, and why | Mondays from noon Eastern |
+| Penn Signwell | Signings, trades and releases of well-known or highly rated players, or a batch of 4 or more. Not draft picks, which have cards | 20 minutes after the last move, at most 2 a day |
+| Hot Mike | A joke and a 24 hour poll | Tuesdays and Fridays from 3 PM Eastern |
+
+**The ladder** (`server/src/power-rankings.js`) is saved in `power_rankings` every Monday at noon of a real season once a game has been played,
+even with Topper off. It is never changed after that, so a corrected result shows up in the next one. The order comes only from a score out of 100: 50 for win
+rate, 30 for average margin (10 or better is full marks) and 20 for opponents' win rate, with two even games added for every team.
+
+**The words** come from Claude when `ANTHROPIC_API_KEY` is set (`FBL_WRITERS_MODEL`, default `claude-opus-5-6`), and from a built-in writer
+without a key or with `FBL_RECAP_WRITER=template`. Claude only gets facts from the league's data. A draft with a number, a player or a link that isn't in those facts is thrown
+away, and after two of those the built-in writer steps in. That check can't catch every wrong claim, which is why staff read each draft.
+
+Commands: `/writers setup | on | off | preview | status | leave-out` (`leave-out` keeps a player out of Hot Mike's posts). The bot needs
+**Manage Webhooks** in the channel they post in, because each writer posts through a webhook of its own.
+
 ## Recaps
 
 With `ANTHROPIC_API_KEY` set, Claude (`claude-opus-5-6`) writes the headline, the recap and 2 to 4 storylines,
@@ -168,3 +192,7 @@ player holding up the team's jersey together, made from their Roblox avatars. Pr
 
 A Roblox server can't send its own screenshot out. A player's client can take one with CaptureService, but only
 uploads it as a Roblox asset after the player agrees to a prompt, so the photo is recreated from the avatars instead.
+
+## Team logos
+
+A team's badge on every graphic is its logo if it has one, else its jersey. An owner's approved pick (`/gm logo`) wins. Otherwise it's the `logoUrl` in `media/config/teams.json`, a file in `media/assets/logos`. Only teams whose logo Erik has approved have a `logoUrl` there: so far Toronto. Draft cards still show the jersey being held up.

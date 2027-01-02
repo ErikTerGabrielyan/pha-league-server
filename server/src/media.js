@@ -127,12 +127,25 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
   return removed;
 }
 
+/** The logos owners picked and staff approved (team-logos.js), by team code. They win over the logos that come with the graphics. */
+export async function pickedLogos(db) {
+  const rows = await db('teams').join('team_logos', 'team_logos.id', 'teams.logo_picture_id').select('teams.code', 'team_logos.image');
+  return Object.fromEntries(rows.map((r) => [r.code, `data:image/png;base64,${Buffer.from(r.image).toString('base64')}`]));
+}
+
 export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null, stats = createStats({ league }), addLogoUrls = createLogos({ logger }) } = {}) {
   const r = () => {
     if (renderer) return renderer;
     const mb = memoryLimitMb();
     if (mb && mb < MIN_MEMORY_MB) throw new Error(`this server only has ${mb} MB of memory, and graphics need ${MIN_MEMORY_MB} MB`);
-    return load('render.js');
+    const { render } = load('render.js');
+    return {
+      async render(template, data, ...rest) {
+        const picked = data?.teams ? await pickedLogos(db) : {};
+        const teams = Object.fromEntries(Object.entries(data?.teams ?? {}).map(([c, t]) => [c, picked[c] ? { ...t, logoUrl: picked[c] } : t]));
+        return render(template, data?.teams ? { ...data, teams } : data, ...rest);
+      },
+    };
   };
   const adapter = () => load('pipeline/from-result.js');
   const writer = () => recapWriter ?? load('pipeline/recap.js');
@@ -233,11 +246,12 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
 
   /** Data for the Players of the Week card: the best single-game lines of the last 7 days, one per player, up to 4. */
   async function weekData({ until = Date.now(), days = 7, only = null } = {}) {
-    const since = until - days * 24 * 3600 * 1000;
-    const games = (await db('games').where({ status: 'final' })).filter((g) => {
-      const played = Number(g.starts_at ?? g.updated_at); // not when it was last edited or imported
-      return played >= since && played <= until && (!only || only.has(g.id));
-    });
+    // A league week runs Monday to Sunday, Eastern time: the card covers the week of the latest game up to `until`.
+    const played = (g) => Number(g.starts_at ?? g.updated_at); // not when it was last edited or imported
+    const finals = (await db('games').where({ status: 'final' })).filter((g) => played(g) <= until && played(g) >= until - (days + 7) * 86400000 && (!only || only.has(g.id)));
+    if (!finals.length) return null;
+    const { start, end } = etWeek(Math.max(...finals.map(played)));
+    const games = finals.filter((g) => played(g) >= start && played(g) < end);
     if (!games.length) return null;
     const teamsList = await league.listTeams(db, { all: true });
     const lines = await db('stat_lines').whereIn('game_id', games.map((g) => g.id));
@@ -250,10 +264,11 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       if (l.pos === 'F') p.field = true;
       merged.set(k, p);
     }
-    const score = (p) => p.pts * 1.0 + p.ast * 0.8 + (p.tka + p.int) * 0.45 - p.to * 0.4 + p.sv * 0.5 - p.ga * 0.25 + (p.sa ? (p.sm / p.sa - 0.35) * 4 : 0);
+    const score = gameRating; // the same rating the grade comes from (media/templates/lib.js, docs/PER.md)
     const best = new Map();
     for (const p of merged.values()) {
-      p.pos = p.field ? 'F' : 'GK';
+      // A keeper for this card if goalkeeping was most of the game's value (some players split a game between both).
+      p.pos = !p.field || 2.5 * p.sv - 1.5 * p.ga > 2.7 * p.pts + 1.6 * (p.ast + p.tka + p.int) - 0.8 * Math.max(0, p.sa - p.sm) ? 'GK' : 'F';
       const s = score(p);
       const prev = best.get(p.name.toLowerCase());
       if (!prev || s > prev.s) best.set(p.name.toLowerCase(), { p, s });
@@ -274,15 +289,20 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       teamOut(opp);
       const mine = p.team === g.home ? Number(g.home_score) : Number(g.away_score);
       const theirs = p.team === g.home ? Number(g.away_score) : Number(g.home_score);
-      const stat = p.pos === 'GK' ? { pos: 'GK', min: p.min, sv: p.sv, ga: p.ga, ast: p.ast, int: p.int, to: p.to } : { pos: 'F', min: p.min, pts: p.pts, ast: p.ast, sm: p.sm, sa: p.sa, tka: p.tka, int: p.int, to: p.to };
-      const card = { name: p.name, team: p.team, opp, score: mine, oppScore: theirs, date: usDate(Number(g.starts_at ?? g.updated_at)), number: i + 1, p: stat };
-      const pose = poseFor(p.name);
-      if (pose) card.avatarUrl = pose;
+      const stat = p.pos === 'GK' ? { pos: 'GK', min: p.min, sv: p.sv, ga: p.ga, ast: p.ast, int: p.int, to: p.to, pts: p.pts, tka: p.tka, sm: p.sm, sa: p.sa } : { pos: 'F', min: p.min, pts: p.pts, ast: p.ast, sm: p.sm, sa: p.sa, tka: p.tka, int: p.int, to: p.to, sv: p.sv, ga: p.ga };
+      const side = p.team === g.home ? 'home' : 'away';
+      const card = { name: p.name, team: p.team, opp, score: mine, oppScore: theirs, date: usDate(played(g), true), number: i + 1, side, kit: kitOf(p.team, side), p: stat };
       return card;
     });
+    // Always in uniform: their own picture in the kit if one was captured, else a faceless player in it (drawn by the template).
+    for (const c of cards) {
+      const row = await db('roster').whereRaw('lower(player_name) = ?', [c.name.toLowerCase()]).whereNotNull('roblox_user_id').orderBy('joined_at', 'desc').first().catch(() => null);
+      const worn = row && inUniform({ id: row.roblox_user_id }, c.team, c.side);
+      if (worn) c.uniformUrl = worn.src;
+    }
     const cur = await league.currentSeason();
     const srow = await db('seasons').where({ number: cur.number }).first();
-    return { league: config.leagueShort || 'FBL', title: 'Players of the Week', subtitle: `Week of ${usDate(since).replace(/\/\d{4}$/, '')}`, teams, cards };
+    return { league: config.leagueShort || 'FBL', title: 'Players of the Week', subtitle: weekLabel(start, end), teams, cards };
   }
 
   async function standingsData() {
@@ -320,6 +340,32 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   }
 
 
+  /** A place for one drawing, so two made at once (a preview and a real post, say) can't swap pictures. Old ones are deleted. */
+  function ownFile(name) {
+    pruneCache(path.join(dir, 'cards'), 20 * 1024 * 1024);
+    const file = path.join(dir, 'cards', crypto.randomUUID(), name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    return file;
+  }
+
+  /** A beat writer's picture (src/writers.js): rankings, wire or mike. The caller deletes it with clean(). */
+  async function renderCard(template, data) {
+    const teams = {};
+    for (const t of await league.listTeams(db, { all: true })) {
+      const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
+      teams[t.code] = rest;
+    }
+    const file = ownFile(`${template}.png`);
+    const clean = () => fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    try {
+      await r().render(template, { ...data, league: config.leagueShort, teams }, file, { avatars: false });
+    } catch (err) {
+      clean();
+      throw err;
+    }
+    return { file, clean };
+  }
+
   /** The card shown before a game. Not cached: the records on it change with every result. */
   async function renderMatchup(m, template = 'matchup') {
     const teams = {};
@@ -328,7 +374,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       const { code: _c, ...rest } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
       teams[code] = rest;
     }
-    const file = path.join(dir, `${template}.png`);
+    const file = ownFile(`${template}.png`);
     await r().render(template, { ...m, league: config.leagueShort || 'FBL', teams }, file, { avatars: false });
     return file;
   }
@@ -397,7 +443,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const files = [];
     for (const [template, name, data] of [['potg-week', 'roundup-week.png', await weekData({ until, only })], ['standings', 'roundup-standings.png', await standingsData()]]) {
       if (!data) continue;
-      const file = path.join(dir, name);
+      const file = ownFile(name);
       await r().render(template, data, file, { avatars: config.robloxLookup !== false });
       files.push(file);
     }
@@ -511,11 +557,13 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
     // The league's own name for the team, split where its city ends. A renamed team may have no known city.
     const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
-    return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+    return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2'), ...(x.logoUrl ? { logoUrl: x.logoUrl } : {}) };
   }
 
-  /** A team's logo as a data URI, or null while Roblox has none to show. */
+  /** A team's logo as a data URI, or null while it has none to show. */
   async function logoOf(t) {
+    const own = t.picture && (await db('team_logos').where({ id: t.picture }).first('image')); // the one its owner picked
+    if (own) return `data:image/png;base64,${Buffer.from(own.image).toString('base64')}`;
     if (!t.logo || config.robloxLookup === false) return null;
     try {
       const { teams: [x] } = await addLogoUrls({ teams: [{ logo: t.logo }] });
@@ -536,9 +584,10 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       if (team) data.team = teamLook((await league.listTeams(db, { all: true })).find((x) => x.code === team)); // the trade block
     } else {
       const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);
+      const club = teamLook(t);
       const faces = await look.headshots([card.owner, ...card.people].filter(Boolean));
       if (card.owner) data.owner = { ...card.owner, face: faces.shift() };
-      Object.assign(data, { team: { ...teamLook(t), logoUrl: await logoOf(t) }, positions: card.positions, record: card.record, place: card.place, placeOf: card.placeOf, people: card.people.map((p, i) => ({ ...p, face: faces[i] })) });
+      Object.assign(data, { team: { ...club, logoUrl: (await logoOf(t)) ?? club.logoUrl }, positions: card.positions, record: card.record, place: card.place, placeOf: card.placeOf, people: card.people.map((p, i) => ({ ...p, face: faces[i] })) });
     }
     const file = path.join(dir, 'portal', `${crypto.randomUUID()}.png`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -574,7 +623,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     return file;
   }
 
-  return { renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderOwner, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
+  return { renderCard, renderBars, renderPortal, storylines, writeUp, renderMatchup, renderFeatured, renderOwner, renderRoundup, gameResult, renderGame, weekData, standingsData, renderLeagueImage, pickData, renderPick, renderPickSample, dir };
 }
 
 /** The Discord message for one game: an embed with the final score image and the box score and POTG beside it. */
@@ -750,9 +799,37 @@ function safeJson(s, dflt) {
     return dflt;
   }
 }
+/** One game's rating, the same formula as FBL.rating in media/templates/lib.js. */
+function gameRating(p) {
+  const miss = Math.max(0, (p.sa || 0) - (p.sm || 0));
+  const v = 2.7 * p.pts + 1.6 * (p.ast + p.tka + p.int) - 1.6 * p.to - 0.8 * miss + 2.5 * p.sv - 1.5 * p.ga;
+  return v * Math.sqrt(20 / Math.max(p.min || 20, 5));
+}
+const ET = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+function etParts(ms) {
+  const o = Object.fromEntries(ET.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: +o.year, m: +o.month, d: +o.day, wd: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(o.weekday), h: +o.hour, min: +o.minute };
+}
+/** Midnight Eastern at the start of a calendar day, as a time. */
+function etMidnight(y, m, d) {
+  const t = Date.UTC(y, m - 1, d, 5); // midnight in winter; 1 am in summer, fixed below
+  return t - etParts(t).h * 3600000;
+}
+/** The Monday-to-Sunday week (Eastern) holding ms: start and end as times, end exclusive. */
+function etWeek(ms) {
+  const e = etParts(ms);
+  const day = (k) => { const x = new Date(Date.UTC(e.y, e.m - 1, e.d + k)); return etMidnight(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate()); };
+  return { start: day(-e.wd), end: day(7 - e.wd) };
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function weekLabel(start, end) {
+  const a = etParts(start), b = etParts(end - 1);
+  return a.m === b.m ? `${MONTHS[a.m - 1]} ${a.d}\u2013${b.d}` : `${MONTHS[a.m - 1]} ${a.d} \u2013 ${MONTHS[b.m - 1]} ${b.d}`;
+}
 const isoDate = (ms) => new Date(ms || Date.now()).toISOString().slice(0, 10);
-const usDate = (ms) => {
+const usDate = (ms, eastern = false) => {
+  if (eastern) { const e = etParts(ms || Date.now()); return `${e.m}/${e.d}/${e.y}`; }
   const d = new Date(ms || Date.now());
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`;
 };
-export { WEEK_MS };
+export { WEEK_MS, etWeek, weekLabel, gameRating };

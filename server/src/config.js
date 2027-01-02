@@ -115,6 +115,8 @@ export const config = {
   // Pick'ems, fantasy and Flickball Points (src/play/). Off = no tables, routes or commands. On, they stay closed until
   // staff open them with /play-setup.
   playGames: /^(1|true|yes)$/i.test(process.env.PLAY_GAMES || ''),
+  // Advanced analytics (src/analytics/). Off = no table, routes or command. On for FBL unless ADVANCED_STATS=false; off elsewhere.
+  advancedStats: /^(1|true|yes)$/i.test(process.env.ADVANCED_STATS || ((process.env.LEAGUE_SHORT || 'FBL') === 'FBL' ? 'true' : '')),
 
   resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
 };

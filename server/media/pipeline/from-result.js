@@ -60,7 +60,7 @@ function lookupTeam(name, registry = null) {
   if (live) {
     const extra = TEAMS[live.code] || {};
     const pick = (k) => live[k] || extra[k];
-    return { code: live.code, name: live.name, city: pick("city"), nick: pick("nick"), primary: pick("primary") || "#222222", secondary: pick("secondary") || "#fbe30c", accent: pick("secondary") || "#fbe30c", ...(extra.jersey ? { jersey: extra.jersey } : {}) };
+    return { code: live.code, name: live.name, city: pick("city"), nick: pick("nick"), primary: pick("primary") || "#222222", secondary: pick("secondary") || "#fbe30c", accent: pick("secondary") || "#fbe30c", ...(extra.jersey ? { jersey: extra.jersey } : {}), ...(extra.logoUrl ? { logoUrl: extra.logoUrl } : {}) };
   }
   for (const [code, t] of Object.entries(TEAMS)) {
     if (t.name.toLowerCase() === lower || code.toLowerCase() === lower) return { code, ...t };

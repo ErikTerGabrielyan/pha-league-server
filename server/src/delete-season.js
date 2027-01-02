@@ -59,7 +59,7 @@ const PARTS = [
   ['checkins', 'checkins', (q, t, s) => t.whereIn('game_id', gameIds(q, s))],
   ['reminders', 'reminder_posts', (q, t, s) => t.whereIn('game_id', gameIds(q, s))],
   ['interest', 'portal_interest', (q, t, s) => t.whereIn('post_id', q('portal_posts').where({ season: s }).select('id'))],
-  ...Object.entries({ offers: 'offers', portal: 'portal_posts', block: 'trade_block', picks: 'draft_picks', ratings: 'ratings', transactions: 'transactions', roster: 'roster', games: 'games' })
+  ...Object.entries({ offers: 'offers', portal: 'portal_posts', block: 'trade_block', picks: 'draft_picks', ratings: 'ratings', freeAgents: 'free_agency_pool', waiverClaims: 'waiver_claims', transactions: 'transactions', roster: 'roster', games: 'games' })
     .map(([key, table]) => [key, table, (q, t, s) => t.where({ season: s })]),
 ];
 
@@ -91,9 +91,11 @@ export function createSeasonDelete({ db, league, backups, now = () => Date.now()
     const backup = backups.make('before-delete');
     const replays = await db.schema.hasTable('live_games');
     const play = await db.schema.hasTable('play_picks'); // pick'ems and fantasy, when they have ever been on
+    const analytics = await db.schema.hasTable('analytics_games'); // when advanced stats have ever been on
     const counts = {};
     await db.transaction(async (trx) => {
       const s = await target(number, trx);
+      if (analytics) await trx('analytics_games').whereIn('result_id', gameIds(trx, number)).del();
       const games = (await trx('games').where({ season: number })).map((g) => ({ id: g.id, at: g.status === 'final' ? Number(g.starts_at ?? 0) : 0 }));
       const until = Math.max(0, ...games.map((g) => g.at));
       const ids = new Set(games.map((g) => g.id));
@@ -113,6 +115,7 @@ export function createSeasonDelete({ db, league, backups, now = () => Date.now()
       await trx('seasons').where({ number }).del();
 
       await trx('bot_settings').where({ key: `schedule_made:${number}` }).del();
+      await trx('bot_settings').where({ key: `free_agency:${number}` }).del();
       const draft = await trx('bot_settings').where({ key: 'schedule_draft' }).first();
       if (draft && JSON.parse(draft.value)?.season?.number === number) await trx('bot_settings').where({ key: 'schedule_draft' }).del();
 
