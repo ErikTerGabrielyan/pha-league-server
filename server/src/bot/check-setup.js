@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { theme } from './theme.js';
 import { createChannelGuard } from './channel-guard.js';
 import { linkChannels } from './link-channel.js';
+import { checkVerification } from './verification.js';
 import { POST_KINDS } from '../settings.js';
 import { CHANNELS, portalChannel } from './portal-commands.js';
 
@@ -104,6 +105,9 @@ export async function checkSetup(guild, { league, settings = null, cfg = config,
     if (weak.length) add(false, `To keep chat out of ${weak.map(({ channel }) => `<#${channel.id}>`).join(', ')}, I need Manage Messages there`);
     else if (locked.length) add(true, `Only posts from the game and the bot in ${locked.map(({ channel }) => `<#${channel.id}>`).join(', ')}`);
   }
+
+  const verify = await settings?.verification();
+  if (verify?.on) out.push(...checkVerification(guild, verify, cfg));
 
   const linkIn = linkChannels(guild, cfg);
   if (linkIn.length) add(true, `/link only works in ${linkIn.map((c) => `<#${c.id}>`).join(' and ')}`);
