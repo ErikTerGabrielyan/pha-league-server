@@ -80,8 +80,10 @@ const FBL = (() => {
   const rating = (p) => value(p) * Math.sqrt(20 / Math.max(p.min || 20, 5));
   // Grades by where a game sits among all FBL games: A+ is the top 3%, A the next 7%, A- the next 10% (see docs/PER.md).
   const SCALE = [[37, "A+"], [29, "A"], [23, "A-"], [18, "B+"], [15, "B"], [11, "B-"], [8, "C+"], [4, "C"], [1, "C-"], [-4, "D"], [-1e9, "F"]];
-  const grade = (p) => SCALE.find(([t]) => rating(p) >= t)[1];
-  const gradeColor = (g) => g.startsWith("A") ? "var(--volt)" : g.startsWith("B") ? "#6fd3ff" : g.startsWith("C") ? "#ffb547" : "var(--loss)";
+  // On the bench (0:00 and nothing in the box): no grade, not a D.
+  const benched = (p) => !(+p.min > 0) && !["pts", "ast", "tka", "int", "to", "sa", "sv", "ga"].some((k) => (p[k] || 0) > 0);
+  const grade = (p) => (benched(p) ? "—" : SCALE.find(([t]) => rating(p) >= t)[1]);
+  const gradeColor = (g) => g === "—" ? "#8a8f98" : g.startsWith("A") ? "var(--volt)" : g.startsWith("B") ? "#6fd3ff" : g.startsWith("C") ? "#ffb547" : "var(--loss)";
 
   // The FBL ball logo, redrawn as a vector so it stays sharp at any size.
   function logo(size = 64, { bg = false } = {}) {

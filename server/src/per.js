@@ -36,12 +36,17 @@ export function gamePer(p) {
 
 // A season row can get a PER only when it has minutes, and for field play turnovers and shots too: older sheets
 // without them would read every miss and turnover as zero.
-export const tracked = (r, keeper) => n(r.min) > 0 && (keeper ? r.sv != null && r.ga != null : r.to != null && (r.sa ?? r.fga) != null);
+// Rows added up from games carry perValue/perMin: the same worth and minutes, but only from games saved with minutes
+// (a line saved at 0:00 would add points with no time to them). Older rows use their own totals.
+const parts = (r) => (r.perMin != null ? { v: n(r.perValue), min: n(r.perMin) } : { v: value(r), min: n(r.min) });
+export const tracked = (r, keeper) => parts(r).min > 0 && (keeper ? r.sv != null && r.ga != null : r.to != null && (r.sa ?? r.fga) != null);
 const fromTotals = (v, min, minMinutes) => (min >= minMinutes && min > 0 ? round1(soften((SCALE * v * 20) / min)) : null);
 
 /** PER for one season row of /public/league (players[].f or players[].gk). null when untracked or under 40 minutes. */
 export function rowPer(r, keeper = false, { minMinutes = SEASON_MIN_MINUTES } = {}) {
-  return tracked(r, keeper) ? fromTotals(value(r), n(r.min), minMinutes) : null;
+  if (!tracked(r, keeper)) return null;
+  const { v, min } = parts(r);
+  return fromTotals(v, min, minMinutes);
 }
 
 /**
@@ -49,7 +54,9 @@ export function rowPer(r, keeper = false, { minMinutes = SEASON_MIN_MINUTES } = 
  * number fits). Only tracked rows count, so a career PER covers the seasons that had the stats for it.
  */
 export function totalPer(fRows = [], gkRows = [], { minMinutes = SEASON_MIN_MINUTES } = {}) {
-  const sum = (rows, keeper) => rows.filter((r) => tracked(r, keeper)).reduce((o, r) => ({ v: o.v + value(r), min: o.min + n(r.min) }), { v: 0, min: 0 });
+  const sum = (rows, keeper) => rows.filter((r) => tracked(r, keeper)).reduce((o, r) => { const x = parts(r); return { v: o.v + x.v, min: o.min + x.min }; }, { v: 0, min: 0 });
   const f = sum(fRows, false), g = sum(gkRows, true);
-  return { f: fromTotals(f.v, f.min, minMinutes), gk: fromTotals(g.v, g.min, minMinutes), all: fromTotals(f.v + g.v, f.min + g.min, minMinutes) };
+  // games where they kept and played the field count only in "all"
+  const split = [...fRows, ...gkRows].reduce((o, r) => ({ v: o.v + n(r.perSplitValue), min: o.min + n(r.perSplitMin) }), { v: 0, min: 0 });
+  return { f: fromTotals(f.v, f.min, minMinutes), gk: fromTotals(g.v, g.min, minMinutes), all: fromTotals(f.v + g.v + split.v, f.min + g.min + split.min, minMinutes) };
 }

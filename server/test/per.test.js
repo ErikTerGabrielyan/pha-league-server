@@ -46,3 +46,23 @@ test('a player who keeps and plays the field gets one PER over both', () => {
   assert.ok(t.f !== null && t.gk !== null && t.all !== null);
   assert.ok(t.all >= Math.min(t.f, t.gk) && t.all <= Math.max(t.f, t.gk));
 });
+
+test('game day text puts PER after the averages, and keeps the older season reading right', async () => {
+  const { perGame } = await import('../src/storylines.js');
+  const stats = [{ key: 'pts', label: 'Points', value: 7.6 }, { key: 'int', label: 'Interceptions', value: 3.8 }, { key: 'per', label: 'PER', value: 21.5 }];
+  assert.equal(perGame({ stats }), '7.6 points and 3.8 interceptions a game, with a 21.5 PER');
+  assert.equal(perGame({ stats, season: 'Season 29' }), '7.6 points and 3.8 interceptions a game in Season 29, with a 21.5 PER');
+  assert.equal(perGame({ stats: stats.slice(0, 2) }), '7.6 points and 3.8 interceptions a game');
+});
+
+test('a benched line gets no grade; a line that played does', () => {
+  const FBL = lib();
+  assert.equal(FBL.grade({ min: 0, pts: 0, ast: 0 }), '—');
+  assert.notEqual(FBL.grade({ min: 0, pts: 3, ast: 1 }), '—'); // minutes missing but clearly played
+  assert.match(FBL.grade({ min: 20, pts: 0 }), /^[A-F]/);
+});
+
+test('season PER skips lines saved with 0 minutes', () => {
+  const row = { pts: 10, ast: 2, tka: 1, int: 3, to: 2, fgm: 10, fga: 20, min: 60, perValue: 20, perMin: 60 };
+  assert.equal(rowPer(row), rowPer({ ...row, pts: 99 })); // extra points from a 0:00 line don't count
+});

@@ -249,7 +249,7 @@ export function createStats({ league, now = () => Date.now() }) {
       const o = Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
       if (goal) o.svp = savePct(o);
       else o.shp = o.fgm !== null && o.fga ? round1((o.fgm / o.fga) * 100) : null;
-      return { n: Number(r.s), season: label(b, r.s), test: !b.counts(r.s), team: r.t, ...o, per: rowPer(r, goal), ...(r.as && key(r.as) !== key(p.name) ? { as: r.as } : {}) };
+      return { n: Number(r.s), season: label(b, r.s), test: !b.counts(r.s), team: r.t, ...o, per: rowPer(r, goal), ...(r.perMin != null ? { perValue: r.perValue, perMin: r.perMin, perSplitValue: r.perSplitValue ?? 0, perSplitMin: r.perSplitMin ?? 0 } : {}), ...(r.as && key(r.as) !== key(p.name) ? { as: r.as } : {}) };
     };
     const part = (rows, keys, goal) => {
       const list = [...rows].sort((x, y) => b.newest(Number(x.s), Number(y.s)));
