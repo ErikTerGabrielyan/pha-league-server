@@ -19,19 +19,28 @@ async function findChannel(guild, reveals) {
 
 async function showPreview(interaction, reveals, team, lead = '') {
   const p = await reveals.draw(team);
+  const { postedAt, postingAt } = p.owner;
   const channel = await findChannel(interaction.guild, reveals);
   const lacks = channel ? lacking(channel, interaction.guild.members.me, true) : [];
-  const where = p.postedAt ? `Posted <t:${Math.floor(p.postedAt / 1000)}:R>.`
+  const where = postedAt ? `Posted <t:${Math.floor(postedAt / 1000)}:R>.`
     : !channel ? 'I need a channel to post in. Pick one with `/owner-reveal channel`.'
       : lacks.length ? `I can't post in <#${channel.id}> yet. Give me ${lacks.join(', ')} there, then look at this again.`
-        : `Only you can see this. The button posts it in <#${channel.id}> and makes ${p.owner.name} the owner. Until then nothing in Discord or the hub changes.`;
-  const ready = !p.postedAt && channel && !lacks.length;
-  return interaction.editReply({
-    content: [lead, `**${p.team.name}: ${p.owner.name}**`, where, ...bullets(p.notes)].filter(Boolean).join('\n').slice(0, 2000),
-    files: p.files.map(attach),
-    components: ready ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`reveal:${p.team.code}:${p.owner.id}`).setLabel('Reveal now').setStyle(ButtonStyle.Success))] : [],
-    allowedMentions: { parse: [] },
-  });
+        : postingAt ? `I started posting this <t:${Math.floor(postingAt / 1000)}:R> and can't tell if it went out. Look in <#${channel.id}>, then press the button that fits.`
+          : `Only you can see this. The button posts it in <#${channel.id}> and makes ${p.owner.name} the owner. Until then nothing in Discord or the hub changes.`;
+  const button = (how, label, style) => new ButtonBuilder().setCustomId(['reveal', p.team.code, p.owner.id, ...how].join(':')).setLabel(label).setStyle(style);
+  const buttons = postedAt || !channel || lacks.length ? []
+    : postingAt ? [button(['finish', postingAt], "It's there, finish", ButtonStyle.Success), button(['again', postingAt], "It isn't there, post again", ButtonStyle.Danger)]
+      : [button([], 'Reveal now', ButtonStyle.Success)];
+  try {
+    return await interaction.editReply({
+      content: [lead, `**${p.team.name}: ${p.owner.name}**`, where, ...bullets(p.notes)].filter(Boolean).join('\n').slice(0, 2000),
+      files: p.files.map(attach),
+      components: buttons.length ? [new ActionRowBuilder().addComponents(...buttons)] : [],
+      allowedMentions: { parse: [] },
+    });
+  } finally {
+    p.clean();
+  }
 }
 
 export async function handleOwnerReveal(interaction, { reveals, linking }) {
@@ -49,7 +58,7 @@ export async function handleOwnerReveal(interaction, { reveals, linking }) {
     if (sub === 'list') {
       const teams = Object.entries((await reveals.saved()).teams).sort(([a], [b]) => a.localeCompare(b));
       const channel = await findChannel(interaction.guild, reveals);
-      return only(interaction, [`**Channel**: ${channel ? `<#${channel.id}>` : 'none yet'}`, ...teams.map(([code, r]) => `**${code}**: ${r.name}, ${r.postedAt ? `revealed <t:${Math.floor(r.postedAt / 1000)}:R>` : 'waiting'}`), ...(teams.length ? [] : ['Nobody is lined up. Start with `/owner-reveal add`.'])].join('\n'));
+      return only(interaction, [`**Channel**: ${channel ? `<#${channel.id}>` : 'none yet'}`, ...teams.map(([code, r]) => `**${code}**: ${r.name}, ${r.postedAt ? `revealed <t:${Math.floor(r.postedAt / 1000)}:R>` : r.postingAt ? 'may or may not be posted, open its preview' : 'waiting'}`), ...(teams.length ? [] : ['Nobody is lined up. Start with `/owner-reveal add`.'])].join('\n'));
     }
     if (sub === 'remove') return only(interaction, `${(await reveals.remove(team)).name}'s reveal is taken off the list. Its owner stays as it is.`);
 
@@ -74,8 +83,8 @@ export async function handleOwnerReveal(interaction, { reveals, linking }) {
 
 export async function handleRevealButton(interaction, { reveals, league, linking, logger = console }) {
   if (!isStaff(interaction)) return only(interaction, `Only ${config.transactionRoleNames.join(' or ')} can do that.`);
-  const [, code, id] = interaction.customId.split(':');
-  await interaction.update({ content: 'Posting it now. This takes a few seconds.', components: [] });
+  const [, code, id, how, started] = interaction.customId.split(':');
+  await interaction.update({ content: how === 'finish' ? 'Finishing it.' : 'Posting it now. This takes a few seconds.', components: [] });
   const done = (content) => interaction.editReply({ content, components: [], allowedMentions: { parse: [] } });
   try {
     // The button belongs to the preview it's under. If somebody else was lined up since, that one has to be looked at first.
@@ -84,13 +93,14 @@ export async function handleRevealButton(interaction, { reveals, league, linking
     const channel = await findChannel(interaction.guild, reveals);
     if (!channel) throw new LeagueError('not_found', 'I need a channel to post in. Pick one with `/owner-reveal channel`.');
     const notes = [];
-    const r = await reveals.reveal(code, async ([first, second], { team, owner }) => {
-      const link = await linking.getLinkByRoblox(owner.id);
+    const post = async ([first, second], { team, owner }) => {
+      const link = await linking.getLinkByRoblox(owner.id).catch(() => null);
       await channel.send({ content: `**NEW OWNER** · ${link ? `<@${link.discordUserId}>` : `**${owner.name}**`} takes over the **${team.name}**`, files: [attach(first)], allowedMentions: { parse: [] } });
       // Its own message, so Discord shows it full size. The reveal is out by now, so a problem here doesn't undo it.
       if (second) await channel.send({ files: [attach(second)] }).catch((err) => notes.push(`The team history picture didn't post: ${err.message}`));
-    });
-    if (r.problem) notes.push(`${r.owner.name} couldn't be saved as the owner (${r.problem}). Set it with \`/team-owner\`.`);
+    };
+    const r = how === 'finish' ? await reveals.finish(code, Number(started)) : await reveals.reveal(code, post, { again: how === 'again' ? Number(started) : null });
+    if (r.problem) notes.push(`The post is up, but I couldn't finish saving it (${r.problem}). Open \`/owner-reveal preview\` and press "It's there, finish".`);
     else {
       for (const who of new Set([r.previous, r.owner.id].filter(Boolean))) {
         const roles = await syncTeamRoles(interaction.guild, { league, linking }, { robloxUserId: who }).catch(() => ({ notes: [`I couldn't change the roles of Roblox user ${who}`], linked: true }));

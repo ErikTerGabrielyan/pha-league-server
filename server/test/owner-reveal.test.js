@@ -47,7 +47,7 @@ test('the team: titles, Finals, record and awards, also after a new name', () =>
   assert.deepEqual([stranger.owner.career, stranger.owner.trophies, stranger.notes.length], [[], [], 1]);
 });
 
-let db, league, linking, office, reveals, sent, fail, rendered;
+let db, league, linking, office, reveals, settings, sent, fail, rendered;
 const was = config.robloxLookup;
 config.robloxLookup = false;
 beforeEach(async () => {
@@ -62,14 +62,15 @@ beforeEach(async () => {
   linking = createLinking(db);
   office = createOffice(db, league, linking);
   const media = createMedia({ db, league, logger: quiet, dir: fs.mkdtempSync(path.join(os.tmpdir(), 'reveal-')), renderer: { render: async (t, d, out) => { rendered.push([t, d]); fs.writeFileSync(out, 'png'); } } });
-  reveals = createReveals({ db, league, office, media, settings: createSettings(db), logger: quiet });
+  settings = createSettings(db);
+  reveals = createReveals({ db, league, office, media, settings, logger: quiet });
 });
 after(async () => { await db.destroy(); config.robloxLookup = was; });
 
 const ownerOf = async (code) => (await db('teams').where({ code }).first()).owner_roblox_id;
 function interaction(sub, opts = {}, admin = true) {
   const said = [];
-  const channel = { id: '77', name: '👑franchise-owners', isTextBased: () => true, permissionsFor: () => ({ has: () => true }), send: async (m) => { if (fail?.(m)) throw new Error('Missing Access'); sent.push(m); return { id: '1' }; } };
+  const channel = { id: '77', name: '👑franchise-owners', isTextBased: () => true, permissionsFor: () => ({ has: () => true }), send: async (m) => { const err = fail?.(m); if (err) throw err; sent.push(m); return { id: '1' }; } };
   const cache = { get: (id) => (id === '77' ? channel : undefined), find: (fn) => [channel].find(fn) };
   const say = (m) => { said.push(m); };
   return {
@@ -81,7 +82,7 @@ function interaction(sub, opts = {}, admin = true) {
   };
 }
 const ctx = () => ({ reveals, linking, league, logger: quiet });
-const press = async (admin = true) => { const i = interaction(null, { button: 'reveal:TOR:1' }, admin); await handleRevealButton(i, ctx()); return i.said.at(-1).content; };
+const press = async (admin = true, button = 'reveal:TOR:1') => { const i = interaction(null, { button }, admin); await handleRevealButton(i, ctx()); return i.said.at(-1).content; };
 
 test('lining one up changes nothing until the button is pressed', async () => {
   const add = interaction('add', { team: 'TOR', member: { id: '101' } });
@@ -120,7 +121,7 @@ test('two presses at once post one reveal', async () => {
 
 test('a post that fails leaves the owner as it was, and can be tried again', async () => {
   await reveals.lineUp({ team: 'TOR', robloxUserId: '1' });
-  fail = () => true;
+  fail = () => Object.assign(new Error('Missing Access'), { status: 403 });
   assert.match(await press(), /didn't post: Missing Access/);
   assert.equal(await ownerOf('TOR'), '2');
   fail = null;
@@ -132,4 +133,62 @@ test('an old preview cannot post somebody else', async () => {
   await reveals.lineUp({ team: 'TOR', robloxUserId: '2' });
   assert.match(await press(), /changed since this preview/);
   assert.equal(sent.length, 0);
+});
+
+const unsettled = async () => {
+  const i = interaction('preview', { team: 'TOR' });
+  await handleOwnerReveal(i, ctx());
+  return Object.fromEntries((i.said.at(-1).components[0]?.components ?? []).map((b) => [b.data.label, b.data.custom_id]));
+};
+const main = () => sent.filter((m) => m.content).length;
+
+test('a post that timed out is never sent again by itself; staff finish it or post it again', async () => {
+  await reveals.lineUp({ team: 'TOR', robloxUserId: '1' });
+  fail = () => new Error('timed out');
+  assert.match(await press(), /can't tell if it posted/);
+  fail = null;
+  assert.match(await press(), /can't tell if/, 'the plain button no longer posts');
+  assert.deepEqual([main(), await ownerOf('TOR')], [0, '2']);
+  await assert.rejects(reveals.lineUp({ team: 'TOR', robloxUserId: '2' }), /settle that first/);
+  await assert.rejects(reveals.remove('TOR'), /settle that first/);
+  const buttons = await unsettled();
+  assert.match(await press(true, buttons["It isn't there, post again"]), /now owns/);
+  assert.match(await press(true, buttons["It isn't there, post again"]), /already posted/);
+  assert.deepEqual([main(), await ownerOf('TOR')], [1, '1']);
+});
+
+test('a post that went out but could not be saved is finished without a second post', async () => {
+  await reveals.lineUp({ team: 'TOR', robloxUserId: '1' });
+  const set = settings.set;
+  settings.set = async (k, v) => { if (v.teams.TOR.postedAt) throw new Error('disk full'); return set(k, v); };
+  assert.match(await press(), /The post is up, but/);
+  settings.set = set;
+  assert.match(await press(), /can't tell if/);
+  const buttons = await unsettled();
+  assert.match(await press(true, buttons["It's there, finish"]), /now owns/);
+  assert.equal(main(), 1);
+  assert.ok((await reveals.saved()).teams.TOR.postedAt);
+});
+
+test('two teams revealed together are both remembered', async () => {
+  await Promise.all([reveals.lineUp({ team: 'TOR', robloxUserId: '1' }), reveals.lineUp({ team: 'KYO', robloxUserId: '2' })]);
+  await Promise.all([reveals.reveal('TOR', async () => {}), reveals.reveal('KYO', async () => {})]);
+  const { teams } = await reveals.saved();
+  assert.ok(teams.TOR.postedAt && teams.KYO.postedAt);
+});
+
+test('nobody else can be lined up while a post is going out, and a preview then leaves its pictures alone', async () => {
+  await reveals.lineUp({ team: 'TOR', robloxUserId: '1' });
+  await reveals.reveal('TOR', async ([file]) => {
+    await assert.rejects(reveals.lineUp({ team: 'TOR', robloxUserId: '2' }), /being posted right now/);
+    await assert.rejects(reveals.remove('TOR'), /being posted right now/);
+    const p = await reveals.draw('TOR');
+    assert.notEqual(p.files[0], file);
+    p.clean();
+    assert.ok(fs.existsSync(file));
+    sent.push({ file });
+  });
+  assert.equal(await ownerOf('TOR'), '1');
+  assert.equal((await reveals.saved()).teams.TOR.name, 'NewOwner');
+  assert.ok(!fs.existsSync(sent[0].file), 'the pictures are deleted afterwards');
 });

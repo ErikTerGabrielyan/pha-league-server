@@ -366,8 +366,9 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   }
 
   /**
-   * The graphics for one new owner (src/owner-reveal.js): { files: [owner, franchise?], inUniform }. They live apart from the
-   * pictures /media serves, since nobody outside staff may see them before the reveal.
+   * The graphics for one new owner (src/owner-reveal.js): { files: [owner, franchise?], inUniform, clean }. They live apart from the
+   * pictures /media serves, since nobody outside staff may see them before the reveal. Each drawing has a folder of its own, so
+   * a preview never changes a picture that is being posted. clean() deletes it.
    */
   async function renderOwner(card) {
     const t = (await league.listTeams(db, { all: true })).find((x) => x.code === card.code);
@@ -377,14 +378,21 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const worn = inUniform(card.owner, t.code, 'home', undefined, 'reveal');
     const [face] = worn || config.robloxLookup === false ? [null] : await load('avatars.js').headshots([{ id: card.owner.id, name: card.owner.name }]);
     const data = { ...card, teams: { [t.code]: team }, avatar: worn?.src ?? null, kit: kitOf(t.code, 'home'), face };
+    const out = path.join(dir, 'owner-reveals', crypto.randomUUID());
+    const clean = () => fs.rmSync(out, { recursive: true, force: true });
     const files = [];
-    for (const template of card.franchise ? ['owner', 'franchise'] : ['owner']) {
-      const file = path.join(dir, 'owner-reveals', `${t.code}-${template}.png`);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      await r().render(template, data, file, { avatars: false, timeout: 60_000 }); // a drawn figure takes a few seconds
-      files.push(file);
+    try {
+      fs.mkdirSync(out, { recursive: true });
+      for (const template of card.franchise ? ['owner', 'franchise'] : ['owner']) {
+        const file = path.join(out, `${t.code}-${template}.png`);
+        await r().render(template, data, file, { avatars: false, timeout: 60_000 }); // a drawn figure takes a few seconds
+        files.push(file);
+      }
+    } catch (err) {
+      clean();
+      throw err;
     }
-    return { files, inUniform: !!worn };
+    return { files, inUniform: !!worn, clean };
   }
 
   /** The two images of the weekly roundup: Players of the Week from these games, and the standings. */

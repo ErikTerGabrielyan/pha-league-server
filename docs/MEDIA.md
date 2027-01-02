@@ -111,6 +111,9 @@ private. **Reveal now** under that preview posts them in #franchise-owners (or t
 makes the person the team's owner and gives them its role. `/team-owner` shows the new owner in Discord and the hub right away, so don't
 use it first if the reveal should be a surprise.
 
+If Discord times out or the server restarts mid-post, the bot doesn't guess: the preview then asks staff to check the channel and either finish
+it or post it again.
+
 - `owner.png`: the owner in the team's home kit, career numbers with all-time ranks, and up to five trophies.
 - `franchise.png`: titles, Finals, all-time record, awards and all-time leaders. A team without a past season has none.
 
