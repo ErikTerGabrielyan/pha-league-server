@@ -15,10 +15,11 @@ import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
 import { createPortal } from './portal.js';
 import { createTradeBlock } from './trade-block.js';
+import { createDraftTimes } from './draft-times.js';
 import { createSeasonSchedule } from './season-schedule.js';
 import { claimText } from './free-agency.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), arenaGames = createArenaGames({ db, league, office, settings: createSettings(db) }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), arenaGames = createArenaGames({ db, league, office, settings: createSettings(db) }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null, draftTimes = createDraftTimes({ db, league, office, linking, signups, settings: createSettings(db), stars }) }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
 
   const board = createBoard({ db, league, venues, signups, weeks });
@@ -151,6 +152,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
       transactions,
       signup: await signups.view(rid),
       ratings: await stars.view(rid), // the board's star vote, null for anyone who may not vote
+      draftTimes: await draftTimes.view(rid), // when owners can draft. null for everybody but owners and the board
       history: await history.view(rid),
       venues: rid ? await venues.view(rid, { staff, schedule }) : null,
       freeAgency: await office.freeAgency.view(rid ? await office.teamsManagedBy({ robloxUserId: rid }) : []),
@@ -234,6 +236,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
       }
       case 'rate':
         return stars.rate({ user, playerId: body.playerId, stars: body.stars });
+      case 'draft_times':
+        return draftTimes.save({ user, from: body.from, free: body.free });
       case 'owner_withdraw':
         return (await signups.unapply(user)).removed ? 'Your owner application is taken back.' : "You haven't applied to own a team.";
       case 'claim_history':
@@ -279,5 +283,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, board, venues, arenaGames, stats, stars, portal, block };
+  return { view, act, board, venues, arenaGames, stats, stars, portal, block, draftTimes };
 }

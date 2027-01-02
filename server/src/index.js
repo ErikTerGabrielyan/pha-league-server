@@ -95,7 +95,7 @@ office.freeAgency.start();
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office, backups, media, desk, writers, settings, stars: hub.stars, portal: hub.portal, block: hub.block, play, analytics: analytics && { analytics, drawing } }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups, media, desk, writers, settings, stars: hub.stars, draftTimes: hub.draftTimes, portal: hub.portal, block: hub.block, play, analytics: analytics && { analytics, drawing } }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });

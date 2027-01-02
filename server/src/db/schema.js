@@ -641,4 +641,16 @@ export async function migrate(knex) {
   if (!(await knex.schema.hasColumn('teams', 'logo_picture_id'))) {
     await knex.schema.alterTable('teams', (t) => void t.integer('logo_picture_id'));
   }
+
+  // When team owners can make the draft (src/draft-times.js): one 0 or 1 per half hour from first_slot on.
+  if (!(await s.hasTable('draft_times'))) {
+    await s.createTable('draft_times', (t) => {
+      t.string('round', 40).notNullable();
+      t.string('roblox_user_id', 20).notNullable();
+      t.integer('first_slot').notNullable(); // half hours since 1970
+      t.string('free', 500).notNullable();
+      t.bigInteger('updated_at').notNullable();
+      t.primary(['round', 'roblox_user_id']);
+    });
+  }
 }

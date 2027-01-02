@@ -188,5 +188,8 @@ export function createStarVotes({ db, league, linking, signups, settings, stats,
     return season;
   }
 
-  return { connect, mayVote, view, rate, ratingOf, status, close, reopen };
+  /** Is this Roblox user on the Board of Directors or above? */
+  const onBoard = async (user) => mayVote(await discordOf(String(user ?? '')));
+
+  return { connect, mayVote, onBoard, view, rate, ratingOf, status, close, reopen };
 }

@@ -74,6 +74,15 @@ Everything one Front Office screen needs, for one player.
       "average": 3.25,           // null until they have voted or the vote has closed
       "last": 3 }]               // most recent past rating, or null
   },
+  "draftTimes": {               // when the owners can draft, or null: only owners and the board get it, once staff ask
+    "open": true, "at": null,   // at: the draft time staff picked
+    "days": ["2027-01-04"],     // the days asked about, as calendar days in each owner's own time zone
+    "from": 1001804, "length": 388,   // the half hours covered: the first one (since 1970) and how many
+    "hours": 2,                 // how long the draft takes
+    "me": "123",                // the owner this person is, or null for a board member who only looks
+    "owners": [{ "id": "123", "name": "OwnerErik", "team": "DC Phantoms", "teamId": "DCP", "color": "#6A2BE0", "free": "0110..." }],   // one 0 or 1 per half hour, or null before they answer
+    "best": [{ "at": 1767225600000, "until": 1767236400000, "free": 4, "missing": ["HammerHank"] }]   // up to 3
+  },
   "history": {                  // stats from an old Roblox account
     "aka": ["OldName"],         // old names already counted for this account
     "request": { "oldName": "OtherOld", "status": "pending", "at": 1767225600000 }   // "pending" | "declined", or null
@@ -120,6 +129,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `owner_apply` | `name`, `picks` (3 different team codes, best first), `owned` (`No`/`FBL`/`Other`/`Both`), `where`? (up to 100), `why` (up to 300), `roster`? (up to 300). The game filters the text first | anyone signed up as a player, while signups are open | Application to own a team, for staff only. Sending it again replaces it. `409 not_signed_up` without a player signup. |
 | `owner_withdraw` | | the player | Application taken back. The player signup stays. |
 | `rate` | `playerId`, `stars` (a number, 0 to 5 in half stars) | the Board of Directors and up, as Discord says | Their vote on a signed-up player. Sending it again changes it, until staff close the vote. Nobody can rate themselves. |
+| `draft_times` | `from`, `free` (as in `draftTimes`) | team owners, while staff are asking | The half hours they're free. Sending it again replaces it. `409 not_open` when staff aren't asking, `409 season_changed` if the days changed meanwhile. |
 | `claim_history` | `name` (the Roblox username), `oldName` (typed) | anyone | Asks staff to count an old account's stats, awards and titles for this one. Sending again replaces it. If the old account sends one naming the new account back, that confirms the request instead. |
 | `claim_withdraw` | | the player | Request taken back. |
 | `signup_withdraw` | | the player | Taken off the list, and any owner application with it. |
@@ -164,6 +174,7 @@ Made-up transactions sent to Discord, to see how they look and that the game rea
 - `/rate stars member|player` sets a player's star rating for the season (staff). Free agents show it in `freeAgents[].stars`.
 - `/history list|approve|decline|undo` decides requests to count an old account's history (staff). Approved links are applied when the feed is built, so `undo` puts everything back.
 - `/signups list|open|close|remove|owners|clear|undo-clear` runs season signups (staff). `clear` empties the current list after a confirm button, with or without the owner applications, and `undo-clear` puts back the last cleared one. Closing makes the list the draft pool. `owners` reads the applications to own a team.
+- `/draft-time open|status|close` asks the team owners when they can draft (staff).
 - `/star-votes status|close|reopen` runs the board's star vote (staff). Closing it makes each average, to the nearest half star, that player's rating for the season.
 - `/lft` and `/lfp` show a preview with a random background and post it in the channels named `#looking-for-team` and `#looking-for-players` (the bot needs View Channel, Send Messages, Embed Links and Attach Files there). Posts made in the hub go there too. Notes written in Discord haven't been through Roblox's text filter, so a Roblox place must filter every `note` before showing it. A post comes down by itself when the player joins a team.
 - `/trade-block add|remove|list` is the same trade block. Each player gets a post in the channel named `#trade-block` (same permissions as above), with a button that offers a trade for them. Its notes need Roblox's text filter too. Putting a player back on within a day changes their last post and sends no new one.

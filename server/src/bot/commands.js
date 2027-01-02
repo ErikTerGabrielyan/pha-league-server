@@ -644,6 +644,19 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('reopen').setDescription('Let the board vote again. Every vote is kept')),
 
   new SlashCommandBuilder()
+    .setName('draft-time')
+    .setDescription('Staff: ask the team owners when they can draft, and see the times they share')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('open').setDescription('Ask in the hub, or change the days. Answers are kept')
+      .addStringOption((o) => o.setName('first-day').setDescription('Like 2027-01-04. Default: today').setMaxLength(20))
+      .addIntegerOption((o) => o.setName('days').setDescription('How many days to ask about, up to 7 (default)').setMinValue(1).setMaxValue(7))
+      .addIntegerOption((o) => o.setName('hours').setDescription('How long the draft takes. Default: 2').setMinValue(1).setMaxValue(6)))
+    .addSubcommand((s) => s.setName('status').setDescription('Who has answered, and the best times so far'))
+    .addSubcommand((s) => s.setName('close').setDescription('Stop asking')
+      .addStringOption((o) => o.setName('time').setDescription('When the draft is, like 2027-01-09 8:00 pm Eastern. Owners see it in the hub').setMaxLength(30))),
+
+  new SlashCommandBuilder()
     .setName('lft')
     .setDescription('Free agents: post that you are looking for a team (once a week)')
     .setContexts(InteractionContextType.Guild)

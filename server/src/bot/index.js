@@ -29,6 +29,7 @@ import { createSeasonSchedule } from '../season-schedule.js';
 import { createReminders } from '../reminders.js';
 import { handleDevlog, handleDevlogButton, handleDevlogText } from './devlog.js';
 import { createSettings } from '../settings.js';
+import { handleDraftTime } from './draft-time-commands.js';
 import { handleStarVotes, mayRate } from './star-commands.js';
 import { createSignups } from '../signups.js';
 import { createHistory } from '../history.js';
@@ -263,7 +264,7 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, writers = null, stars = null, portal = null, block = null, analytics = null, play = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, writers = null, stars = null, draftTimes = null, portal = null, block = null, analytics = null, play = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   const guard = settings ? createChannelGuard({ settings, logger }) : null;
   const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
@@ -426,6 +427,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'delete-season' && seasonDelete) return await handleDeleteSeason(interaction, { seasonDelete });
       if (interaction.commandName === 'schedule' && seasonSchedule && BUILD_COMMANDS.includes(interaction.options.getSubcommand())) return await handleSeasonBuild(interaction, { seasonSchedule, league });
       if (interaction.commandName === 'star-votes' && stars) return await handleStarVotes(interaction, { stars, league });
+      if (interaction.commandName === 'draft-time' && draftTimes) return await handleDraftTime(interaction, { draftTimes });
       if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
       if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
@@ -484,7 +486,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, desk, writers, stars, portal, block, analytics, play, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, writers, stars, draftTimes, portal, block, analytics, play, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, logos, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
   if (office) wireFreeAgency(client, { office, league, linking, logger });

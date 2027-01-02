@@ -105,6 +105,9 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Empty the signup list and start over | `/signups clear`. It shows how many it covers and asks whether to clear the owner applications too |
 | Put back the list you cleared last | `/signups undo-clear` |
 | See how the board's star vote is going | `/star-votes status` |
+| Ask owners when they can draft | `/draft-time open`. They mark their free hours in the hub's Draft time tab |
+| See the times owners share | `/draft-time status` |
+| Tell owners when the draft is | `/draft-time close time:2027-01-09 8:00 pm` (Eastern) |
 | End the star vote | `/star-votes close` (see below) |
 | Close signups and draft from that list | `/signups close` |
 | Check requests to count an old Roblox account's stats | `/history list`, then `/history approve` or `/history decline` (add `old-name` if they named more than one) |
