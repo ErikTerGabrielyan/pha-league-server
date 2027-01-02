@@ -347,6 +347,9 @@ export function createLeague(db, opts = {}) {
     const t = await getTeam(team);
     const { number: season, cap } = await currentSeason();
 
+    // Somebody staff signed up without a Discord link is known by their signup.
+    if (!robloxUserId) robloxUserId = (await db('signups').whereRaw('lower(player_name) = ?', [keyOf(player)]).orderBy('updated_at', 'desc').first())?.roblox_user_id ?? null;
+
     return db.transaction(async (trx) => {
       // By ID too: they may have changed their username since they signed.
       const existing = await trx('roster').where({ season }).whereNull('left_at').where((q) => (robloxUserId ? q.where({ player_key: keyOf(player) }).orWhere({ roblox_user_id: String(robloxUserId) }) : q.where({ player_key: keyOf(player) }))).first();
