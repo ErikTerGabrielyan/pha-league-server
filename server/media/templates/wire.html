@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .pitch { display: none; }
+  #card { width: 1600px; background: #111; color: #fff; }
+  .top { background: #c8102e; padding: 26px 48px; display: flex; justify-content: space-between; font: 800 46px/1 "Barlow"; letter-spacing: 5px; text-transform: uppercase; }
+  .main { display: flex; align-items: center; gap: 52px; padding: 46px 48px; min-height: 400px; }
+  .nm { font: 900 150px/.92 "Shoulders"; text-transform: uppercase; overflow-wrap: anywhere; }
+  .ln { font: 700 56px/1.15 "Barlow"; margin-top: 16px; }
+  .more { background: #fff; color: #111; padding: 20px 48px; font: 800 38px/1 "Barlow"; text-transform: uppercase; letter-spacing: 2px; }
+</style></head>
+<body><div id="card"></div>
+<script src="lib.js"></script>
+<script>
+const d = window.__DATA__, E = FBL.esc, t = FBL.team(d, d.code);
+const size = d.player.length > 34 ? 72 : d.player.length > 18 ? 96 : d.player.length > 13 ? 120 : 150;
+document.getElementById("card").innerHTML = `
+  <div class="top"><span>The Wire</span><span>${E({ signing: "Signing", release: "Release", trade: "Trade" }[d.type])}</span></div>
+  <div class="main">${FBL.badge(t, 320)}<div style="flex:1;min-width:0"><div class="nm" style="font-size:${size}px">${E(d.player)}</div><div class="ln" style="color:${FBL.accent(t)}">${E(d.line)}</div></div></div>
+  ${d.more ? `<div class="more">Plus ${d.more} more move${d.more === 1 ? "" : "s"}</div>` : ""}`;
+FBL.ready();
+</script></body></html>

@@ -86,6 +86,7 @@ Add an experience secret named `fbl_game_key` holding the `GAME_API_KEY` value f
 | Post score graphics and recaps | `/posts on what:Score graphics and recaps channel:#...` |
 | Have the bot cover season games by itself | `/media on channel:#...` (then `/media status`) |
 | See what the media bot would post | `/media preview` |
+| Set up the beat writers (drafts wait for staff) | Give the bot **Manage Webhooks** in the news channel, then `/writers setup`, `/writers preview` and `/writers on` |
 | Choose the Game of the Week yourself (the bot picks one every Monday) | `/media feature` |
 | Post draft pick cards | `/posts on what:Draft pick cards channel:#transactions` |
 | Stop either one | `/posts off` |
