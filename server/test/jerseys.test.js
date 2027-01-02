@@ -85,6 +85,12 @@ test('no choice a team may make ends in two jerseys that look alike', () => {
   }
 });
 
+test('Phoenix may wear white at Kyoto, who stay in red, but not at home', () => {
+  assert.deepEqual(jerseysFor({ home: 'KYO', away: 'PHX', primetime: true, away_jersey: 'alternate' }), { home: 'alternate', away: 'alternate' });
+  assert.equal(whyNot({ home: 'KYO', away: 'PHX', primetime: true }, 'away', 'alternate'), null);
+  assert.match(whyNot({ home: 'PHX', away: 'EDM', primetime: true }, 'home', 'alternate'), /looks too much like/);
+});
+
 test('a built season is even, gives every team primetime, and says so in the draft', async () => {
   const m = await run(handleSeasonBuild, 'build', { start: '2027-02-05', nights: 'Fri 7pm 8pm, Sat 9pm', times_each: 2 });
   const d = await maker.current();

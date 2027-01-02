@@ -28,8 +28,8 @@ export function jerseysFor(g) {
   const clear = (j) => !looksAlike(g.home, j.home, g.away, j.away);
   const normal = { home: picks.home ?? 'home', away: picks.away ?? 'away' };
   if (clear(normal)) return normal;
-  const fits = (j) => ['home', 'away'].every((side) => hasKit(g[side], j[side]) && (!picks[side] || picks[side] === j[side]));
-  return INSTEAD.find((j) => fits(j) && clear(j)) ?? normal;
+  const kept = INSTEAD.map((j) => ({ home: picks.home ?? j.home, away: picks.away ?? j.away }));
+  return kept.find((j) => hasKit(g.home, j.home) && hasKit(g.away, j.away) && clear(j)) ?? normal;
 }
 
 /**
