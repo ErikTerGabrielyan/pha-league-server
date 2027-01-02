@@ -16,6 +16,7 @@ export class LeagueError extends Error {
 
 const n = (v) => (v === null || v === undefined ? v : Number(v));
 const keyOf = (name) => String(name ?? '').trim().toLowerCase();
+import { gamePer, rowPer, totalPer } from './per.js';
 const STAT_COLS = ['pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga'];
 const ROLES = ['P', 'HC', 'AHC'];
 
@@ -799,6 +800,7 @@ export function createLeague(db, opts = {}) {
       } else {
         team.push(tag({ name: r.player_name, pos: 'F', min: Number(r.min), pts: Number(r.pts), ast: Number(r.ast), sm: Number(r.sm), sa: Number(r.sa), tka: Number(r.tka), int: Number(r.int), to: Number(r.to) }));
       }
+      team.at(-1).per = gamePer(r); // from the whole line, so a keeper's takeaways count too
     }
     return out;
   }
@@ -1007,6 +1009,7 @@ export function createLeague(db, opts = {}) {
           let e = p.gk.find((x) => x.s === s && x.t === l.team);
           if (!e) p.gk.push((e = { s, t: l.team, sv: 0, ga: 0, ast: 0, w: 0, l: 0, min: 0, gp: 0 }));
           e.sv += Number(l.sv); e.ga += Number(l.ga); e.ast += Number(l.ast); e.min = round1(e.min + Number(l.min)); e.gp += 1;
+          for (const extra of ['tka', 'int', 'to']) e[extra] = (e[extra] ?? 0) + Number(l[extra]); // for PER
           const won = winnerOf(g);
           if (won) e[(won === 'home') === (l.team === g.home) ? 'w' : 'l'] += 1;
         } else {
@@ -1020,7 +1023,15 @@ export function createLeague(db, opts = {}) {
     }
 
     base.updatedAt = now();
-    return links ? withLinks(base) : base;
+    const out = links ? await withLinks(base) : base;
+    // PER on every season row, and each player's career PER (test seasons left out). null = not tracked or too few minutes.
+    const testSeasons = new Set(out.seasons.filter((x) => x.test).map((x) => Number(x.n)));
+    for (const p of out.players) {
+      for (const k of ['f', 'gk']) for (const r of p[k] ?? []) r.per = rowPer(r, k === 'gk');
+      const real = (k) => (p[k] ?? []).filter((r) => !testSeasons.has(Number(r.s)));
+      p.per = totalPer(real('f'), real('gk'));
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- teams (admin)

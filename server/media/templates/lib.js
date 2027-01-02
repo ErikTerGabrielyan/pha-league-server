@@ -68,17 +68,18 @@ const FBL = (() => {
   const pct = (m, a) => (a ? Math.round((m / a) * 100) : 0);
   const sv = (s, ga) => (s + ga ? (s / (s + ga)) : 0);
 
-  // FBL PER and game rating, fitted on Test Season 0 (24 games) so the average player scores 15, keepers and fielders alike.
-  // value(): one game's worth. PER is that per 20 minutes; the game rating gives partial credit for short shifts.
+  // FBL PER and game rating (same weights as server/src/per.js; see docs/PER.md). Assists, takeaways and interceptions
+  // count the same. PER is 0.85 x value per 20 minutes (average about 13), bent toward 30 above 20; the game rating gives partial credit for short shifts.
   function value(p) {
     const miss = Math.max(0, (p.sa || 0) - (p.sm || 0));
-    return 2.7 * (p.pts || 0) + 1.9 * (p.ast || 0) + 1.6 * (p.tka || 0) + 1.6 * (p.int || 0) - 1.6 * (p.to || 0) - 0.8 * miss
-      + 2.75 * (p.sv || 0) - 1.65 * (p.ga || 0);
+    return 2.7 * (p.pts || 0) + 1.6 * ((p.ast || 0) + (p.tka || 0) + (p.int || 0)) - 1.6 * (p.to || 0) - 0.8 * miss
+      + 2.5 * (p.sv || 0) - 1.5 * (p.ga || 0);
   }
-  const per = (p) => (value(p) * 20) / Math.max(p.min || 20, 8);
+  const soften = (x) => (x <= 20 ? x : 20 + 10 * (1 - Math.exp(-(x - 20) / 10)));
+  const per = (p) => soften((0.85 * value(p) * 20) / Math.max(p.min || 20, 8));
   const rating = (p) => value(p) * Math.sqrt(20 / Math.max(p.min || 20, 5));
   // Grades by where a game sits among all FBL games: A+ is the top 3%, A the next 7%, A- the next 10% (see docs/PER.md).
-  const SCALE = [[39, "A+"], [31, "A"], [24, "A-"], [19, "B+"], [15, "B"], [11, "B-"], [8, "C+"], [4, "C"], [1, "C-"], [-4, "D"], [-1e9, "F"]];
+  const SCALE = [[37, "A+"], [29, "A"], [23, "A-"], [18, "B+"], [15, "B"], [11, "B-"], [8, "C+"], [4, "C"], [1, "C-"], [-4, "D"], [-1e9, "F"]];
   const grade = (p) => SCALE.find(([t]) => rating(p) >= t)[1];
   const gradeColor = (g) => g.startsWith("A") ? "var(--volt)" : g.startsWith("B") ? "#6fd3ff" : g.startsWith("C") ? "#ffb547" : "var(--loss)";
 

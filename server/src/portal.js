@@ -4,6 +4,7 @@
 // Discord and the card in the hub always say the same.
 //
 // Every change fires a 'portal' event on the office: posted, closed, interest. The bot listens (bot/portal-commands.js).
+import { totalPer } from './per.js';
 import { LeagueError, teamRecords } from './league.js';
 import { fmtTime } from './office.js';
 import { BACKUPS, POSITIONS } from './signups.js';
@@ -66,9 +67,12 @@ export function statCard(page, { show, goalie, currentSeason }) {
     return { title: SHOWS.awards, side: plural(page.seasons, 'season'), cells: [], lines: rows, honors: '', trophies };
   }
 
-  const cells = (o, kept) => (kept
-    ? [[num(o.gp), 'Games'], [num(o.sv), 'Saves'], [o.svp === null || o.svp === undefined ? '-' : `${Math.round(o.svp)}%`, 'Save %'], [num(o.w), 'Wins'], [num(o.ast), 'Assists']]
-    : [[num(o.gp), 'Games'], [num(o.pts), 'Points'], [num(o.ast), 'Assists'], [num(o.tka), 'Takeaways'], [num(o.int), 'Interceptions']]);
+  const cells = (o, kept) => [
+    ...(kept
+      ? [[num(o.gp), 'Games'], [num(o.sv), 'Saves'], [o.svp === null || o.svp === undefined ? '-' : `${Math.round(o.svp)}%`, 'Save %'], [num(o.w), 'Wins'], [num(o.ast), 'Assists']]
+      : [[num(o.gp), 'Games'], [num(o.pts), 'Points'], [num(o.ast), 'Assists'], [num(o.tka), 'Takeaways'], [num(o.int), 'Interceptions']]),
+    ...(o.per === null || o.per === undefined ? [] : [[o.per.toFixed(1), 'PER']]), // src/per.js; left off when not tracked
+  ];
   // A player can be traded in a season: their lines for it count as one.
   const bySeason = (part, kept) => {
     const keys = kept ? ['gp', 'sv', 'ga', 'w', 'ast'] : ['gp', 'pts', 'ast', 'tka', 'int'];
@@ -76,6 +80,7 @@ export function statCard(page, { show, goalie, currentSeason }) {
     for (const r of part.seasons) all.set(r.n, [...(all.get(r.n) ?? []), r]);
     return [...all].map(([n, rows]) => {
       const o = addUp(rows, keys);
+      o.per = kept ? totalPer([], rows).gk : totalPer(rows, []).f;
       const faced = (o.sv ?? 0) + (o.ga ?? 0);
       return { n, label: rows[0].season, test: rows[0].test, ...o, svp: kept && faced ? (o.sv / faced) * 100 : null };
     });

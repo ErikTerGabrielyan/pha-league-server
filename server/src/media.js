@@ -255,7 +255,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const best = new Map();
     for (const p of merged.values()) {
       // A keeper for this card if goalkeeping was most of the game's value (some players split a game between both).
-      p.pos = !p.field || 2.75 * p.sv - 1.65 * p.ga > 2.7 * p.pts + 1.9 * p.ast + 1.6 * (p.tka + p.int) - 0.8 * Math.max(0, p.sa - p.sm) ? 'GK' : 'F';
+      p.pos = !p.field || 2.5 * p.sv - 1.5 * p.ga > 2.7 * p.pts + 1.6 * (p.ast + p.tka + p.int) - 0.8 * Math.max(0, p.sa - p.sm) ? 'GK' : 'F';
       const s = score(p);
       const prev = best.get(p.name.toLowerCase());
       if (!prev || s > prev.s) best.set(p.name.toLowerCase(), { p, s });
@@ -760,7 +760,7 @@ function safeJson(s, dflt) {
 /** One game's rating, the same formula as FBL.rating in media/templates/lib.js. */
 function gameRating(p) {
   const miss = Math.max(0, (p.sa || 0) - (p.sm || 0));
-  const v = 2.7 * p.pts + 1.9 * p.ast + 1.6 * p.tka + 1.6 * p.int - 1.6 * p.to - 0.8 * miss + 2.75 * p.sv - 1.65 * p.ga;
+  const v = 2.7 * p.pts + 1.6 * (p.ast + p.tka + p.int) - 1.6 * p.to - 0.8 * miss + 2.5 * p.sv - 1.5 * p.ga;
   return v * Math.sqrt(20 / Math.max(p.min || 20, 5));
 }
 const ET = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });

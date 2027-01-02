@@ -5,6 +5,7 @@
 // own, but never count toward a career.
 import { LeagueError } from './league.js';
 import { buildProfiles } from './profiles.js';
+import { rowPer, totalPer } from './per.js';
 
 const key = (s) => String(s ?? '').trim().toLowerCase();
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -20,6 +21,7 @@ export const LEADERS = [
   { key: 'int', from: 'f' },
   { key: 'sv', from: 'gk' },
   { key: 'svp', from: 'gk' },
+  { key: 'per', from: 'all' }, // field and goal together; 40 minutes in a season, 200 all-time (src/per.js)
 ];
 
 /** Adds rows up. A stat missing from every row stays null. `per` holds each stat's average over games where it was tracked. */
@@ -157,12 +159,14 @@ export function createStats({ league, now = () => Date.now() }) {
     return LEADERS.map(({ key: k, from }) => {
       const keys = from === 'gk' ? GOAL : FIELD;
       const rows = [];
+      const pick = (list) => list.filter((r) => (s === 'all' ? b.counts(r.s) : Number(r.s) === s));
       for (const p of b.people.values()) {
-        const mine = p[from].filter((r) => (s === 'all' ? b.counts(r.s) : Number(r.s) === s));
+        const mine = from === 'all' ? [...pick(p.f), ...pick(p.gk)] : pick(p[from]);
         if (!mine.length) continue;
         const o = addUp(mine, keys);
         let value;
-        if (k === 'svp') value = n(o.sv) + n(o.ga) >= (s === 'all' ? 200 : 25) ? savePct(o) : null;
+        if (k === 'per') value = totalPer(pick(p.f), pick(p.gk), { minMinutes: s === 'all' ? 200 : 40 }).all; // a rate already: per-game makes no difference
+        else if (k === 'svp') value = n(o.sv) + n(o.ga) >= (s === 'all' ? 200 : 25) ? savePct(o) : null;
         else if (per) value = o.per[k] && o.per[k].games >= (s === 'all' ? 10 : 3) ? round1(o.per[k].avg) : null;
         else value = o[k];
         if (value > 0) rows.push({ name: p.name, id: idOf(p), team: teamOf(mine, b.newest), value });
@@ -243,13 +247,13 @@ export function createStats({ league, now = () => Date.now() }) {
       const o = Object.fromEntries(keys.map((k) => [k, r[k] ?? null]));
       if (goal) o.svp = savePct(o);
       else o.shp = o.fgm !== null && o.fga ? round1((o.fgm / o.fga) * 100) : null;
-      return { n: Number(r.s), season: label(b, r.s), test: !b.counts(r.s), team: r.t, ...o, ...(r.as && key(r.as) !== key(p.name) ? { as: r.as } : {}) };
+      return { n: Number(r.s), season: label(b, r.s), test: !b.counts(r.s), team: r.t, ...o, per: rowPer(r, goal), ...(r.as && key(r.as) !== key(p.name) ? { as: r.as } : {}) };
     };
     const part = (rows, keys, goal) => {
       const list = [...rows].sort((x, y) => b.newest(Number(x.s), Number(y.s)));
       const real = list.filter((r) => b.counts(r.s));
       const total = addUp(real, keys);
-      delete total.per;
+      total.per = goal ? totalPer([], real).gk : totalPer(real, []).f;
       if (goal) total.svp = savePct(total);
       else {
         // Shots have only been tracked lately, so the share counts the seasons that have both.
@@ -276,6 +280,8 @@ export function createStats({ league, now = () => Date.now() }) {
       team: teamOf([...p.f, ...p.gk], b.newest),
       plays: prof.plays,
       seasons: counted.size,
+      // One PER for the player, field and goal together, over the seasons that count. null under 40 minutes tracked.
+      per: totalPer(p.f.filter((r) => b.counts(r.s)), p.gk.filter((r) => b.counts(r.s))).all,
       hof: inHof ? { class: inHof.class || null } : null,
       ranks: prof.ranks,
       teams: looks(b, [...[...p.f, ...p.gk].map((r) => r.t), ...[...titles, ...awards].map((x) => x.code)]),
