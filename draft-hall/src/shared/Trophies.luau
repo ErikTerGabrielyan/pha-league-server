@@ -10,22 +10,22 @@ export type Won = { award: string, short: string, n: number, seasons: { string }
 
 -- Most important first: the big screen has room for three or four. { the award's name in the league's history, short name, image ID }
 Trophies.List = {
-	{ "Champion", "Champion", 0 },
-	{ "Most Valuable Player", "MVP", 0 },
-	{ "Finals MVP", "Finals MVP", 0 },
-	{ "Hall of Fame", "Hall of Fame", 0 },
-	{ "Owner of the Year", "Owner of the Year", 0 },
-	{ "Offensive Player of the Year", "Offensive Player", 0 },
-	{ "Defensive Player of the Year", "Defensive Player", 0 },
-	{ "Goalkeeper of the Year", "Goalkeeper", 0 },
-	{ "All-Star", "All-Star", 0 },
-	{ "Rookie of the Year", "Rookie of the Year", 0 },
-	{ "Mr. Do It All", "Mr. Do It All", 0 },
-	{ "Most Improved Player", "Most Improved", 0 },
-	{ "4th Man of the Year", "4th Man", 0 },
-	{ "Calvitronic Award", "Calvitronic", 0 },
-	{ "OddPegasus Award", "OddPegasus", 0 },
-	{ "Goodest Official", "Goodest Official", 0 },
+	{ "Champion", "Champion", 104085245423042 },
+	{ "Most Valuable Player", "MVP", 110526242556833 },
+	{ "Finals MVP", "Finals MVP", 122556902167911 },
+	{ "Hall of Fame", "Hall of Fame", 103185947348528 },
+	{ "Owner of the Year", "Owner of the Year", 81777367809782 },
+	{ "Offensive Player of the Year", "Offensive Player", 120923351802625 },
+	{ "Defensive Player of the Year", "Defensive Player", 98362200993097 },
+	{ "Goalkeeper of the Year", "Goalkeeper", 99004683413061 },
+	{ "All-Star", "All-Star", 103759828498056 },
+	{ "Rookie of the Year", "Rookie of the Year", 90554824099620 },
+	{ "Mr. Do It All", "Mr. Do It All", 103603434544030 },
+	{ "Most Improved Player", "Most Improved", 73629048961357 },
+	{ "4th Man of the Year", "4th Man", 128171711484695 },
+	{ "Calvitronic Award", "Calvitronic", 118460070837035 },
+	{ "OddPegasus Award", "OddPegasus", 82860269470303 },
+	{ "Goodest Official", "Goodest Official", 102641505322674 },
 } :: { { any } }
 
 -- What somebody has won, most important first. Seasons run from the oldest to the newest.
