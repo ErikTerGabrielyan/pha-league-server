@@ -4,7 +4,7 @@ A draft night place for Roblox: a hall with a 182-stud main screen, 2,100 seats 
 
 ## Open it
 
-Open `FBL Draft Hall.rbxl` in Studio and press Play. In Studio everyone is an admin. Press **P** or **Draft controls** for the panel, and **Big screen** to fill your view with the main screen.
+Open `FBL Draft Hall.rbxl` in Studio and press Play. In Studio everyone is an admin. Press **P** or **Draft controls** for the panel, and **Screens** for a clear view of the big screens.
 
 To put it in another place, insert `FBL Draft Hall.rbxm`. It has three pieces. Move each to the service in its name, then rename all three to `DraftHall`.
 
@@ -16,6 +16,7 @@ It follows FBL's first draft and awards hall, only much larger. Players arrive o
 
 - **The Hall of Fame** has a stand for each of the league's 24 members, in the jersey of the team they went in with, holding the ball. The list is `ServerScriptService.DraftHall.Data.HallOfFame`. Their titles, awards and numbers come from the all-time stats.
 - **Five screens**: the main one and four side screens. Each has its own view, set in `Config.Screen` or live on the admin panel's Screen tab.
+- **Screens** is a button for everyone: a still view of all five, then tap one (or its name) to fill the picture with it, and **Back to the hall** to return to your character. Windows stay open over it, so an owner can still make a pick. It's the `ScreenView` module.
 - **Take a seat** puts anyone without a team section in a good free seat, so nobody has to do the whole walk. Owners, coaches and players have "Go to your section".
 
 - **The player list** puts everyone on their FBL team in its color, with their role: Owner, Head coach, Coach, Player, or Pick 7 for someone just drafted. Players still in the draft are under Free agents and everyone else is the Crowd. It follows the league server, changes as soon as a pick is revealed, and goes back if the pick is undone (`ServerScriptService.DraftHall.Roles`). Discord team roles come from the league server, for picks made in live mode.
@@ -73,7 +74,7 @@ An admin runs it from the panel's Lottery tab, before the draft starts.
 4. The rest is automatic: the lights go down, the ball comes apart, and they pull out a long roll of paper. They stretch it out, the pick first, then the team's name, then its jersey, and hold it over their head. Only then does the same banner roll out across the big screen, and the team and pick are read out loud. The banner is set down in its place at the back of the stage. The same person goes again until you choose someone else.
 5. After the last ball, the draft order is set. The snake setting turns it around every other round, as usual.
 
-Anyone in the crowd can press **Watch the bowl** for a close-up. Someone who waits too long gets a ball taken for them, someone who leaves or passes hands the turn back to you, and **Draw the rest by itself** finishes it with nobody at the bowl. Which team is in which ball stays on the server until its paper unrolls. The banner's design is in the `LotteryBanner` module.
+Anyone in the crowd can press **Watch the bowl** for a close-up. The paper opens in front of their face, over the rim of the bowl, and goes up over their head, whatever size their avatar is; somebody small gets a box to stand on. Someone who waits too long gets a ball taken for them, someone who leaves or passes hands the turn back to you, and **Draw the rest by itself** finishes it with nobody at the bowl. Which team is in which ball stays on the server until its paper unrolls. The banner's design is in the `LotteryBanner` module.
 
 `Draft.Lottery` in Config has the timings, the voice, and whether the first ball is pick 1 or the last pick (also a button on the tab).
 

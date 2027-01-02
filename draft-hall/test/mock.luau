@@ -341,6 +341,23 @@ function Mock.solve(m)
 		j.Part1.CFrame = j.Part0.CFrame * j.C0 * j.Transform * j.C1:Inverse()
 	end
 end
+-- The same for a whole body of either kind, from the root part out.
+function Mock.pose(m)
+	local placed, left = { [m.HumanoidRootPart] = true }, {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("Motor6D") then table.insert(left, d) end
+	end
+	for _ = 1, 12 do
+		for i = #left, 1, -1 do
+			local j = left[i]
+			if placed[j.Part0] then
+				j.Part1.CFrame = j.Part0.CFrame * j.C0 * (j.Transform or roblox.CFrame.new()) * j.C1:Inverse()
+				placed[j.Part1] = true
+				table.remove(left, i)
+			end
+		end
+	end
+end
 function modelMethods:ScaleTo(s)
 	local at = pivot(self)
 	for _, d in self:GetDescendants() do
@@ -609,6 +626,12 @@ function Mock.side(place: any, options: any)
 	D(workspace).extra.GetServerTimeNow = function() return Mock.time end
 	local camera = side.new("Camera")
 	D(camera).extra.ViewportSize = roblox.Vector2.new(1920, 1080)
+	D(camera).extra.ScreenPointToRay = function(_, x, y)
+		local v = camera.ViewportSize
+		local tall = math.tan(math.rad(camera.FieldOfView) / 2)
+		local at = camera.CFrame
+		return { Origin = at.Position, Direction = at:VectorToWorldSpace(roblox.Vector3.new((x / v.X * 2 - 1) * tall * v.X / v.Y, (1 - y / v.Y * 2) * tall, -1).Unit) }
+	end
 	local resized = signal()
 	D(camera).extra.GetPropertyChangedSignal = function() return resized end
 	side.view = { 1920, 1080 }

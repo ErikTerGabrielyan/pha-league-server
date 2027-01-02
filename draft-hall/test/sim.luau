@@ -520,6 +520,200 @@ do
 	check(w.act(erik, "lotteryStop") and lot() == nil and w.screen.main == "order", "put away")
 	bowls()
 	w.frames(3)
+
+	-- Anyone can be picked, so the paper has to clear the bowl for every kind of body.
+	check(w.act(erik, "lotteryStart"), "once more")
+	bowls()
+	local V3, CF, Rig = roblox.Vector3, roblox.CFrame, roblox.Enum.HumanoidRigType
+	press(ec.gui.DraftHud.Bar, "Watch the bowl")
+	local usual, usualSeen = fan.Character, seen.Character
+	for _, shape in {
+		{ name = "R6", rig = Rig.R6, size = 1, head = 1 }, { name = "R15", rig = Rig.R15, size = 1, head = 1 }, { name = "small", rig = Rig.R15, size = 0.5, head = 1 },
+		{ name = "tall", rig = Rig.R15, size = 1.5, head = 1 }, { name = "big head", rig = Rig.R15, size = 0.8, head = 2.2 },
+	} do
+		for _, x in { { fan, w.server }, { seen, ec } } do
+			local m
+			Mock.task.spawn(function() m = x[2].game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(nil, shape.rig) end)
+			Mock.advance(0.3)
+			for _, d in m:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.Size *= if d.Name == "Head" then shape.size * shape.head else shape.size
+				elseif d:IsA("Motor6D") then
+					d.Transform = CF.new()
+					d.C0 = CF.new(d.C0.Position * shape.size) * d.C0.Rotation
+					d.C1 = CF.new(d.C1.Position * (if d.Name == "Neck" then shape.size * shape.head else shape.size)) * d.C1.Rotation
+				end
+			end
+			local human = m:FindFirstChildOfClass("Humanoid")
+			human.RigType, human.HipHeight = shape.rig, 2 * shape.size
+			x[1].Character.Parent = nil
+			m.Parent = x[2].workspace
+			x[1].Character = m
+		end
+		check(w.act(erik, "lotteryChoose", FAN), `{shape.name}: chosen`)
+		untilStep("ready")
+		Mock.advance(0.3)
+		local root, spot = fan.Character.HumanoidRootPart, hall.LotterySet.Stand
+		seen.Character.HumanoidRootPart.CFrame = root.CFrame
+		local box = hall.LotterySet:FindFirstChild("StandBox")
+		check((box ~= nil) == (shape.size < 1), `{shape.name}: a box to stand on only if they need it`)
+		local feet = root.Position.Y - (if shape.rig == Rig.R6 then 3 else 3 * shape.size)
+		local top = if box then box.Position.Y + box.Size.Y / 2 else spot.Position.Y + spot.Size.Y / 2
+		check(math.abs(feet - top) < 0.01, `{shape.name}: and their feet are on it ({feet - top})`)
+		if box then
+			local shown = box:Clone()
+			shown.Parent = ec.workspace.DraftHall.LotterySet
+		end
+		check(w.act(fan, "lotteryEyes"), "eyes closed")
+		w.frames(30)
+		check(w.act(fan, "lotteryGrab", lot().balls[1]), "a ball")
+		untilStep("open")
+		local middle = ec.workspace.DraftHall.LotterySet.Bowl.Position
+		local edge, lowest, widest, hands = middle.Y + 1.58 + 0.16, math.huge, 0, 0
+		local wide, held = false, false
+		for _ = 1, 400 do
+			w.frames(1)
+			if lot().step == "down" then break end
+			if (lot().step == "unroll" or lot().step == "show") and not ec.workspace.LotteryShow:FindFirstChild("Banner") then continue end
+			for _, d in ec.workspace.LotteryShow:GetChildren() do
+				if not d:IsA("BasePart") then continue end
+				local paper = d.Name == "Banner" and lot().step ~= "ready" and (d.Position - middle).Magnitude < 9
+				local near = math.abs(d.Position.X - middle.X) < 9 and math.abs(d.Position.Z - middle.Z) < 6
+				if paper or near and d.Transparency < 1 and (d.Name == "BannerCurl" or d.Name == "Roll") then
+					local half = V3.new(math.abs(d.CFrame.RightVector.Y) * d.Size.X + math.abs(d.CFrame.UpVector.Y) * d.Size.Y + math.abs(d.CFrame.LookVector.Y) * d.Size.Z, 0, 0).X / 2
+					lowest = math.min(lowest, d.Position.Y - half - edge)
+				elseif (d.Name == "Half" or d.Name == "Ribbon") and d.Transparency < 1 and d.Position.Y < edge and d.Position.Y > middle.Y - 1.6 then
+					-- What they let go of falls past the glass, not through it.
+					check(math.sqrt((d.Position.X - middle.X) ^ 2 + (d.Position.Z - middle.Z) ^ 2) > 2.4, `{shape.name}: the {d.Name} falls clear of the bowl`)
+				end
+			end
+			local p = w.server.workspace:GetServerTimeNow() - lot().at
+			if lot().step == "unroll" and not wide and p > 1.9 then
+				wide = true
+				for _ = 1, 4 do
+					Mock.pose(seen.Character)
+					w.frames(1)
+				end
+				Mock.pose(seen.Character)
+				stage(`body-{shape.name}-unroll`, seen.Character)
+				snap(ec, `body-{shape.name}-unroll`)
+			elseif lot().step == "show" and not held and p > 0.5 then
+				held = true
+				for _ = 1, 5 do -- each joint follows the one before it
+					Mock.pose(seen.Character)
+					w.frames(1)
+				end
+				Mock.pose(seen.Character)
+				stage(`body-{shape.name}-show`, seen.Character)
+				snap(ec, `body-{shape.name}-show`)
+				local sheet
+				for _, d in ec.workspace.LotteryShow:GetChildren() do -- not the ones already on their stands
+					if d.Name == "Banner" and (not sheet or d.Position.Z > sheet.Position.Z) then sheet = d end
+				end
+				local r6 = seen.Character:FindFirstChild("Right Arm")
+				local hand = if r6 then (r6.CFrame * CF.new(0, -1, 0)).Position else seen.Character.RightHand.Position
+				hands = sheet.Position.Y - 1.5 - hand.Y
+				w.frames(40)
+				local camera = ec.workspace.CurrentCamera
+				for _, x in { -0.5, 0.5 } do
+					for _, y in { -0.5, 0.5 } do
+						local at = camera.CFrame:PointToObjectSpace((sheet.CFrame * CF.new(x * sheet.Size.X, y * 3, 0)).Position)
+						local tall = math.tan(math.rad(camera.FieldOfView) / 2) * -at.Z
+						check(at.Z < 0 and math.abs(at.Y) < tall and math.abs(at.X) < tall * 16 / 9, `{shape.name}: the close-up shows the whole banner`)
+					end
+				end
+				check(math.abs(hands) < 0.75 and sheet.Position.Z - hand.Z < 1.2 and sheet.Position.Z > hand.Z + (if r6 then r6.Size.Z else seen.Character.RightHand.Size.Z) * 0.3, `{shape.name}: the hands are at its bottom edge ({hands}, {hand.Z - sheet.Position.Z}, arm {ec.require(ec.game:GetService("ReplicatedStorage").DraftHall.Pose).build(seen.Character).arm})`)
+				local head = seen.Character.Head
+				check(sheet.Position.Y - 1.5 > head.Position.Y or sheet.Position.Z - head.Position.Z > head.Size.Z / 2 + 0.1, `{shape.name}: over or in front of the head, never through it`)
+			end
+		end
+		check(wide and held and lowest > 0.25, `{shape.name}: the paper stays over the rim the whole time ({lowest})`)
+		clean(shape.name)
+		untilStep("ready")
+		check(w.act(fan, "lotteryPass") and not hall.LotterySet:FindFirstChild("StandBox"), `{shape.name}: the box goes with them`)
+		if box then
+			ec.workspace.DraftHall.LotterySet.StandBox:Destroy()
+		end
+	end
+	press(ec.gui.DraftHud.Bar, "Watch the bowl")
+	fan.Character.Parent, seen.Character.Parent = nil, nil
+	fan.Character, seen.Character = usual, usualSeen
+	usual.Parent, usualSeen.Parent = w.server.workspace, ec.workspace
+
+	-- The Screens button: all of them at once, or one up close, without anything in the way of the lottery or the draft.
+	do
+		local camera, hud = oc.workspace.CurrentCamera, oc.gui.DraftHud
+		local function shows(part) -- how much of the picture is left around it, in pixels: left and right, top, bottom
+			local v, tall = camera.ViewportSize, math.tan(math.rad(camera.FieldOfView) / 2)
+			local side, top, bottom = math.huge, math.huge, math.huge
+			for _, x in { -0.5, 0.5 } do
+				for _, y in { -0.5, 0.5 } do
+					local at = camera.CFrame:PointToObjectSpace((part.CFrame * CF.new(part.Size.X * x, part.Size.Y * y, 0)).Position)
+					local px, py = at.X / -at.Z / (tall * v.X / v.Y), at.Y / -at.Z / tall
+					side = math.min(side, (1 - math.abs(px)) * v.X / 2)
+					top, bottom = math.min(top, (1 - py) * v.Y / 2), math.min(bottom, (1 + py) * v.Y / 2)
+				end
+			end
+			return side, top, bottom
+		end
+		local all = oc.workspace.DraftHall.Screens
+		local was = camera.FieldOfView
+		press(hud.Bar, "Screens")
+		for _, size in { { 1920, 1080 }, { 844, 390 }, { 1024, 768 } } do
+			oc.resize(size[1], size[2])
+			w.frames(20)
+			check(camera.CameraType.Name == "Scriptable", "the camera is on the screens")
+			for _, name in { "FarLeft", "Left", "Main", "Right", "FarRight" } do
+				local side, top, bottom = shows(all[name])
+				check(side > 0 and top >= 49 and bottom >= 103, `{size[1]}: the whole {name} screen is in the picture, clear of the buttons ({side}, {top}, {bottom})`)
+			end
+		end
+		local still = camera.CFrame
+		w.frames(30)
+		check((camera.CFrame.Position - still.Position).Magnitude < 0.001, "and it holds still")
+		for _, x in { { "Main", "Main" }, { "Far left", "FarLeft" }, { "Right", "Right" } } do
+			press(hud.ScreenView.Picks, x[1])
+			w.frames(20)
+			local side, top, bottom = shows(all[x[2]])
+			check(side > 0 and top >= 49 and bottom >= 103 and math.min(side, top - 50, bottom - 104) < 25 and camera.CFrame.LookVector:Dot(all[x[2]].CFrame.LookVector) > 0.999, `{x[1]} fills the picture, straight on ({side}, {top}, {bottom})`)
+		end
+		local tap = function(x, y) hud.ScreenView.Activated:fire({ Position = V3.new(x, y, 0) }) w.frames(20) end
+		tap(500, 300)
+		check(hud.ScreenView.Picks.All.BackgroundColor3 ~= hud.ScreenView.Picks.Main.BackgroundColor3 and select(1, shows(all.FarLeft)) > 0, "a tap goes back to all of them")
+		tap(512, 340)
+		check((camera.CFrame.Position - all.Main.Position).Magnitude < 200 and math.abs(camera.CFrame.Position.X) < 0.1, "and a tap on one zooms in")
+		oc.resize(390, 844)
+		press(hud.ScreenView.Picks, "All screens")
+		w.frames(20)
+		check(camera.CFrame.Position.Z < 201 and select(1, shows(all.Main)) > 0, "a phone held upright stays inside the building and still shows the main one")
+		oc.resize(1920, 1080)
+		camera.CameraType = roblox.Enum.CameraType.Custom -- what Roblox does after a respawn
+		w.frames(1)
+		check(camera.CameraType.Name == "Scriptable", "a respawn doesn't end it")
+		press(hud.Bar, "Watch the bowl")
+		w.frames(3)
+		check(not hud:FindFirstChild("ScreenView") and camera.CameraType.Name == "Scriptable", "watching the bowl takes over")
+		press(hud.Bar, "Screens")
+		w.frames(20)
+		check(hud:FindFirstChild("ScreenView") and select(1, shows(all.FarLeft)) > 0, "and the other way round")
+		check(w.act(erik, "lotteryChoose", OWNER), "called up to the bowl")
+		w.frames(5)
+		check(not hud:FindFirstChild("ScreenView") and hud:FindFirstChild("LotteryHands"), "being picked for the lottery closes it")
+		press(hud.Bar, "Screens")
+		w.frames(2)
+		check(not hud:FindFirstChild("ScreenView"), "and it stays shut until they're done")
+		check(w.act(owner, "lotteryPass"), "pass")
+		w.frames(5)
+		check(camera.CameraType.Name == "Custom", "then their camera is their own again")
+		press(hud.Bar, "Screens")
+		w.frames(5)
+		press(hud.Bar, "Back to the hall")
+		w.frames(2)
+		check(not hud:FindFirstChild("ScreenView") and camera.CameraType.Name == "Custom" and camera.FieldOfView == was, "and the button goes back to their character")
+	end
+	check(w.act(erik, "lotteryStop"), "put away again")
+	bowls()
+	w.frames(3)
 	w.act(erik, "lotteryFirst", false)
 	local after = 0
 	for _, g in fc.gui:GetChildren() do
@@ -557,6 +751,9 @@ local first = w.prospects[1]
 w.frames(20)
 check(texts(room):find("ACCOLADES") and texts(room):find("HALL OF FAME"), "the owner sees the best player's history")
 snap(oc, "room")
+press(oc.gui.DraftHud.Bar, "Screens")
+w.frames(20)
+check(room.Visible and room.ZIndex > oc.gui.DraftHud.ScreenView.ZIndex and oc.workspace.CurrentCamera.CameraType.Name == "Scriptable", "the draft room stays in front of the screen view")
 press(room, "DRAFT PLAYER")
 w.frames(2)
 snap(oc, "room-confirm")
@@ -582,7 +779,8 @@ local function watch(frames)
 		through = through or (math.abs(off.X) < 3.5 and math.abs(off.Z) < 2.4)
 	end
 end
-press(room, "YES, DRAFT THEM")
+press(room, "YES, DRAFT THEM") -- with the screen view still open
+press(oc.gui.DraftHud.Bar, "Back to the hall")
 w.frames(4)
 w.frames(10)
 check(owner:GetAttribute("DraftPhoto"), "their draft room stays shut until the photo is done, even with the next pick")

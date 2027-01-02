@@ -51,6 +51,52 @@ function Pose.arms(model: Model, right: Vector3, rightWay: Vector3?, leftWay: Ve
 	end
 end
 
+-- A chain of joints from the root part, at rest: where the last part is, from the root.
+local function rest(model: Model, chain: { { string } }): CFrame?
+	local at = CFrame.identity
+	for _, x in chain do
+		local j = Pose.joint(model, x[1], x[2])
+		if not j then
+			return nil
+		end
+		at = at * j.c0 * j.c1:Inverse()
+	end
+	return at
+end
+
+-- How big somebody is standing still, in studs from the middle of their root part. Roblox avatars come in very different
+-- sizes, and this doesn't move with their animations.
+-- head: the top of it. deep: from the middle of the head to the face. shoulder: how high, and wide: how far out. arm: how long.
+-- thick: from the middle of the hand to its front. off: how far the middle of the arm is from the shoulder joint, sideways.
+function Pose.build(model: Model): { head: number, deep: number, shoulder: number, wide: number, arm: number, off: number, thick: number }
+	local b = { head = 2.1, deep = 0.6, shoulder = 0.5, wide = 1, arm = 1.5, off = 0.5, thick = 0.5 } -- an R6 body
+	local head = model:FindFirstChild("Head") :: BasePart?
+	local r15 = model:FindFirstChild("UpperTorso") ~= nil
+	local torso = if r15 then { { "LowerTorso", "Root" }, { "UpperTorso", "Waist" } } else { { "HumanoidRootPart", "RootJoint" } }
+	local neck = table.clone(torso)
+	table.insert(neck, if r15 then { "Head", "Neck" } else { "Torso", "Neck" })
+	local at = rest(model, neck)
+	if head and at then
+		b.head, b.deep = at.Y + head.Size.Y / 2, head.Size.Z / 2
+	end
+	local trunk = rest(model, torso)
+	local s = Pose.joint(model, "RightUpperArm", "RightShoulder") or Pose.joint(model, "Torso", "Right Shoulder")
+	if trunk and s then
+		local from = (trunk * s.c0).Position
+		b.shoulder, b.wide, b.off = from.Y, math.abs(from.X), math.abs(s.c1.X)
+		local elbow, wrist = Pose.joint(model, "RightLowerArm", "RightElbow"), Pose.joint(model, "RightHand", "RightWrist")
+		local hand, arm = model:FindFirstChild("RightHand") :: BasePart?, model:FindFirstChild("Right Arm") :: BasePart?
+		if elbow and wrist and hand then
+			b.arm = math.abs(s.c1.Y - elbow.c0.Y) + math.abs(elbow.c1.Y - wrist.c0.Y) + math.abs(wrist.c1.Y) + hand.Size.Y / 2
+			b.thick = hand.Size.Z / 2
+		elseif arm then
+			b.arm = s.c1.Y + arm.Size.Y / 2
+			b.thick = arm.Size.Z / 2
+		end
+	end
+	return b
+end
+
 -- Hands the body back to the character's own animations.
 function Pose.relax(model: Model?)
 	if model and model.Parent then

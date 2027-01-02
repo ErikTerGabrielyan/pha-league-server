@@ -122,10 +122,10 @@ local function moveHalf(half: Half, cf: CFrame, seen: boolean)
 	end
 end
 
--- Let go of: a small hop, then down behind the stand.
+-- Let go of: a small hop out to the side, past the rim before it's down that far.
 local function falling(from: CFrame, t: number, side: number): CFrame
 	t = math.max(t, 0)
-	return CFrame.new(side * 3 * t, 4 * t - 12 * t * t, -0.6 * t) * from * CFrame.Angles(0, 0, -side * 5 * t)
+	return CFrame.new(side * 7.5 * t, 5 * t - 12 * t * t, -0.6 * t) * from * CFrame.Angles(0, 0, -side * 5 * t)
 end
 
 -- ---------------------------------------------------------------- the body
@@ -157,9 +157,15 @@ local function ahead(root: BasePart?, out: number, up: number): Vector3
 	return from + (if root then root.CFrame.LookVector else Vector3.zAxis) * out + Vector3.new(0, up, 0)
 end
 
+-- The brass rim. Nothing that's held up goes lower than this, whoever holds it, so it never cuts through the glass.
+local function rim(): number
+	return (bowl :: BasePart).Position.Y + 1.66
+end
+
 -- The open ball: in front of their chest.
 local function frontOf(root: BasePart?): Vector3
-	return ahead(root, 1.8, 0.5)
+	local at = ahead(root, 1.8, 0.5)
+	return Vector3.new(at.X, math.max(at.Y, rim() + OPEN / 2 + 0.1), at.Z)
 end
 
 -- How far the roll is out of the ball, 0 to 1, so many seconds after the ball got to their hands.
@@ -167,17 +173,35 @@ local function pulled(p: number): number
 	return ease((p - 1.5) / 1.5)
 end
 
--- The sheet: its middle, how much of it is unrolled, and how far it is on its way up over their head.
-local function sheetAt(step: string, p: number, root: BasePart?): (Vector3, number, number)
-	local front = frontOf(root)
-	local chest = ahead(root, 1.7, 0.3)
-	local above = ahead(root, 0.7, 3.75)
-	if step == "show" then
-		return above, 1, 1
+local SOMEBODY = { head = 2.1, deep = 0.6, shoulder = 0.5, wide = 1, arm = 1.5, off = 0.5, thick = 0.5 } -- with nobody at the bowl
+
+-- The sheet: its middle, and how much of it is unrolled. It opens in front of their face, well over the bowl, and then
+-- goes up over their head.
+local function sheetAt(step: string, p: number, root: BasePart?): (Vector3, number)
+	local b = if root and root.Parent then Pose.build(root.Parent :: Model) else SOMEBODY
+	local function held(out: number, bottom: number): Vector3
+		local at = ahead(root, out, bottom)
+		return Vector3.new(at.X, math.max(at.Y, rim() + 0.45) + H / 2, at.Z)
 	end
-	local open, up = math.clamp((p - 0.5) / 1.6, 0, 1), ease((p - 2.3) / 0.85)
+	-- Just over the head, or as high as their arms go if that's lower.
+	local above = held(math.max(0.8, b.deep + 0.3), math.min(b.head + 0.1, b.shoulder + b.arm + 0.2))
+	if step == "show" then
+		return above, 1
+	end
+	local face = held(math.max(1.5, b.deep + 0.6), math.min(b.shoulder + 0.3, b.head - 0.7))
+	local open, up = math.clamp((p - 0.5) / 1.6, 0, 1), ease((p - 2.1) / 0.95)
 	open = open * open * (3 - 2 * open)
-	return (front + Vector3.new(0, H / 2 + 0.1, 0)):Lerp(chest, ease(p / 0.5)):Lerp(above, up), open, up
+	return (frontOf(root) + Vector3.new(0, H / 2 + 0.1, 0)):Lerp(face, ease(p / 0.5)):Lerp(above, up), open
+end
+
+-- Where a hand holds the sheet: on its bottom edge, as far out as the arm goes. from: the shoulder. side: 1 right, -1 left.
+local function grip(middle: Vector3, open: number, from: Vector3, right: Vector3, side: number, arm: number): Vector3
+	local edge = middle - Vector3.new(0, H / 2 - 0.25, 0)
+	local to = edge - from
+	local across = to:Dot(right) * side -- from the shoulder to the middle of the sheet
+	local rest = (to - right * to:Dot(right)).Magnitude
+	local far = math.sqrt(math.max(arm * arm - rest * rest, 0.09)) - across
+	return edge + right * side * math.clamp(far, 0.1, math.max(open * W / 2 - 0.2, 0.1))
 end
 
 local posed: Model? = nil
@@ -224,11 +248,20 @@ local function pose()
 			leftWay = front - right * 0.35 - up * 0.3 - ls
 			rightWay = (forward * 0.6 + up).Unit:Lerp((side:Lerp(front + up * (H * pulled(p) + 0.1) + right * 0.1, ease((p - 1.15) / 0.35)) - rs).Unit, k)
 		else
-			-- A hand at each end: apart as it unrolls, then along the bottom edge once it's overhead.
-			local middle, open, lift = sheetAt(if step == "down" then "show" else step, p, root)
-			local reach = right * (0.1 + open * (W / 2 - lift * 3.6))
-			local low = up * ((1 - H / 2) * lift) -- holding it, not just touching the edge
-			rightWay, leftWay = middle + reach + low - rs, middle - reach + low - ls
+			-- A hand on each side of the bottom edge: apart as it unrolls, then up with it.
+			local middle, open = sheetAt(if step == "down" then "show" else step, p, root)
+			local b = Pose.build(model)
+			middle -= forward * (b.thick + 0.1) -- the hands hold it from behind, so nothing covers the picture
+			local arm = b.arm
+			-- The arm hangs beside its joint, not under it, so it has to aim a little further in.
+			local function aimed(way: Vector3, side: number): Vector3
+				local d = way.Unit
+				return way - (right - d * right:Dot(d)).Unit * b.off * side
+			end
+			local k = if step == "unroll" then ease(p / 0.3) else 1 -- from how they pulled it out of the ball
+			local front = frontOf(root)
+			rightWay = aimed((front + up * (H + 0.1) + right * 0.1):Lerp(grip(middle, open, rs, right, 1, arm), k) - rs, 1)
+			leftWay = aimed((front - right * 0.35 - up * 0.3):Lerp(grip(middle, open, ls, right, -1, arm), k) - ls, -1)
 			if step == "down" then
 				w = 1 - ease(p / 1.2)
 			end
@@ -390,7 +423,8 @@ local function draw()
 	-- Banners: the newest is stretched out and held up, then set down with the others.
 	for place, b in banners do
 		if place == lottery.place and (step == "unroll" or step == "show") then
-			local at, open, up = sheetAt(step, p, root)
+			local at, open = sheetAt(step, p, root)
+			local up = if step == "show" then 1 else ease((p - 2.1) / 0.95)
 			local sway = if step == "show" then math.sin(p * 1.5) * 0.02 else 0
 			moveBanner(b, CFrame.new(at) * CFrame.Angles(0.06 * up, sway, sway * 0.6), open, 1)
 		elseif place == lottery.place and step == "down" then
@@ -607,6 +641,9 @@ end
 
 -- In front of the banner, close enough to read it and with whoever holds it in the picture.
 local function viewBanner(step: string, middle: Vector3)
+	local _, root = character()
+	local held = sheetAt("show", 0, root)
+	middle += Vector3.new(0, math.max(held.Y - middle.Y - 5.5, 0), 0) -- somebody tall holds it higher
 	if step == "down" then
 		view(middle + Vector3.new(3, 4, 17), middle + Vector3.new(0, 4, -3))
 	else
@@ -808,13 +845,28 @@ function LotteryShow.set(newState: any)
 	end
 end
 
+-- Is this player the one drawing?
+function LotteryShow.drawing(): boolean
+	return bowl ~= nil and isMe()
+end
+
+-- Is this player's camera at the bowl?
+function LotteryShow.hasCamera(): boolean
+	return bowl ~= nil and (isMe() or watching)
+end
+
+-- The close-up of the bowl, on or off.
+function LotteryShow.look(on: boolean)
+	watching = on
+	if not on and not isMe() then
+		giveBackCamera()
+	end
+end
+
 function LotteryShow.start(screen: ScreenGui, addButton: (string, () -> ()) -> TextButton, say: (string, Color3) -> ())
 	gui, toast = screen, say
 	closeUp = addButton("Watch the bowl", function()
-		watching = not watching
-		if not watching then
-			giveBackCamera()
-		end
+		LotteryShow.look(not watching)
 	end)
 	closeUp.Visible = false
 	Hand.OnClientEvent:Connect(function(x: number, y: number)

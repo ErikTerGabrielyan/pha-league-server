@@ -25,7 +25,6 @@ local statusToken = 0
 local tabs: { [string]: { page: Frame, button: TextButton } } = {}
 local refreshers: { () -> () } = {}
 local frameSteps: { (number) -> () } = {}
-local viewing = false
 
 local function say(text: string, good: boolean)
 	if status then
@@ -703,27 +702,6 @@ local function toggle()
 	end
 end
 
--- Points this player's camera straight at the big screen, and back.
-local function toggleView(b: TextButton)
-	local camera = workspace.CurrentCamera
-	local hall = workspace:FindFirstChild("DraftHall")
-	local main = hall and hall:FindFirstChild("Screens") and hall.Screens:FindFirstChild("Main") :: BasePart?
-	if not main or not camera then
-		return
-	end
-	viewing = not viewing
-	paint(b, if viewing then "on" else "plain")
-	if viewing then
-		camera.CameraType = Enum.CameraType.Scriptable
-		local size = camera.ViewportSize
-		local half = math.tan(math.rad(camera.FieldOfView / 2))
-		local need = math.max(main.Size.Y / 2 / half, main.Size.X / 2 / (half * size.X / math.max(size.Y, 1)))
-		camera.CFrame = CFrame.lookAt(main.Position + Vector3.new(0, 0, need * 1.06), main.Position)
-	else
-		camera.CameraType = Enum.CameraType.Custom
-	end
-end
-
 local function build(gui: ScreenGui)
 	local frame = Ui.box(gui, 0, 0, W, H, C.bg)
 	window = frame
@@ -772,13 +750,9 @@ function Panel.set(newState: any)
 	end
 end
 
--- Everyone gets the big screen button; only admins and hosts get the controls.
+-- Only admins and hosts get the controls.
 function Panel.start(gui: ScreenGui, myRole: string, addButton: (string, () -> ()) -> TextButton)
 	role = myRole
-	local view: TextButton
-	view = addButton("Big screen", function()
-		toggleView(view)
-	end)
 	if role == "viewer" then
 		return
 	end

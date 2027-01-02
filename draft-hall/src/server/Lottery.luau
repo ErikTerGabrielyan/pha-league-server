@@ -41,6 +41,24 @@ local function stand(): BasePart?
 	return if set then set:FindFirstChild("Stand", true) :: BasePart else nil
 end
 
+-- Someone small gets a box to stand on, so they can reach over the rim and hold the banner clear of the bowl.
+local function boxUnder(spot: BasePart, short: number)
+	local old = (set :: Instance):FindFirstChild("StandBox")
+	if old then
+		old:Destroy()
+	end
+	if short > 0.1 then
+		local box = Instance.new("Part")
+		box.Name, box.Anchored = "StandBox", true
+		box.Size = Vector3.new(2.6, short, 2.2)
+		box.Color, box.Material = spot.Color, spot.Material
+		box.CFrame = CFrame.new(spot.Position + Vector3.new(0, (spot.Size.Y + short) / 2, spot.Size.Z / 2 - 1.1))
+		box.Parent = set
+	end
+end
+
+local TALL = 3 -- from a normal avatar's feet to the middle of its root part
+
 local function place(player: Player)
 	local spot = stand()
 	local character = player.Character
@@ -59,7 +77,8 @@ local function place(player: Player)
 	local up = if humanoid.RigType == Enum.HumanoidRigType.R6 then 3 else humanoid.HipHeight + root.Size.Y / 2
 	-- At the front edge, against the glass, facing the seats (+Z).
 	-- By the root part, because an R6 body's own pivot can be its head, which sank the legs into the stand.
-	root.CFrame = CFrame.new(spot.Position + Vector3.new(0, spot.Size.Y / 2 + up, spot.Size.Z / 2 - 0.4)) * CFrame.Angles(0, math.pi, 0)
+	boxUnder(spot, TALL - up)
+	root.CFrame = CFrame.new(spot.Position + Vector3.new(0, spot.Size.Y / 2 + math.max(up, TALL), spot.Size.Z / 2 - 0.4)) * CFrame.Angles(0, math.pi, 0)
 end
 
 local function release()
@@ -77,6 +96,10 @@ local function release()
 		end
 	end
 	cameFrom = nil
+	local box = set and set:FindFirstChild("StandBox")
+	if box then
+		box:Destroy()
+	end
 end
 
 local function bring(player: Player)
