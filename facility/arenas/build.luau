@@ -14,6 +14,7 @@ LOOK.EDM.FogColor=C3.fromRGB(185,207,232) LOOK.KYO.FogColor=C3.fromRGB(246,205,1
 local SG={TOR={"#14103f","#4fb4ff","#ffffff"},PHI={"#17130f","#ff6a00","#b8863b"},EDM={"#1a3f94","#f0b429","#f0b429"},KYO={"#b9141c","#ffd0e2","#e7b54a"},NOR={"#101114","#5cff00","#5cff00"},PHX={"#33106e","#19d3ff","#e2b04a"}}
 local HEAVY=r.Font.new("rbxasset://fonts/families/GothamSSm.json",E.FontWeight.Heavy,E.FontStyle.Normal)
 local function signOn(b,kind,code,name)
+ if kind=="outbanner" then kind="banner" end
  local pal=SG[code] local s=I.new("SurfaceGui") s.PixelsPerStud=20 s.LightInfluence=0 s.SizingMode=E.SurfaceGuiSizingMode.PixelsPerStud s.MaxDistance=700
  local function fr(x,y,w,h,c,parent) local f=I.new("Frame") f.BorderSizePixel=0 f.Position=r.UDim2.fromScale(x,y) f.Size=r.UDim2.fromScale(w,h) f.BackgroundColor3=C3.fromHex(c) f.Parent=parent or s return f end
  local function txt(t,c,x,y,w,h,parent) local l=I.new("TextLabel") l.BackgroundTransparency=1 l.TextScaled=true l.FontFace=HEAVY l.TextColor3=C3.fromHex(c) l.Text=t l.Position=r.UDim2.fromScale(x,y) l.Size=r.UDim2.fromScale(w,h) l.Parent=parent or s return l end
@@ -52,16 +53,18 @@ for i=3,#a do local key,code=a[i]:match("(.+)=(.+)") local d=serde.decode("json"
   else b.Name=G b.Parent=folder(halo,(G=="Ground" or G=="Plaza") and "Ground" or "Shell") end
   if p.sign then local s=signOn(b,p.sign,code,d.name)
    -- the side that looks at the field (or, for stars on the towers, outward)
-   local lz=V3.new(p.R[3],p.R[6],p.R[9]) local toField=V3.new(-p.pos[1],0,-p.pos[3]) local f=lz:Dot(toField)>0 if p.sign=="star" then f=true elseif p.sign=="word" and p.pos[3]< -140 then f=false end s.Face=f and E.NormalId.Back or E.NormalId.Front end
+   local lz=V3.new(p.R[3],p.R[6],p.R[9]) local toField=V3.new(-p.pos[1],0,-p.pos[3]) local f=lz:Dot(toField)>0 if p.sign=="star" then f=true elseif p.sign=="outbanner" or (p.sign=="word" and p.pos[3]< -140) then f=lz.Z<0 end s.Face=f and E.NormalId.Back or E.NormalId.Front end
   n+=1 end
  -- the ground outside, as the normal arena's HaloShell brings its own
  for _,q in {{0,-580,1800,820},{0,580,1800,820},{-550,0,700,360},{550,0,700,360}} do local b=I.new("Part") b.Name="Ground" b.Anchored=true b.Size=V3.new(q[3],2,q[4]) b.CFrame=CF.new(q[1]+X,55.5+Y,q[2]+Z) b.Color=C3.fromHex(d.env.ground) b.Material=E.Material[d.env.gm] b.Parent=folder(halo,"Ground") end
  -- a night sky of its own: a painted dome, so the field can keep daytime light and stay easy to see
- if d.env.stars>0 then local sky=folder(halo,"Sky") local RD,B=930,34 local hor,mid,top=C3.fromHex(d.env.hor),C3.fromHex(d.env.mid),C3.fromHex(d.env.top)
+ if d.env.stars>0 then local sky=folder(halo,"Sky") local RD,B=930,56 local hor,mid,top=C3.fromHex(d.env.hor),C3.fromHex(d.env.mid),C3.fromHex(d.env.top)
   local function P(az,el,rr) return V3.new(math.cos(az)*math.cos(el)*rr,math.sin(el)*rr,math.sin(az)*math.cos(el)*rr) end
   local O=V3.new(X,Y+40,Z) local function piece(pos,size,col) local p=I.new("Part") p.Anchored=true p.CanCollide=false p.CanQuery=false p.CanTouch=false p.CastShadow=false p.Material=E.Material.Neon p.Color=col p.Size=size p.CFrame=CF.lookAt(O+pos,O) p.Name="Sky" p.Parent=sky return p end
-  for j=0,B-1 do local e=(j+.5)/B*math.pi/2 local t=j/(B-1) local c=t<.4 and hor:Lerp(mid,t/.4) or mid:Lerp(top,(t-.4)/.6) c=C3.new(c.R*.62,c.G*.62,c.B*.62) local lo=math.max(0,j/B*math.pi/2-.02)
-   local N=math.max(8,math.ceil(36*math.cos(lo))) for i=0,N-1 do piece(P(i/N*2*math.pi,e,RD),V3.new(2*RD*math.cos(lo)*math.tan(math.pi/N)+6,RD*math.pi/2/B+10,2),c) end end
+  -- thin rows near the horizon, where the color changes fastest, so no steps show
+  local function at(j) return (j/B)^1.35*math.pi/2 end
+  for j=0,B-1 do local lo,hi=at(j),at(j+1) local e,t=(lo+hi)/2,(lo+hi)/math.pi local c=t<.4 and hor:Lerp(mid,t/.4) or mid:Lerp(top,(t-.4)/.6) c=C3.new(c.R*.62,c.G*.62,c.B*.62)
+   local N=math.max(8,math.ceil(30*math.cos(lo))) for i=0,N-1 do piece(P(i/N*2*math.pi,e,RD),V3.new(2*RD*math.cos(math.max(0,lo-.01))*math.tan(math.pi/N)+6,RD*(hi-lo)+7,2),c) end end
   for _=1,170 do local q=1.6+math.random()*2.6 piece(P(math.random()*2*math.pi,math.asin(.12+math.random()*.86),880),V3.new(q,q,.4),C3.fromHex("#fff4dc")) end end
  local lf=folder(halo,"LightLines") for _,l in {} do -- (no lamps: they showed a hard edge where their range ended, and the arenas are lit evenly)
   local b=I.new("Part") b.Name="Lamp" b.Anchored=true b.Transparency=1 b.CanCollide=false b.CanQuery=false b.CanTouch=false b.Size=V3.new(1,1,1) b.CFrame=CF.new(l.p[1]+X,l.p[2]+Y,l.p[3]+Z) local q=I.new("PointLight") q.Range=60 q.Brightness=math.min(3,l.i*2) q.Color=C3.fromHex(l.c) q.Shadows=false q.Parent=b b.Parent=lf end

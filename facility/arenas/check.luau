@@ -5,7 +5,7 @@ local fakeI={new=r.Instance.new}
 -- WaitForChild doesn't exist here: same as FindFirstChild
 r.implementMethod("Instance","WaitForChild",function(s,n) return assert(s:FindFirstChild(n),n) end)
 local src=g:GetService("ServerScriptService").HomeArenas.Source
-local M=luau.load(src,{environment={game=g,workspace=ws,Instance=fakeI,Enum=r.Enum,ipairs=ipairs,pairs=pairs,table=table,string=string,tostring=tostring,setmetatable=setmetatable},injectGlobals=false})()
+local M=luau.load(src,{environment={game=g,workspace=ws,Instance=fakeI,Enum=r.Enum,ipairs=ipairs,pairs=pairs,table=table,string=string,math=math,tostring=tostring,setmetatable=setmetatable},injectGlobals=false})()
 local function snap() local t={} for _,c in W:GetDescendants() do local k=c:GetFullName()..c.ClassName if c:IsA("BasePart") then k..=tostring(c.CFrame)..tostring(c.Size)..tostring(c.Color) end t[k]=(t[k] or 0)+1 end return t end
 local function cmp(x,y) local n=0 for k,v in x do if y[k]~=v then n+=1 if n<4 then print("  differs",k) end end end return n end
 local function core() local S=W.Main.Stadium local t={} local function add(i) for _,c in i:GetDescendants() do if c:IsA("BasePart") then t[c:GetFullName()..tostring(c.CFrame)..tostring(c.Size)..tostring(c.CanCollide)..tostring(c.Material)]=(t[c:GetFullName()] or 0)+1 end end end

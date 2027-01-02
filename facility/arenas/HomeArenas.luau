@@ -44,7 +44,20 @@ function M.setLogo(id)
 	for _, root in ipairs(added) do
 		for _, g in ipairs(root:GetDescendants()) do
 			if g.Name == "TeamLogo" then g.Image = id ~= "" and "rbxassetid://" .. id or ""
-			elseif g.Name == "TeamLetter" then g.Visible = id == "" end
+			elseif g:IsA("TextLabel") then
+				g.TextScaled = true
+				if g.Name == "TeamLetter" then
+					g.Visible = id == ""
+					-- text stops growing at 100 pixels, so a sign that shows a letter gets bigger pixels; a picture wants small ones
+					local gui = g:FindFirstAncestorOfClass("SurfaceGui")
+					local part = gui and gui.Parent
+					if part then
+						gui.PixelsPerStud = id == "" and math.clamp(110 / (part.Size.Y * 0.6), 4, 20) or 20
+						local ring = gui:FindFirstChildWhichIsA("UIStroke", true)
+						if ring then ring.Thickness = gui.PixelsPerStud * 0.5 end
+					end
+				end
+			end
 		end
 	end
 end
