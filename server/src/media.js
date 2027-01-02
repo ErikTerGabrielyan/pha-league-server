@@ -127,12 +127,25 @@ export function pruneCache(dir = mediaDir(), capBytes = config.mediaCacheBytes) 
   return removed;
 }
 
+/** The logos owners picked and staff approved (team-logos.js), by team code. They win over the logos that come with the graphics. */
+export async function pickedLogos(db) {
+  const rows = await db('teams').join('team_logos', 'team_logos.id', 'teams.logo_picture_id').select('teams.code', 'team_logos.image');
+  return Object.fromEntries(rows.map((r) => [r.code, `data:image/png;base64,${Buffer.from(r.image).toString('base64')}`]));
+}
+
 export function createMedia({ db, league, logger = console, dir = mediaDir(), renderer = null, recapWriter = null, stats = createStats({ league }), addLogoUrls = createLogos({ logger }) } = {}) {
   const r = () => {
     if (renderer) return renderer;
     const mb = memoryLimitMb();
     if (mb && mb < MIN_MEMORY_MB) throw new Error(`this server only has ${mb} MB of memory, and graphics need ${MIN_MEMORY_MB} MB`);
-    return load('render.js');
+    const { render } = load('render.js');
+    return {
+      async render(template, data, ...rest) {
+        const picked = data?.teams ? await pickedLogos(db) : {};
+        const teams = Object.fromEntries(Object.entries(data?.teams ?? {}).map(([c, t]) => [c, picked[c] ? { ...t, logoUrl: picked[c] } : t]));
+        return render(template, data?.teams ? { ...data, teams } : data, ...rest);
+      },
+    };
   };
   const adapter = () => load('pipeline/from-result.js');
   const writer = () => recapWriter ?? load('pipeline/recap.js');
@@ -544,7 +557,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const x = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
     // The league's own name for the team, split where its city ends. A renamed team may have no known city.
     const city = x.city && t.name.startsWith(`${x.city} `) ? x.city : '';
-    return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2') };
+    return { code: t.code, city, name: t.name.slice(city.length).trim(), primary: barColor(t.primary, '#2d2d2d'), secondary: barColor(t.secondary, '#f4f4f2'), ...(x.logoUrl ? { logoUrl: x.logoUrl } : {}) };
   }
 
   /** A team's logo as a data URI, or null while it has none to show. */
@@ -571,9 +584,10 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       if (team) data.team = teamLook((await league.listTeams(db, { all: true })).find((x) => x.code === team)); // the trade block
     } else {
       const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);
+      const club = teamLook(t);
       const faces = await look.headshots([card.owner, ...card.people].filter(Boolean));
       if (card.owner) data.owner = { ...card.owner, face: faces.shift() };
-      Object.assign(data, { team: { ...teamLook(t), logoUrl: await logoOf(t) }, positions: card.positions, record: card.record, place: card.place, placeOf: card.placeOf, people: card.people.map((p, i) => ({ ...p, face: faces[i] })) });
+      Object.assign(data, { team: { ...club, logoUrl: (await logoOf(t)) ?? club.logoUrl }, positions: card.positions, record: card.record, place: card.place, placeOf: card.placeOf, people: card.people.map((p, i) => ({ ...p, face: faces[i] })) });
     }
     const file = path.join(dir, 'portal', `${crypto.randomUUID()}.png`);
     fs.mkdirSync(path.dirname(file), { recursive: true });

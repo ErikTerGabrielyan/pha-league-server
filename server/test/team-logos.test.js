@@ -12,6 +12,7 @@ import { createLinking } from '../src/linking.js';
 import { createOffice } from '../src/office.js';
 import { createHub } from '../src/hub.js';
 import { createSettings } from '../src/settings.js';
+import { pickedLogos } from '../src/media.js';
 import { createTeamLogos } from '../src/team-logos.js';
 import { wireOfficeEvents, handleOfferButton } from '../src/bot/office-bot.js';
 import { handleGm, handleGmButton } from '../src/bot/gm-commands.js';
@@ -120,6 +121,7 @@ test('a design: staff see the picture, nothing changes before they accept, and t
   const t = await tor();
   assert.ok((await logos.picture(t.picture)).image.equals(png(2)));
   assert.equal(t.logo, null);
+  assert.deepEqual(await pickedLogos(db), { TOR: `data:image/png;base64,${png(2).toString('base64')}` }, 'every graphic gets it');
   const todo = posts.at(-1);
   assert.match(todo.content, /\/logos roblox/);
   assert.ok(todo.files[0].attachment.equals(png(2)));
