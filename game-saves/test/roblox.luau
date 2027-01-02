@@ -111,7 +111,7 @@ local Node, meta = {}, {}
 local CLASSES = {Part = {"BasePart", "PVInstance"}, MeshPart = {"BasePart", "PVInstance"}, Model = {"PVInstance"}, Script = {"BaseScript", "LuaSourceContainer"}}
 local DEFAULT = {IntValue = 0, NumberValue = 0, StringValue = "", BoolValue = false, ObjectValue = nil}
 local EVENTS = {Changed = 1, ChildAdded = 1, ChildRemoved = 1, AncestryChanged = 1, DescendantAdded = 1, Touched = 1, OnServerEvent = 1, Event = 1, Chatted = 1, CharacterAdded = 1,
-	CharacterRemoving = 1, CharacterAppearanceLoaded = 1, PlayerAdded = 1, PlayerRemoving = 1, Heartbeat = 1, Stepped = 1, Triggered = 1, Died = 1, StateChanged = 1, FreeFalling = 1, Jumping = 1}
+	CharacterRemoving = 1, CharacterAppearanceLoaded = 1, TeleportInitFailed = 1, OnClientEvent = 1, Activated = 1, PlayerAdded = 1, PlayerRemoving = 1, Heartbeat = 1, Stepped = 1, Triggered = 1, Died = 1, StateChanged = 1, FreeFalling = 1, Jumping = 1}
 local function new(class, name, parent, props)
 	local n = setmetatable({_c = class, _p = {Name = name or class}, _k = {}, _a = {}, _e = {}, _open = false, _sent = false}, meta)
 	if class:find("Value$") then n._p.Value = DEFAULT[class] end
@@ -139,6 +139,7 @@ function meta.__index(n, k)
 		if k:match("^%a") then local c = new("Part", k) c._open = true c.Parent = n return c end
 	end
 	if k == "Character" or k == "Team" or k == "Value" or k == "Adornee" or k == "PrimaryPart" or k == "OnServerInvoke" or k == "OnInvoke" or k == "Text" or k == "Playing" or k == "Transparency" then return nil end
+	if rawget(n, "_loose") then return nil end -- (screens: a property nobody set)
 	error(k .. " is not a valid member of " .. n._c .. " \"" .. n._p.Name .. "\"", 2)
 end
 function meta.__newindex(n, k, v)
@@ -208,6 +209,7 @@ function Node:PivotTo(cf) local r = self:FindFirstChild("HumanoidRootPart") if r
 function Node:GetPivot() local r = self:FindFirstChild("HumanoidRootPart") return r and r.CFrame or R.CFrame.new() end
 function Node:Play() end
 function Node:Stop() end
+function Node:InvokeServer(...) return self.OnServerInvoke(...) end -- (ui.luau puts the player in)
 function Node:FireClient(p, ...) if self._sent then self._sent(p, ...) end end
 function Node:FireAllClients() end
 function Node:Fire(...) event(self, "Event"):Fire(...) end
@@ -216,6 +218,7 @@ function Node:GetRankInGroup() return self._p.Rank or 0 end
 function Node:LoadCharacter() end
 function Node:GetNetworkPing() return 0.05 end
 function Node:Kick() end
+function Node:GetJoinData() return self._p.JoinData or {} end
 
 -- ===== the shared data store =====
 M.disk, M.writes = {}, 0
@@ -270,7 +273,7 @@ function M.server(opts)
 	local sv = {dead = false, errors = {}, lines = {}, chat = {}, opts = opts, closing = {}}
 	local was = current
 	current = sv
-	local game_ = new("DataModel", "game", nil, {JobId = opts.jobId, PlaceId = opts.placeId or 1})
+	local game_ = new("DataModel", "game", nil, {JobId = opts.jobId, PlaceId = opts.placeId or 1, PrivateServerId = opts.psid or "", PrivateServerOwnerId = 0})
 	sv.game = game_
 	local services = {}
 	local function service(name) if not services[name] then services[name] = new(name, name, game_) end return services[name] end
@@ -291,6 +294,18 @@ function M.server(opts)
 	service("HttpService")._p.JSONEncode = function(_, v) return serde.encode("json", v) end
 	services.HttpService._p.JSONDecode = function(_, v) return serde.decode("json", v) end
 	services.HttpService._p.GenerateGUID = function() seq += 1 return string.format("%08x-guid", seq * 7919) end
+	services.HttpService._p.GetSecret = function() if opts.league then return "key" end error("no secret", 0) end
+	services.HttpService._p.RequestAsync = function(_, req) -- opts.league(path, body, server) answers as the league server: status, table
+		wait_(0.2)
+		local status, body = opts.league(req.Url:match("^https://[^/]+(.*)$"), serde.decode("json", req.Body), sv)
+		if not status then error("HttpError: ConnectFail", 0) end
+		return {Success = status < 300, StatusCode = status, Body = serde.encode("json", body)}
+	end
+	sv.trips = {}
+	service("TeleportService")._p.TeleportAsync = function(_, place, who, o)
+		if opts.teleport then opts.teleport(sv, who[1], o) end
+		table.insert(sv.trips, {place = place, name = who[1].Name, to = o.ReservedServerId})
+	end
 	service("DataStoreService")._p.GetDataStore = function(_, name)
 		if opts.noApi then error("Studio access to APIs is not allowed. Enable Studio Access to API Services", 0) end
 		return dataStore(name)
@@ -300,14 +315,16 @@ function M.server(opts)
 	service("TextChatService")
 	local players = service("Players")
 	local list = {}
+	players._p.MaxPlayers = 40
 	players._p.GetPlayers = function() return table.clone(list) end
 	players._p.GetPlayerByUserId = function(_, id) for _, p in list do if p.UserId == id then return p end end return nil end
 	players._p.GetPlayerFromCharacter = function(_, c) for _, p in list do if p.Character == c then return p end end return nil end
 	sv.said = {} -- [player name] = private chat lines they were shown
-	function sv.join(name, id, team)
+	function sv.join(name, id, team, props) -- props: Rank, JoinData
 		local p
 		M.as(sv, function()
 			p = new("Player", name, nil, {UserId = id, DisplayName = name})
+			for k, v in props or {} do p._p[k] = v end
 			new("Backpack", "Backpack", p)
 			local ch = new("Model", name, ws)
 			new("Part", "HumanoidRootPart", ch, {Position = R.Vector3.new(-262, 824, 114), CFrame = R.CFrame.new(-262, 824, 114), Anchored = false, AssemblyLinearVelocity = R.Vector3.zero})
@@ -367,6 +384,7 @@ function M.server(opts)
 		end
 		return e
 	end
+	sv.env = env
 	function sv.exec(script) M.as(sv, luau.load(luau.compile(script._p.Source, {debugLevel = 1}), {debugName = script._p.Name, environment = env(script)})) end
 	function sv.require(m) local r M.as(sv, function() r = env(m).require(m) end) return r end
 	M.as(sv, function()
