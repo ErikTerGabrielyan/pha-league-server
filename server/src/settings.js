@@ -45,6 +45,13 @@ export function createSettings(db) {
   const mediaBot = async () => ({ on: false, channel: '', ...(await get('media_bot')) });
   const setMediaBot = async (patch) => set('media_bot', { ...(await mediaBot()), ...patch });
 
+  /** The beat writers (src/writers.js). after: the last move Penn has looked at. */
+  const writers = async () => {
+    const w = (await get('writers')) ?? {};
+    return { channel: '', staff: '', leaveOut: [], after: 0, ...w, on: { topper: false, penn: false, mike: false, ...w.on } };
+  };
+  const setWriters = async (patch) => set('writers', { ...(await writers()), ...patch });
+
   /** Game reminders. hours before the game, lastCall minutes before it (0 = none), players a team needs. */
   const reminders = async () => ({ on: false, channel: '', hours: 6, lastCall: 30, players: 4, ...(await get('reminders')) });
   const setReminders = async (patch) => set('reminders', { ...(await reminders()), ...patch });
@@ -60,7 +67,7 @@ export function createSettings(db) {
   };
   const setMoveBars = async (patch) => set('move_bars', { ...(await moveBars()), ...patch });
 
-  return { moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
+  return { writers, setWriters, moveBars, setMoveBars, gameTimes, setGameTimes, reminders, setReminders, mediaBot, setMediaBot, get, set, channel, setChannel, cardReplacesPost, draftPool, setDraftPool };
 }
 
 /** MEDIA_DRAFT_ROUNDS can limit cards to the first rounds. */

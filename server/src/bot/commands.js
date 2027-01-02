@@ -1,4 +1,5 @@
 // Slash command definitions. Run `npm run register-commands` after changing these.
+import { ANALYTICS_COMMANDS } from './analytics-commands.js';
 import { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, ChannelType } from 'discord.js';
 import { config } from '../config.js';
 import { LOOKS, MOVES } from './move-bars.js';
@@ -7,7 +8,7 @@ import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
-export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team'];
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team', ...(config.leagueShort === 'FBL' ? ['welcome'] : [])];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
@@ -20,6 +21,18 @@ const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').s
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
+
+const guideOption = (o) => o.setName('which').setDescription('Which post').setRequired(true).addChoices({ name: 'Welcome guide (#things-to-know)', value: 'guide' }, { name: 'How to link (#bot-commands)', value: 'linking' });
+const guidesCommand = new SlashCommandBuilder()
+  .setName('welcome')
+  .setDescription("Staff: the League Office's welcome guide and how-to-link post")
+  .setContexts(InteractionContextType.Guild)
+  .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.ManageGuild))
+  .addSubcommand((s) => s.setName('preview').setDescription('See it, only you, without posting').addStringOption(guideOption))
+  .addSubcommand((s) => s.setName('post').setDescription('Post and pin it, or update the one already there').addStringOption(guideOption)
+    .addChannelOption((o) => o.setName('channel').setDescription('Default: the channel named in the choice').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)));
+
+const writerOption = (o) => o.setName('who').setDescription('Which writer').setRequired(true).addChoices({ name: 'Topper Shelf (power rankings)', value: 'topper' }, { name: 'Penn Signwell (signings and trades)', value: 'penn' }, { name: 'Hot Mike (polls and jokes)', value: 'mike' });
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
@@ -451,6 +464,30 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('post').setDescription('Post one finished game yourself, such as one it skipped').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))),
 
   new SlashCommandBuilder()
+    .setName('writers')
+    .setDescription('Staff: the beat writers, whose posts wait for your OK')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See who is on, where they post and their latest drafts'))
+    .addSubcommand((s) =>
+      s
+        .setName('setup')
+        .setDescription('Choose where they post and where staff check their drafts')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where approved posts go').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addChannelOption((o) => o.setName('staff-channel').setDescription('A private channel for drafts').setRequired(true).addChannelTypes(ChannelType.GuildText))
+    )
+    .addSubcommand((s) => s.setName('on').setDescription('Turn a writer on').addStringOption(writerOption))
+    .addSubcommand((s) => s.setName('off').setDescription('Turn a writer off').addStringOption(writerOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See what one would write, only you, without posting it').addStringOption(writerOption))
+    .addSubcommand((s) =>
+      s
+        .setName('leave-out')
+        .setDescription('Keep a player out of Hot Mike\'s jokes and polls')
+        .addStringOption((o) => o.setName('player').setDescription('Their Roblox username').setRequired(true).setMaxLength(20))
+        .addBooleanOption((o) => o.setName('undo').setDescription('Allow it again'))
+    ),
+
+  new SlashCommandBuilder()
     .setName('devlog')
     .setDescription('Staff: read the next dev log entry, edit it, and post it when you like it')
     .setContexts(InteractionContextType.Guild)
@@ -508,6 +545,7 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .addNumberOption((o) => o.setName('stars').setDescription('Total stars a team may carry').setRequired(true).setMinValue(1).setMaxValue(1000)),
 
+  config.leagueShort === 'FBL' ? guidesCommand :
   new SlashCommandBuilder()
     .setName('welcome')
     .setDescription('Admin: post or refresh the #getting-started welcome message')
@@ -565,3 +603,4 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName('status').setDescription('Where posts go and how many are up'))
     .addSubcommand((s) => s.setName('remove').setDescription('Take a post down, in the game and in Discord').addStringOption((o) => o.setName('post').setDescription('Which post').setRequired(true).setAutocomplete(true))),
 ].map((c) => c.toJSON());
+if (config.advancedStats) commandDefinitions.push(...ANALYTICS_COMMANDS);

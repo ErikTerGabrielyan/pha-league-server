@@ -146,12 +146,12 @@ export function createLiveFeed(db, opts = {}) {
     if (!home || !away || home === away) {
       throw new LeagueError('no_team', `Live coverage needs two league teams, got "${text(body.game?.home, 64)}" and "${text(body.game?.away, 64)}".`);
     }
-    const g = { id, job: text(body.game?.job, 40), home, away, status: 'live', startedAt: now(), at: now(), savedAt: now(), roster: [], frames: [], plays: [], box: [], viewers: new Set(), resultId: null };
+    const g = { id, job: text(body.game?.job, 40), home, away, status: 'live', startedAt: now(), at: now(), savedAt: now(), roster: [], frames: [], plays: [], box: [], keepers: [], viewers: new Set(), resultId: null };
     // The server restarted mid-game: pick up from the last save, and the arena sends the plays after that again.
     const row = await db('live_games').where({ id }).first();
     if (row) {
       const d = JSON.parse(await gunzip(row.data));
-      Object.assign(g, { home: row.home, away: row.away, status: row.status === 'final' ? 'final' : 'live', startedAt: Number(row.started_at), resultId: row.result_id, roster: d.roster, frames: d.frames, plays: d.plays, box: d.box });
+      Object.assign(g, { home: row.home, away: row.away, status: row.status === 'final' ? 'final' : 'live', startedAt: Number(row.started_at), resultId: row.result_id, roster: d.roster, frames: d.frames, plays: d.plays, box: d.box, keepers: d.keepers ?? [] });
     }
     games.set(id, g);
     return g;
@@ -160,7 +160,7 @@ export function createLiveFeed(db, opts = {}) {
   async function dataOf(g, { from = -Infinity, to = Infinity } = {}) {
     return {
       id: g.id, home: g.home, away: g.away, status: g.status, startedAt: g.startedAt, result: g.resultId,
-      roster: g.roster, frames: g.frames.filter((f) => f[0] >= from && f[0] <= to), plays: g.plays, box: g.box, boxScore: boxOf(g),
+      roster: g.roster, frames: g.frames.filter((f) => f[0] >= from && f[0] <= to), plays: g.plays, box: g.box, keepers: g.keepers, boxScore: boxOf(g),
     };
   }
 
@@ -202,6 +202,12 @@ export function createLiveFeed(db, opts = {}) {
       g.frames.push(frame);
       fresh.push(frame);
     }
+
+    // Who is in goal, each time it changes: [seconds, Home's keeper, Away's]. The roster only says who is there now.
+    const seenNow = new Set(fresh.at(-1)?.[9].filter((_, i) => i % 3 === 0));
+    const was = g.keepers.at(-1) ?? [0, 0, 0];
+    const inGoal = ['H', 'A'].map((s, i) => 1 + g.roster.findIndex((r, j) => r?.gk && r.side === s && seenNow.has(j + 1)) || was[i + 1]);
+    if (fresh.length && g.keepers.length < 500 && (was[1] !== inGoal[0] || was[2] !== inGoal[1])) g.keepers.push([fresh[0][0], ...inGoal]);
 
     const plays = [];
     for (const p of list(b.plays).slice(0, 200)) {

@@ -90,9 +90,11 @@ export function createSeasonDelete({ db, league, backups, now = () => Date.now()
     if (!backups?.enabled) throw new LeagueError('no_backup', "I can't save a copy of this database, so I won't delete anything from it.");
     const backup = backups.make('before-delete');
     const replays = await db.schema.hasTable('live_games');
+    const analytics = await db.schema.hasTable('analytics_games'); // when advanced stats have ever been on
     const counts = {};
     await db.transaction(async (trx) => {
       const s = await target(number, trx);
+      if (analytics) await trx('analytics_games').whereIn('result_id', gameIds(trx, number)).del();
       const games = (await trx('games').where({ season: number })).map((g) => ({ id: g.id, at: g.status === 'final' ? Number(g.starts_at ?? 0) : 0 }));
       const until = Math.max(0, ...games.map((g) => g.at));
       const ids = new Set(games.map((g) => g.id));

@@ -37,7 +37,7 @@ const STATUS_FOR = {
   game_started: 409,
 };
 
-export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
+export function createApi({ linking, league, hub = null, draft = null, live = null, testPosts = null, analytics = null, gameApiKey, publicCorsOrigin = '*', resultsSeason = null, status = () => ({}), onFinal = () => {}, onRestore = async () => false, media = null, featured = null, addLogoUrls = async (feed) => feed, logger = console }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
@@ -152,7 +152,7 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       try {
         const user = String(req.query.user ?? '');
         if (user && !/^\d{1,20}$/.test(user)) return res.status(400).json({ error: 'bad_request', message: 'user must be a Roblox user ID.' });
-        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}) });
+        res.json({ ...(await hub.view(user, { staff: /^(1|true)$/i.test(String(req.query.staff ?? '')) })), ...(testPosts?.may(user) ? { testPanel: true } : {}), ...(analytics ? { analytics: true } : {}) });
       } catch (err) {
         next(err);
       }
@@ -198,6 +198,18 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
       const p = await hub.stats.player({ id: one(q.id), name: one(q.name) });
       return { ...p, rating: (await hub.stars?.ratingOf(p.id, p.name)) ?? null };
     }));
+  }
+
+  // ---- Advanced analytics, for the hub (contract in docs/ANALYTICS-API.md). The arena never asks for these. ----
+  if (analytics) {
+    const show = (fn) => async (req, res, next) => {
+      try {
+        res.json(await fn(Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === 'string'))));
+      } catch (err) {
+        next(err);
+      }
+    };
+    for (const k of ['players', 'player', 'combos', 'matchup']) v1.get(`/analytics/${k}`, show((q) => analytics[k](q)));
   }
 
   // ---- Arenas and team facilities (contract in docs/VENUES-API.md) ----
@@ -280,6 +292,23 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+    // ---- Advanced analytics (contract in docs/ANALYTICS-API.md). The arena never reads these. ----
+    if (analytics) {
+      const show = (fn) => async (req, res, next) => {
+        try {
+          res.set('Cache-Control', 'public, max-age=60');
+          const q = Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === 'string'));
+          res.json(await fn(q));
+        } catch (err) {
+          next(err);
+        }
+      };
+      pub.get('/analytics/players', show((q) => analytics.players(q)));
+      pub.get('/analytics/player', show((q) => analytics.player(q)));
+      pub.get('/analytics/combos', show((q) => analytics.combos(q)));
+      pub.get('/analytics/matchup', show((q) => analytics.matchup(q)));
+      pub.get('/analytics/hardest', show(({ season }) => analytics.hardest({ season })));
+    }
     if (hub?.board) {
       pub.get('/board', async (_req, res, next) => {
         try {

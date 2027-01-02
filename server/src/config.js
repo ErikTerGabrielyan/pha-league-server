@@ -112,6 +112,9 @@ export const config = {
   // Roblox user IDs that may use the hub's test panel, which sends made-up posts to Discord. FBL: Erik (GoatedErik).
   testPanelUsers: (process.env.TEST_PANEL_USERS ?? ((process.env.LEAGUE_SHORT || 'FBL') === 'FBL' ? '26400141' : '')).split(',').map((s) => s.trim()).filter(Boolean),
 
+  // Advanced analytics (src/analytics/). Off = no table, routes or command. On for FBL unless ADVANCED_STATS=false; off elsewhere.
+  advancedStats: /^(1|true|yes)$/i.test(process.env.ADVANCED_STATS || ((process.env.LEAGUE_SHORT || 'FBL') === 'FBL' ? 'true' : '')),
+
   resultsSeason: /^\d+$/.test((process.env.RESULTS_SEASON || '').trim()) ? Number(process.env.RESULTS_SEASON) : null,
 };
 

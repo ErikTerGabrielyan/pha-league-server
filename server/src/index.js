@@ -58,10 +58,23 @@ const { barsStatus } = await import('./bot/move-bars.js');
 let bot = null;
 const { createDesk } = await import('./media-desk.js');
 const desk = createDesk({ db, league, media, settings, featured });
+const { createWriters } = await import('./writers.js');
+const writers = createWriters({ db, league, media, settings });
 const { createLogos } = await import('./logos.js');
 const { createTestPosts } = await import('./bot/test-posts.js');
 const testPosts = createTestPosts({ client: () => bot, league, media, settings, desk });
-const app = createApi({ testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media, featured });
+let analytics = null;
+let drawing = null;
+if (config.advancedStats) {
+  const { createAnalytics, migrateAnalytics } = await import('./analytics/index.js');
+  await migrateAnalytics(db);
+  analytics = createAnalytics({ db, league, stats });
+  const { createDrawing } = await import('./analytics/draw.js');
+  drawing = createDrawing({ league, db });
+  // New games are also worked out when somebody looks. This saves them even if nobody does.
+  setInterval(() => analytics.sync().catch((err) => console.error(`[analytics] ${err.message}`)), 10 * 60_000).unref();
+}
+const app = createApi({ analytics, testPosts, addLogoUrls: config.robloxLookup ? createLogos() : undefined, linking, league, hub, draft, live, gameApiKey: config.gameApiKey, publicCorsOrigin: config.publicCorsOrigin, resultsSeason: config.resultsSeason, status: () => ({ ...healthStatus(bot, { backups }), memory: memoryDetail(), ...(barsStatus() ? { moveBars: barsStatus() } : {}), ...(gameTimesOn() === null ? {} : { gameTimes: gameTimesOn() ? 'on' : 'off' }) }), onFinal: (g) => office.announceFinal(g), onRestore: async (r) => (bot ? (await import('./bot/restore-log.js')).postRestore(bot, settings, r) : false), media, featured });
 app.listen(config.port, () => {
   console.log(`[api] ${config.leagueShort} league server listening on http://localhost:${config.port}`);
   console.log(`[db] using ${config.databaseUrl ? 'Postgres' : `SQLite at ${config.sqliteFile}`}`);
@@ -73,7 +86,7 @@ backups.startDaily();
 if (config.discordToken) {
   const { startBot } = await import('./bot/index.js');
   // A Discord problem (a wrong token, say) must not take the game API down with it.
-  bot = await startBot({ linking, league, db, office, backups, media, desk, settings, stars: hub.stars, portal: hub.portal, block: hub.block }).catch((err) => {
+  bot = await startBot({ linking, league, db, office, backups, media, desk, writers, settings, stars: hub.stars, portal: hub.portal, block: hub.block, analytics: analytics && { analytics, drawing } }).catch((err) => {
     console.error(`[bot] could not start: ${err.message}. The game API is still running.`);
     return null;
   });

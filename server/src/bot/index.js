@@ -15,9 +15,11 @@ import { handleCheckSetup } from './check-setup.js';
 import { handlePosts, handleDraftPool } from './post-commands.js';
 import { handleMoveBars, setUpBars } from './move-bars.js';
 import { handleMedia, mediaAutocomplete } from './media-commands.js';
+import { handleWriterButton, handleWriters, writerPosts } from './writer-commands.js';
 import { BUILD_COMMANDS, handleSeasonBuild, handleSeasonButton } from './season-builder.js';
 import { handleGameTimes, handleReminders, handleCheckinButton, reminderAutocomplete } from './reminder-commands.js';
 import { createPortalBot } from './portal-commands.js';
+import { createAnalyticsBot } from './analytics-commands.js';
 import { createTradeBlockBot } from './trade-block-commands.js';
 import { createChannelGuard, handleChannelLock, watchChannels } from './channel-guard.js';
 import { createSeasonDelete } from '../delete-season.js';
@@ -33,6 +35,7 @@ import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.j
 import { handleHistory } from './history-commands.js';
 import { handleSignups } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
+import { handleGuides, refreshGuides } from './guides.js';
 import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
 
 const ERROR_TITLES = {
@@ -268,7 +271,7 @@ async function ensureTeamRoles(client, league, logger) {
   }
 }
 
-export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, stars = null, portal = null, block = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
+export async function startBot({ linking, league, db, office, backups = null, media = null, desk = null, writers = null, stars = null, portal = null, block = null, analytics = null, settings = db ? createSettings(db) : null, logger = console, readMessages = config.resultsChannelIds.length > 0 || config.readMessages }) {
   const guard = settings ? createChannelGuard({ settings, logger }) : null;
   const seasonDelete = db && league ? createSeasonDelete({ db, league, backups }) : null;
   const seasonSchedule = db && league && office && settings ? createSeasonSchedule({ db, league, office, settings }) : null;
@@ -287,6 +290,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
 
   let portalBot = null; // set once the bot is logged in
   let blockBot = null;
+  const analyticsBot = analytics ? createAnalyticsBot({ ...analytics, logger }) : null;
 
   // Keep the slash commands in step with this version on every start (server commands update instantly).
   const registerCommands = async (c) => {
@@ -304,6 +308,10 @@ export async function startBot({ linking, league, db, office, backups = null, me
     logger.log(`[bot] logged in as ${c.user.tag}`);
     await registerCommands(c);
     if (db) await syncWelcomeOnStart(c, db, logger);
+    if (settings && config.leagueShort === 'FBL') {
+      const home = await c.guilds.fetch(config.discordGuildId).catch(() => null);
+      if (home) await refreshGuides(home, { settings, logger });
+    }
     if (league) await ensureTeamRoles(c, league, logger);
   });
 
@@ -321,7 +329,8 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (interaction.isAutocomplete()) {
       try {
         const field = interaction.options.getFocused(true).name;
-        if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
+        if (interaction.commandName === 'analytics' && analyticsBot) await analyticsBot.autocomplete(interaction);
+        else if (interaction.commandName === 'backup') await backupAutocomplete(interaction, { backups });
         else if (office && interaction.commandName === 'media') await mediaAutocomplete(interaction, { office, league });
         else if (office && interaction.commandName === 'reminders') await reminderAutocomplete(interaction, { office, league, db });
         else if (interaction.commandName === 'delete-season') await deleteSeasonAutocomplete(interaction, { seasonDelete });
@@ -354,6 +363,13 @@ export async function startBot({ linking, league, db, office, backups = null, me
       return handleLinkButton(interaction, linking, league, logger).catch((err) => {
         logger.error('[bot] link button failed', err);
         return interaction.followUp({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      });
+    }
+    if (interaction.isButton() && interaction.customId.startsWith('writer:') && writers) {
+      return handleWriterButton(interaction, { writers }).catch((err) => {
+        logger.error('[bot] writer button failed', err);
+        const sorry = { content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral };
+        return (interaction.deferred || interaction.replied ? interaction.followUp(sorry) : interaction.reply(sorry)).catch(() => {});
       });
     }
     if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
@@ -406,6 +422,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'game-times' && reminders) return await handleGameTimes(interaction, { reminders, settings });
       if (interaction.commandName === 'reminders' && reminders) return await handleReminders(interaction, { reminders, settings });
       if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
+      if (interaction.commandName === 'analytics' && analyticsBot) return await analyticsBot.command(interaction);
       if (interaction.commandName === 'portal' && portalBot) return await portalBot.staff(interaction);
       if (interaction.commandName === 'trade-block' && blockBot) return await blockBot.command(interaction);
       if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard, settings });
@@ -417,6 +434,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (interaction.commandName === 'posts' && settings) return await handlePosts(interaction, { settings, media, db });
       if (interaction.commandName === 'move-bars' && settings && league) return await handleMoveBars(interaction, { settings, media, league, linking });
       if (interaction.commandName === 'media' && settings) return await handleMedia(interaction, { desk, settings });
+      if (interaction.commandName === 'writers' && settings) return await handleWriters(interaction, { writers, settings });
       if (interaction.commandName === 'draft-pool' && settings) return await handleDraftPool(interaction, { settings });
       if (interaction.commandName === 'signups' && settings && league) return await handleSignups(interaction, { signups: createSignups({ db, settings }), settings, league, db });
       if (interaction.commandName === 'history' && league && db) return await handleHistory(interaction, { history: createHistory({ db, league }) });
@@ -427,6 +445,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       }
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, league, linking });
       if (interaction.commandName === 'owner-reveal') return await handleOwnerReveal(interaction, { reveals, linking });
+      if (interaction.commandName === 'welcome' && settings && config.leagueShort === 'FBL') return await handleGuides(interaction, { settings });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];
@@ -454,11 +473,12 @@ export async function startBot({ linking, league, db, office, backups = null, me
     if (!readMessages || !/disallowed intents/i.test(err.message)) throw err;
     logger.warn('[bot] Message Content Intent is off for this bot, so it can\'t read result posts. Turn it on in the Developer Portal (Bot page) and restart.');
     await client.destroy();
-    return startBot({ linking, league, db, office, backups, media, desk, stars, portal, block, settings, logger, readMessages: false });
+    return startBot({ linking, league, db, office, backups, media, desk, writers, stars, portal, block, analytics, settings, logger, readMessages: false });
   }
   if (office) wireOfficeEvents(client, { office, league, linking, settings: media ? settings : null, media, gameTimes: async () => (settings ? (await settings.gameTimes()).channel : ''), logger });
   if (media) wireMedia(client, { office, league, db, logger, media, settings, desk, plainPick: (ev) => postPlainPick(client, ev, { media, settings, logger }) });
   desk?.start(client);
+  writers?.start(client, writerPosts(client, writers));
   if (portal && media && office) portalBot = createPortalBot({ client, portal, office, linking, media, logger });
   if (block && media && office) blockBot = createTradeBlockBot({ client, block, office, linking, media, logger });
   const barsReady = (c) => setUpBars(c, { settings, media, league, logger });
