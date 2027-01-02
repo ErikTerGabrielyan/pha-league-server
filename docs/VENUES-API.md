@@ -33,7 +33,8 @@ Every arena and facility server, every 20 seconds, and at once when someone join
   "place": "81668714713302", "max": 40,
   "players": [{ "id": "456", "name": "HammerHank", "staff": false }],
   "game": { "live": true, "scrimmage": false, "home": "DC Phantoms", "away": "New York Hammers",
-            "homeScore": 3, "awayScore": 2, "clock": "P2 4:10" },   // or null
+            "homeScore": 3, "awayScore": 2, "clock": "P2 4:10",
+            "scheduleId": "S1W3G2" },   // the schedule game it was set up from, or "" (scrimmage, set up by hand). game is null without teams
   "closing": true                                  // only when the server shuts down
 }
 ```
@@ -51,3 +52,21 @@ Answers `{ "ok": true }`. A facility also hears `status`, `roles` (`{ "<user id>
 ```
 
 The list of open servers is kept in memory. After a restart it fills again within 20 seconds.
+
+## GET /public/board
+For a game's main menu. No key, so places without the league key can read it, and no player names. Kept for 5 seconds.
+
+```jsonc
+{
+  "now": 1767225600000,
+  "season": { "name": "Season 1", "started": true },   // started: false before the season: games is empty and arenas don't say who plays
+  "games": [{ "id": "S1W3G2", "at": 1767225600000, "week": 3,
+              "home": { "id": "DCP", "name": "DC Phantoms", "short": "DCP", "color": "#6A2BE0", "color2": null, "logo": null }, "away": {},
+              "live": true, "homeScore": 3, "awayScore": 2, "clock": "2nd half",
+              "arena": "<job>" }],       // the open arena hosting it, or null. Next 20, soonest first. A late game stays for 3 hours
+  "nextRelease": { "week": 4, "at": 1767830400000 },   // or null
+  "arenas": [{ "job", "place", "online": 9, "max": 40, "gameId": "S1W3G2", "game": {} }]   // game as in the report, or null
+}
+```
+
+An arena hosts the game whose ID it reports as `scheduleId`. Without one, it's the game between the same two teams within 12 hours of now.

@@ -264,6 +264,16 @@ export function createApi({ linking, league, hub = null, draft = null, live = nu
         next(err);
       }
     });
+    if (hub?.board) {
+      pub.get('/board', async (_req, res, next) => {
+        try {
+          res.set('Cache-Control', 'public, max-age=5');
+          res.json(await hub.board());
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     if (live) {
       pub.get('/games/:id/stream', live.stream);
       pub.get('/games/:id/replay', (req, res, next) => live.replay(req, res).catch(next));

@@ -155,6 +155,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
       seen: now(),
       game: g && {
         live: g.live === true,
+        scheduleId: text(g.scheduleId, 32), // the game on the schedule it was set up from, or ''
         scrimmage: body.kind === 'facility' || g.scrimmage === true, // nothing played in a facility counts
         home: text(g.home, 64),
         away: text(g.away, 64),
@@ -214,9 +215,7 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     const clubs = await db('teams').where({ active: true }).orderBy('name');
     return {
       next: next?.id ?? null,
-      arenas: all
-        .filter((s) => s.kind === 'arena')
-        .sort((a, b) => a.since - b.since)
+      arenas: arenas()
         .map((s) => ({ job: s.job, place: s.place, ...out(s) })),
       facilities: clubs.map((t) => {
         const status = settings[t.code]?.status ?? 'private';
@@ -233,5 +232,8 @@ export function createVenues({ db, league, now = () => Date.now() }) {
     };
   }
 
-  return { enter, claim, beat, setStatus, invite, uninvite, view };
+  /** Arenas open now, oldest first. Names of who is inside are in it, so don't hand it out as it is. */
+  const arenas = () => open().filter((s) => s.kind === 'arena').sort((a, b) => a.since - b.since);
+
+  return { arenas, enter, claim, beat, setStatus, invite, uninvite, view };
 }
