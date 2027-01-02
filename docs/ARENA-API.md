@@ -9,10 +9,12 @@ No body. This season's games that still have to be played, soonest first, up to 
 
 ```jsonc
 { "now": 1798900000000, "openMinutes": 60,
-  "season": { "number": 1, "name": "Season 1", "test": false, "label": "Season 1" },   // label: what the arena files results under
+  "season": { "number": 31, "name": "Season 1", "test": false, "label": "Season 1" },   // label: what the arena files results under
   "games": [{ "id": "S1-DCP-NYH-abc", "at": 1798903600000, "opensAt": 1798900000000, "week": 3, "status": "scheduled",
               "home": { "code": "DCP", "name": "DC Phantoms", "names": ["dc phantoms", "old name"] }, "away": {} }] }
 ```
+
+`label` is the season's name, never its number: the history already has seasons 1 to 30, so "Season 1" is number 31. A result with that label counts for the current season.
 
 `names` holds every name the arena may know the team by, in small letters.
 

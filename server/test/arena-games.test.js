@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { freshDb } from './helpers.js';
 import { createLinking } from '../src/linking.js';
 import { createLeague } from '../src/league.js';
@@ -10,7 +11,7 @@ import { createArenaGames, openMinutes, setOpenMinutes } from '../src/arena-game
 import { createSettings } from '../src/settings.js';
 import { importLeague } from '../src/db/import-league.js';
 import { handleSchedule } from '../src/bot/office-bot.js';
-import { seasonNumber } from '../src/game-report.js';
+import { readGameReport } from '../src/game-report.js';
 
 const KEY = 'test-key-0123456789abcdefghijkl';
 const PLACE = '81668714713302';
@@ -168,6 +169,31 @@ test('a game that has been played is over', async () => {
   assert.equal((await post('game', { gameId: two })).game.over, true);
 });
 
-test('results filed under "Season 1" count for season 1', () => {
-  assert.deepEqual(['Season 1', '1', 'season 12', 'Test Season', 'Season 1 Finals', null].map(seasonNumber), [1, 1, 12, null, null, null]);
+test('with the real history, "Season 1" is number 31, and its games are filed there and match the schedule', async () => {
+  const real = await freshDb();
+  try {
+    await importLeague(real, JSON.parse(readFileSync(new URL('../seed/league.json', import.meta.url), 'utf8')), { log: () => {} });
+    const lg = createLeague(real, { resolveNames: null });
+    const off = createOffice(real, lg, createLinking(real));
+    await lg.startSeason({ name: 'Season 1' });
+    const { number } = await lg.currentSeason();
+    assert.equal(number, 31);
+    const arena = createArenaGames({ db: real, league: lg, office: off, settings: createSettings(real) });
+    const pairs = [['PHI', 'TOR', 'Season 1'], ['PHX', 'NOR', '1']];
+    for (const [i, [home, away, label]] of pairs.entries()) {
+      const at = Date.now() + (i + 1) * 60 * MIN;
+      const planned = await off.scheduleGame({ home, away, startsAt: at, actor: { staff: true } });
+      const { season } = await arena.list();
+      assert.equal(season.label, 'Season 1');
+      const name = async (c) => (await lg.getTeam(c)).name;
+      const team = async (c, score) => ({ name: await name(c), score });
+      const report = readGameReport({ gameId: `20270110-20000${i}-abcdef`, season: label, home: await team(home, 5), away: await team(away, 3), winner: await name(home), players: [] });
+      const saved = await lg.ingestResult({ ...report, postedAt: at }, { season: number, seasonName: report.seasonLabel, source: 'game' });
+      assert.equal(saved.season, 31, label);
+      assert.equal((await real('games').where({ id: saved.id }).first()).schedule_id, planned.id, label);
+      assert.equal((await arena.game(planned.id)).game.over, true);
+    }
+  } finally {
+    await real.destroy();
+  }
 });

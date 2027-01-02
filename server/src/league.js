@@ -649,7 +649,12 @@ export function createLeague(db, opts = {}) {
       throw new LeagueError('deleted_season', "This game was part of a test season that has been deleted, so it isn't saved again.");
     }
     // A game read again stays in its season: /import-results run in a new season must not pull old games into it.
-    const season = Number(r.season ?? existing?.season ?? seasonOverride ?? cur.number);
+    // The label is compared with this season's name first: FBL's "Season 1" has number 31, because the history already
+    // has seasons 1 to 30. The arena may write "Season 1" or just "1".
+    const same = (v) => String(v ?? '').toLowerCase().replace(/^season\s+/, '').replace(/[^a-z0-9]/g, '');
+    const curName = (await db('seasons').where({ number: cur.number }).first())?.name;
+    const isCurrent = !!same(r.seasonLabel) && same(r.seasonLabel) === same(curName);
+    const season = Number((isCurrent ? existing?.season ?? cur.number : r.season) ?? existing?.season ?? seasonOverride ?? cur.number);
     if ((opts.leagueTeamsOnly ?? config.leagueTeamsOnly) && season === cur.number) {
       for (const name of r.teams) {
         if (!(await currentTeam(name))) throw new LeagueError('not_league_game', `${name} isn't in the league now, so this game doesn't count.`);

@@ -27,8 +27,10 @@ export function createArenaGames({ db, league, office, settings, now = () => Dat
     const { number } = await league.currentSeason();
     const row = await db('seasons').where({ number }).first();
     const test = !!row?.is_test;
-    // The arena's own names: every test season is its "Test Season", and results are filed by the number in "Season 1".
-    return { number, name: row?.name ?? `Season ${number}`, test, label: test ? 'Test Season' : `Season ${number}` };
+    const name = row?.name ?? `Season ${number}`;
+    // What the arena files results under: its own "Test Season", or this season's name, which league.ingestResult knows
+    // again. Not the number: "Season 1" can be number 31. The arena keeps its seasons in a list with commas.
+    return { number, name, test, label: test ? 'Test Season' : name.replace(/,/g, ' ') };
   }
 
   /** Every name the arena may know a team by: today's, the ones before a rename, and the known misspellings. */
