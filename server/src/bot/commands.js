@@ -31,6 +31,8 @@ const guidesCommand = new SlashCommandBuilder()
   .addSubcommand((s) => s.setName('post').setDescription('Post and pin it, or update the one already there').addStringOption(guideOption)
     .addChannelOption((o) => o.setName('channel').setDescription('Default: the channel named in the choice').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)));
 
+const writerOption = (o) => o.setName('who').setDescription('Which writer').setRequired(true).addChoices({ name: 'Topper Shelf (power rankings)', value: 'topper' }, { name: 'Penn Signwell (signings and trades)', value: 'penn' }, { name: 'Hot Mike (polls and jokes)', value: 'mike' });
+
 export const commandDefinitions = [
   new SlashCommandBuilder()
     .setName('link')
@@ -459,6 +461,30 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) => s.setName('feature').setDescription('Choose the Game of the Week yourself').addStringOption((o) => o.setName('game').setDescription('The game. Leave empty to go back to the automatic pick').setAutocomplete(true)))
     .addSubcommand((s) => s.setName('post').setDescription('Post one finished game yourself, such as one it skipped').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))),
+
+  new SlashCommandBuilder()
+    .setName('writers')
+    .setDescription('Staff: the beat writers, whose posts wait for your OK')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName('status').setDescription('See who is on, where they post and their latest drafts'))
+    .addSubcommand((s) =>
+      s
+        .setName('setup')
+        .setDescription('Choose where they post and where staff check their drafts')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where approved posts go').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+        .addChannelOption((o) => o.setName('staff-channel').setDescription('A private channel for drafts').setRequired(true).addChannelTypes(ChannelType.GuildText))
+    )
+    .addSubcommand((s) => s.setName('on').setDescription('Turn a writer on').addStringOption(writerOption))
+    .addSubcommand((s) => s.setName('off').setDescription('Turn a writer off').addStringOption(writerOption))
+    .addSubcommand((s) => s.setName('preview').setDescription('See what one would write, only you, without posting it').addStringOption(writerOption))
+    .addSubcommand((s) =>
+      s
+        .setName('leave-out')
+        .setDescription('Keep a player out of Hot Mike\'s jokes and polls')
+        .addStringOption((o) => o.setName('player').setDescription('Their Roblox username').setRequired(true).setMaxLength(20))
+        .addBooleanOption((o) => o.setName('undo').setDescription('Allow it again'))
+    ),
 
   new SlashCommandBuilder()
     .setName('devlog')
