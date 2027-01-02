@@ -45,6 +45,7 @@ test('joining: one league of each kind, codes, full leagues, and leaving', async
   await w.act('1', 'league_create', { stage: 'season', size: 3 });
   const l = await mine(w, '1');
   await assert.rejects(w.act('1', 'league_create', { stage: 'season', size: 4 }), code('duplicate'));
+  await w.play.configure({ playoffTeams: CODES });
   await w.act('1', 'league_create', { stage: 'playoffs', size: 4, open: true });
   await assert.rejects(w.act('2', 'league_join', { leagueId: l.id }), code('forbidden'));
   await assert.rejects(w.act('2', 'league_join', { code: 'NOPE22' }), code('no_league'));
@@ -55,6 +56,7 @@ test('joining: one league of each kind, codes, full leagues, and leaving', async
   assert.deepEqual(open.map((x) => [x.stage, x.managers]), [['playoffs', 1]]);
   await w.act('4', 'league_join', { leagueId: open[0].id });
   await assert.rejects(w.act('2', 'league_kick', { leagueId: l.id, managerId: '3' }), code('forbidden'));
+  await assert.rejects(w.act('1', 'league_kick', { leagueId: l.id }), code('bad_request'));
   await w.act('1', 'league_kick', { leagueId: l.id, managerId: '3' });
   await w.act('1', 'league_leave', { leagueId: l.id });
   assert.equal((await mine(w, '2')).ownerId, '2');
@@ -194,10 +196,10 @@ test('a league starts in the week of the next first game, also for people who co
     await w.play.fantasy.tick();
     return (await mine(w, a)).startWeek;
   };
-  assert.equal((await start()).week, weekOf(MON - 10 * DAY) + 1); // nothing scheduled yet
+  assert.equal((await start()).week, null); // nothing scheduled yet
   const first = MON + 3 * DAY + 20 * HOUR; // Thursday night of week 1
   await w.db('games').insert({ id: 'PLAN1', season: 31, home: 'AAA', away: 'BBB', status: 'planned', starts_at: first, updated_at: w.clock.now });
-  assert.deepEqual(await start(), { week: weekOf(MON), from: weekName(weekOf(MON)), firstGameAt: null, tooLate: false }); // not released: no time shown
+  assert.deepEqual(await start(), { week: null, from: null, firstGameAt: null, tooLate: false }); // not released: nothing about it is shown
   await w.db('games').where({ id: 'PLAN1' }).del();
   await w.schedule('AAA', 'BBB', first);
   await w.schedule('CCC', 'DDD', first + 8 * DAY);
@@ -267,4 +269,45 @@ test('playoffs edition: only playoff teams, only playoff games, most points wins
   w.clock.now = MON + 10 * WEEK;
   assert.equal((await mine(w, '1', 'playoffs')).champion, owner);
   assert.ok(id);
+});
+
+test('games played on a linked alt count for the main', async () => {
+  const w = await ready(2);
+  await w.linking.redeemCode({ discordUserId: '100000000000000055', discordUsername: 'x', code: (await w.linking.issueCode({ robloxUserId: '1001', robloxUsername: 'PAAA1' })).code });
+  await w.linking.redeemCode({ discordUserId: '100000000000000055', discordUsername: 'x', code: (await w.linking.issueCode({ robloxUserId: '9001', robloxUsername: 'SneakyAlt' })).code });
+  w.clock.now = MON + DAY;
+  await w.result({ home: 'AAA', away: 'BBB', score: [3, 1], box: { AAA: [{ name: 'SneakyAlt', id: '9001', pts: 2 }], BBB: [{ name: 'PBBB1', id: '2001', pts: 1 }] } });
+  const list = await w.play.fantasy.pool('season', await w.play.book());
+  const games = (ref) => list.find((p) => p.ref === ref).games;
+  assert.deepEqual([games('1001'), games('1002'), games('2001')], [1, 0, 1]);
+});
+
+test('a league is never bigger than the number of teams to draft from', async () => {
+  const w = await ready(4);
+  await assert.rejects(w.act('1', 'league_create', { stage: 'season', size: 7 }), code('bad_request'));
+  await w.play.configure({ playoffTeams: ['AAA', 'BBB', 'CCC'] });
+  const row = await w.db('bot_settings').where({ key: 'play' }).first();
+  await w.db('bot_settings').where({ key: 'play' }).update({ value: JSON.stringify({ ...JSON.parse(row.value), playoffTeams: [] }) });
+  await assert.rejects(w.act('1', 'league_create', { stage: 'playoffs', size: 3 }), code('not_open')); // dates, but no teams yet
+  await w.db('bot_settings').where({ key: 'play' }).update({ value: row.value });
+  await assert.rejects(w.act('1', 'league_create', { stage: 'playoffs', size: 4 }), code('bad_request'));
+  await w.act('1', 'league_create', { stage: 'playoffs', size: 3 });
+  assert.deepEqual((await w.play.view('1')).rules.sizes, { min: 2, max: 6, playoffs: 3 });
+});
+
+test('closing the games stops the draft clocks and drops draft times that pass', async () => {
+  const w = await ready(4);
+  await w.act('1', 'league_create', { stage: 'season', size: 2 });
+  const a = await mine(w, '1');
+  await w.act('2', 'league_join', { code: a.code });
+  await w.act('1', 'draft_start', { leagueId: a.id });
+  await w.act('3', 'league_create', { stage: 'season', size: 2, draftAt: w.clock.now + HOUR });
+  w.clock.now += 20_000;
+  await w.play.configure({ on: false });
+  w.clock.now += 5 * HOUR;
+  await w.play.configure({ on: true });
+  await w.play.fantasy.tick();
+  const d = (await mine(w, '1')).draft;
+  assert.deepEqual([d.overall, d.endsAt - w.clock.now], [1, 40_000]);
+  assert.equal((await mine(w, '3')).draftAt, null);
 });

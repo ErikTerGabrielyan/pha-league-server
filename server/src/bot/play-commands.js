@@ -103,9 +103,9 @@ export function createPlayBot({ play, league, linking }) {
     const s = await play.setup();
     const list = s.on ? await play.board('season') : [];
     return only([
-      `**Pick'ems and fantasy**: ${s.on ? 'open' : 'closed'}`,
+      `**Pick'ems and fantasy**: ${s.on ? 'open' : 'closed'} for ${await play.seasonName()}`,
       `**Regular season ends**: ${s.regularEnd ?? 'not set'}`,
-      `**Playoffs**: ${s.playoffsFirst ? `${s.playoffsFirst} to ${s.playoffsEnd}` : 'not set'}${s.playoffTeams.length ? `, with ${s.playoffTeams.join(', ')}` : ''}`,
+      `**Playoffs**: ${s.playoffsFirst ? `${s.playoffsFirst} to ${s.playoffsEnd}` : 'not set'}${s.playoffTeams.length ? `, with ${s.playoffTeams.join(', ')}` : s.playoffsFirst ? '. Playoffs leagues open once you add the teams' : ''}`,
       ...(s.on ? [`**Players on the leaderboard**: ${list.length}`, `Fantasy leagues of ${REWARD_MIN_MANAGERS} or more managers give Flickball Points.`] : []),
     ].join('\n'));
   }

@@ -4,7 +4,7 @@ Status: the server, the Discord commands and the Hub's Play tab exist and are **
 
 Two switches:
 1. `PLAY_GAMES=true` in the server's `.env` (default off). Off = no tables are made, no endpoints, no Discord commands.
-2. Staff run `/play-setup open` with the last day of the regular season. It closes by itself when a new season starts, until staff give that season's dates. `/play-setup playoffs` sets the playoff dates and teams.
+2. Staff run `/play-setup open` with the last day of the regular season. It closes by itself when a new season starts, until staff give that season's dates. While it is closed, draft clocks stand still, and a draft time that passes is taken off. `/play-setup playoffs` sets the playoff dates and teams.
 
 The rules are in `server/src/play/rules.js`; every number that may need tuning is a constant at the top. No score is stored: points, tables and boards are worked out from the schedule and the box scores, so a corrected result or box score corrects everything that came from it.
 
@@ -30,8 +30,8 @@ Both calls need `X-FBL-Game-Key`, like the rest of the hub (see HUB-API.md). `us
 - `boards.season`, `boards.week` and, once the playoffs start, `boards.playoffs`: `{ top[50], me, players }`. A row is `{ id, name, rank, points, picks, fantasy, right, wrong }`
 - `fantasy.season` and `fantasy.playoffs`: the player's league of that kind, or `null`. `status` is `open`, `drafting` or `active`. It has `managers`, `players` (with `average`, `projected`, `owner`, `locked`), `teams`, and depending on the status `draft`, `queue` (until the draft is over; it can be filled before it starts), `movesLeft`, `table`, `weeks`, `scores`, `lineup`, `nextLineup`, `trades`, `places`
 - `openLeagues[]`: leagues anybody can join
-- `nextStart { week, from, firstGameAt, tooLate }`: where a season league drafted now would start. `firstGameAt` is the game its draft has to beat, or `null` while that week isn't released
-- `rules`: the numbers, and the two word lists a league name is made of
+- `nextStart { week, from, firstGameAt, tooLate }`: where a season league drafted now would start. `firstGameAt` is the game its draft has to beat. `week`, `from` and `firstGameAt` are `null` while that week isn't released
+- `rules`: the numbers, and the two word lists a league name is made of. `rules.sizes { min, max, playoffs }` is how many managers a season league and a playoffs league can have, never more than there are teams; `playoffs` is `null` until staff have entered the playoff dates and teams
 
 A `ref` is a fielder's player ref or `t:CODE` for a team's goalkeeping.
 
