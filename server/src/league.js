@@ -16,6 +16,15 @@ export class LeagueError extends Error {
 
 const n = (v) => (v === null || v === undefined ? v : Number(v));
 const keyOf = (name) => String(name ?? '').trim().toLowerCase();
+import { gamePer, rowPer, totalPer, value as perValue } from './per.js';
+// PER's own totals skip a game with 0 minutes in it (src/per.js); the normal totals still count it.
+const addPer = (e, vk, mk, ls) => {
+  const min = ls.reduce((a, l) => a + Number(l.min || 0), 0);
+  e[vk] = round1(n0(e[vk]) + (min > 0 ? ls.reduce((a, l) => a + perValue(l), 0) : 0));
+  e[mk] = round1(n0(e[mk]) + (min > 0 ? min : 0));
+};
+const n0 = (x) => Number(x) || 0;
+const sumLines = (ls) => Object.fromEntries(['min', 'pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga'].map((k) => [k, ls.reduce((a, l) => a + n0(l[k]), 0)]));
 const STAT_COLS = ['pts', 'ast', 'sm', 'sa', 'tka', 'int', 'to', 'sv', 'ga'];
 const ROLES = ['P', 'HC', 'AHC'];
 
@@ -800,6 +809,10 @@ export function createLeague(db, opts = {}) {
       } else {
         team.push(tag({ name: r.player_name, pos: 'F', min: Number(r.min), pts: Number(r.pts), ast: Number(r.ast), sm: Number(r.sm), sa: Number(r.sa), tka: Number(r.tka), int: Number(r.int), to: Number(r.to) }));
       }
+      // From the whole line, so a keeper's takeaways count too. Kept and played the field: one PER, on the field line.
+      const both = rows.filter((x) => x.game_id === r.game_id && x.team === r.team && x.player_name === r.player_name);
+      const split = both.length > 1 && both.some((x) => x.pos === 'GK') && both.some((x) => x.pos !== 'GK');
+      team.at(-1).per = !split ? gamePer(r) : r.pos === 'GK' ? null : gamePer(sumLines(both));
     }
     return out;
   }
@@ -998,6 +1011,18 @@ export function createLeague(db, opts = {}) {
         }
         return players.get(k);
       };
+      // A player who kept and played the field in one game has two lines, with all the minutes on one of them. Those
+      // games count toward PER only as a whole (field and goal together), never split (docs/PER.md).
+      const splitKey = (l) => `${l.game_id}|${keyOf(l.player_name)}|${l.team}`;
+      const byPlayerGame = new Map();
+      for (const l of lines) byPlayerGame.set(splitKey(l), [...(byPlayerGame.get(splitKey(l)) ?? []), l]);
+      const splitOf = (l) => { const both = byPlayerGame.get(splitKey(l)); return both.length > 1 && both.some((x) => x.pos === 'GK') && both.some((x) => x.pos !== 'GK') ? both : null; };
+      const forPer = (e, l) => {
+        e.perValue ??= 0; e.perMin ??= 0; // a row from games never falls back to its plain totals
+        const both = splitOf(l);
+        if (!both) return addPer(e, 'perValue', 'perMin', [l]);
+        if (l.pos !== 'GK') addPer(e, 'perSplitValue', 'perSplitMin', both); // once per game, on the field row
+      };
       for (const l of lines) {
         const g = gameById[l.game_id];
         const s = Number(g.season);
@@ -1008,6 +1033,8 @@ export function createLeague(db, opts = {}) {
           let e = p.gk.find((x) => x.s === s && x.t === l.team);
           if (!e) p.gk.push((e = { s, t: l.team, sv: 0, ga: 0, ast: 0, w: 0, l: 0, min: 0, gp: 0 }));
           e.sv += Number(l.sv); e.ga += Number(l.ga); e.ast += Number(l.ast); e.min = round1(e.min + Number(l.min)); e.gp += 1;
+          for (const extra of ['tka', 'int', 'to']) e[extra] = (e[extra] ?? 0) + Number(l[extra]); // for PER
+          forPer(e, l);
           const won = winnerOf(g);
           if (won) e[(won === 'home') === (l.team === g.home) ? 'w' : 'l'] += 1;
         } else {
@@ -1016,12 +1043,21 @@ export function createLeague(db, opts = {}) {
           e.pts += Number(l.pts); e.ast += Number(l.ast); e.tka += Number(l.tka); e.int += Number(l.int); e.min = round1(e.min + Number(l.min)); e.gp += 1;
           e.fgm = (e.fgm ?? 0) + Number(l.sm); e.fga = (e.fga ?? 0) + Number(l.sa); // the site's names for shots made and taken
           for (const extra of ['sm', 'sa', 'to']) if (e[extra] !== undefined || Number(l[extra]) > 0) e[extra] = (e[extra] ?? 0) + Number(l[extra]);
+          forPer(e, l);
         }
       }
     }
 
     base.updatedAt = now();
-    return links ? withLinks(base) : base;
+    const out = links ? await withLinks(base) : base;
+    // PER on every season row, and each player's career PER (test seasons left out). null = not tracked or too few minutes.
+    const testSeasons = new Set(out.seasons.filter((x) => x.test).map((x) => Number(x.n)));
+    for (const p of out.players) {
+      for (const k of ['f', 'gk']) for (const r of p[k] ?? []) r.per = rowPer(r, k === 'gk');
+      const real = (k) => (p[k] ?? []).filter((r) => !testSeasons.has(Number(r.s)));
+      p.per = totalPer(real('f'), real('gk'));
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- teams (admin)

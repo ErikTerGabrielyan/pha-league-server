@@ -7,9 +7,9 @@
   .bg { position: absolute; inset: 0; z-index: 0; }
   .card > .pitch { z-index: 1; }
   .row, .title { z-index: 2; }
-  .row { position: absolute; left: 0; right: 0; top: 70px; height: 790px; display: flex; justify-content: center; gap: 46px; }
+  .row { position: absolute; left: 0; right: 0; top: 96px; height: 790px; display: flex; justify-content: center; gap: 46px; }
 
-  .pc { position: relative; width: var(--w); height: 760px; margin-top: 30px; }
+  .pc { position: relative; width: var(--w); height: 740px; margin-top: 30px; }
   .pc .frame { position: absolute; inset: 0; padding: 12px; background: var(--a); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 34px), calc(100% - 34px) 100%, 0 100%); }
   .pc .frame::before { content: ""; position: absolute; inset: 0; background: var(--shardsA); background-size: cover; mix-blend-mode: multiply; opacity: .55; }
   .pc .inner { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0a0d14; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%); }
@@ -18,7 +18,7 @@
   .pc .wm { position: absolute; right: -60px; top: 90px; font: 900 330px/.8 "Shoulders"; color: transparent; -webkit-text-stroke: 4px color-mix(in srgb, var(--a) 40%, transparent); transform: rotate(-8deg); letter-spacing: -6px; }
   .pc .speed { display: none; position: absolute; inset: 0; background: repeating-linear-gradient(100deg, transparent 0 38px, rgba(255,255,255,.05) 38px 40px); mask: radial-gradient(70% 60% at 65% 45%, transparent 35%, #000 80%); }
   .pc .avatar { position: absolute; right: -6px; bottom: 96px; width: calc(var(--w) - 150px); height: 560px; display: grid; place-items: end center; }
-  .pc .avatar img { max-width: 100%; max-height: 100%; filter: drop-shadow(0 24px 30px rgba(0,0,0,.65)); }
+  .pc .avatar img { height: 100%; width: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 24px 30px rgba(0,0,0,.65)); }
   .pc .avatar svg { filter: drop-shadow(0 24px 30px rgba(0,0,0,.65)); }
 
   .rail { position: absolute; left: 0; top: 0; bottom: 0; width: 160px; background: color-mix(in srgb, var(--c) 85%, #000); border-right: 3px solid var(--a); display: flex; flex-direction: column; align-items: center; padding-top: 56px; }
@@ -39,10 +39,10 @@
   .pos { position: absolute; left: 176px; bottom: calc(34px + var(--fs) * .95 + 10px); font: 800 15px/1 "Barlow"; letter-spacing: 1.5px; color: #07090d; background: var(--volt); padding: 6px 9px; transform: rotate(-3deg); transform-origin: left bottom; }
   .dt { position: absolute; right: 36px; bottom: 10px; font: 700 14px/1 "Barlow"; letter-spacing: 2px; color: rgba(255,255,255,.75); }
 
-  .dia { position: absolute; left: 50%; top: -72px; width: 0; z-index: 5; }
-  .dia .sq { position: absolute; left: -66px; top: 0; width: 132px; height: 132px; transform: rotate(45deg); background: var(--a); border: 5px solid #07090d; box-shadow: 0 0 0 3px var(--a), 0 14px 30px rgba(0,0,0,.6); overflow: hidden; }
+  .dia { position: absolute; left: 50%; top: -58px; width: 0; z-index: 5; }
+  .dia .sq { position: absolute; left: -56px; top: 0; width: 112px; height: 112px; transform: rotate(45deg); background: var(--a); border: 5px solid #07090d; box-shadow: 0 0 0 3px var(--a), 0 14px 30px rgba(0,0,0,.6); overflow: hidden; }
   .dia .sq::after { display: none; content: ""; position: absolute; inset: 0; background: var(--shardsA); background-size: cover; mix-blend-mode: overlay; opacity: .9; }
-  .dia .g { position: absolute; left: -100px; width: 200px; top: 34px; text-align: center; font: 900 84px/1 "Shoulders"; color: var(--gc); -webkit-text-stroke: 3px #07090d; paint-order: stroke fill;  }
+  .dia .g { position: absolute; left: -100px; width: 200px; top: 0; height: 112px; display: flex; align-items: center; justify-content: center; padding-top: 4px; font: 900 66px/1 "Shoulders"; color: var(--gc); -webkit-text-stroke: 3px #07090d; paint-order: stroke fill;  }
 
   .title { position: absolute; left: 0; right: 0; bottom: 34px; display: flex; align-items: center; justify-content: center; gap: 34px; }
   .title .mk { display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -55,6 +55,7 @@
 </style></head>
 <body><div id="card" class="card"></div>
 <script src="lib.js"></script>
+<script src="figure3d.js"></script>
 <script>
 const d = window.__DATA__, E = FBL.esc;
 
@@ -89,14 +90,14 @@ const cards = d.cards.map((c, i) => {
     <div class="dia"><div class="sq"></div><div class="g">${g}</div></div>
     <div class="frame"><div class="inner">
       <div class="shards">${inner}</div><div class="glow"></div><div class="wm">${E(t.abbr)}</div><div class="speed"></div>
-      <div class="avatar">${c.avatarUrl ? `<img data-trim src="${E(c.avatarUrl)}">` : FBL.figure(t, c.number, gk)}</div>
+      <div class="avatar" data-i="${i}">${c.uniformUrl ? `<img src="${E(c.uniformUrl)}">` : ""}</div>
       <div class="rail">
         ${stats.map(([v, l, small]) => `<div class="st"><b class="${String(v).length > 2 || small ? "sm" : ""}">${v}</b><small>${l}</small></div>`).join("")}
         <div class="sc">${FBL.badge(t, 64)}<span class="n">${c.score}</span><span class="vs"></span>${FBL.badge(o, 64)}<span class="n l">${c.oppScore}</span></div>
       </div>
       <span class="pos">${gk ? "GOALKEEPER" : "FIELD"} · ${E(t.abbr)}</span>
       <div class="nm">${E(c.name)}</div>
-      <div class="dt">${E(c.date || "")}</div>
+      <div class="dt">PER ${Math.round(FBL.per(p))} · ${E(c.date || "")}</div>
     </div></div></div>`;
 }).join("");
 
@@ -114,5 +115,13 @@ document.getElementById("card").innerHTML = `
     <h1>${E(d.title || "Players of the Game").replace(/(of the (?:game|week))$/i, "<em>$1</em>")}</h1>
     ${d.subtitle ? `<span class="wk">${E(d.subtitle)}</span>` : ""}
   </div>`;
-FBL.ready();
+// Everyone in uniform at the same size: a captured picture in the kit, or a faceless player drawn in it.
+Promise.all(d.cards.map(async (c, i) => {
+  if (c.uniformUrl) return;
+  const box = document.querySelector(`.avatar[data-i="${i}"]`);
+  try {
+    const src = await figure3d({ kit: c.kit, primary: FBL.wash(FBL.team(d, c.team)), gk: c.p.pos === "GK", toRight: false });
+    box.innerHTML = `<img src="${src}">`;
+  } catch (e) { box.innerHTML = FBL.figure(FBL.team(d, c.team), c.number, c.p.pos === "GK"); }
+})).then(() => FBL.ready());
 </script></body></html>

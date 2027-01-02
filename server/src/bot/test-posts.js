@@ -38,7 +38,7 @@ const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const WAIT_MS = 30_000;
 const MOST_WAITING = 3;
 const quiet = { parse: [] };
-const STATS = { title: 'Career', side: '3 seasons', cells: [['24', 'Games'], ['61', 'Points'], ['18', 'Assists'], ['33', 'Takeaways'], ['12', 'Interceptions']], lines: [], honors: 'Champion (Season 2)' };
+const STATS = { title: 'Career', side: '3 seasons', cells: [['24', 'Games'], ['61', 'Points'], ['18', 'Assists'], ['33', 'Takeaways'], ['12', 'Interceptions'], ['15.2', 'PER']], lines: [], honors: 'Champion (Season 2)' };
 const SEASON = { number: 1, name: 'Season 1' }; // made up too, so this works between seasons
 // Roblox's own accounts, so a made-up post never names a real player by accident.
 const [SECOND, THIRD] = ['builderman', 'Roblox'];

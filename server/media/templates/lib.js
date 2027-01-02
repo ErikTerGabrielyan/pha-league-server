@@ -68,21 +68,22 @@ const FBL = (() => {
   const pct = (m, a) => (a ? Math.round((m / a) * 100) : 0);
   const sv = (s, ga) => (s + ga ? (s / (s + ga)) : 0);
 
-  // FBL game rating. Tunable weights; grade scale below.
-  function rating(p) {
-    if (p.pos === "GK") {
-      return p.sv * 0.9 - p.ga * 0.45 + (p.ast || 0) * 0.8 + (p.int || 0) * 0.5 - (p.to || 0) * 0.6;
-    }
-    const miss = (p.sa || 0) - (p.sm || 0);
-    // field players who also took a turn in goal get partial keeper credit
-    const gk = (p.sv || 0) * 0.6 - (p.ga || 0) * 0.3;
-    const raw = gk + p.pts * 1.25 + p.ast * 0.9 + p.tka * 0.75 + p.int * 0.75 - p.to * 0.8 - miss * 0.3;
-    const min = Math.max(p.min || 20, 5);
-    return raw * Math.sqrt(20 / min); // partial credit for short shifts
+  // FBL PER and game rating (same weights as server/src/per.js; see docs/PER.md). Assists, takeaways and interceptions
+  // count the same. PER is 0.85 x value per 20 minutes (average about 13), bent toward 30 above 20; the game rating gives partial credit for short shifts.
+  function value(p) {
+    const miss = Math.max(0, (p.sa || 0) - (p.sm || 0));
+    return 2.7 * (p.pts || 0) + 1.6 * ((p.ast || 0) + (p.tka || 0) + (p.int || 0)) - 1.6 * (p.to || 0) - 0.8 * miss
+      + 2.5 * (p.sv || 0) - 1.5 * (p.ga || 0);
   }
-  const SCALE = [[14, "A+"], [11, "A"], [9, "A-"], [7.5, "B+"], [6, "B"], [4.5, "B-"], [3, "C+"], [1.5, "C"], [0, "C-"], [-2, "D"], [-1e9, "F"]];
-  const grade = (p) => SCALE.find(([t]) => rating(p) >= t)[1];
-  const gradeColor = (g) => g.startsWith("A") ? "var(--volt)" : g.startsWith("B") ? "#6fd3ff" : g.startsWith("C") ? "#ffb547" : "var(--loss)";
+  const soften = (x) => (x <= 20 ? x : 20 + 10 * (1 - Math.exp(-(x - 20) / 10)));
+  const per = (p) => soften((0.85 * value(p) * 20) / Math.max(p.min || 20, 8));
+  const rating = (p) => value(p) * Math.sqrt(20 / Math.max(p.min || 20, 5));
+  // Grades by where a game sits among all FBL games: A+ is the top 3%, A the next 7%, A- the next 10% (see docs/PER.md).
+  const SCALE = [[37, "A+"], [29, "A"], [23, "A-"], [18, "B+"], [15, "B"], [11, "B-"], [8, "C+"], [4, "C"], [1, "C-"], [-4, "D"], [-1e9, "F"]];
+  // On the bench (0:00 and nothing in the box): no grade, not a D.
+  const benched = (p) => !(+p.min > 0) && !["pts", "ast", "tka", "int", "to", "sa", "sv", "ga"].some((k) => (p[k] || 0) > 0);
+  const grade = (p) => (benched(p) ? "—" : SCALE.find(([t]) => rating(p) >= t)[1]);
+  const gradeColor = (g) => g === "—" ? "#8a8f98" : g.startsWith("A") ? "var(--volt)" : g.startsWith("B") ? "#6fd3ff" : g.startsWith("C") ? "#ffb547" : "var(--loss)";
 
   // The FBL ball logo, redrawn as a vector so it stays sharp at any size.
   function logo(size = 64, { bg = false } = {}) {
@@ -210,5 +211,5 @@ const FBL = (() => {
   /** When a trophy was won, from trophies.js: every season if they fit, or else how recent the last one is. */
   const wonWhen = (t) => t.note || (t.seasons.length > 4 ? `Last in ${t.seasons.at(-1)}` : t.seasons.join(", "));
 
-  return { wonWhen, statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
+  return { wonWhen, statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, per, value, grade, gradeColor, ready };
 })();

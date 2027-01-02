@@ -17,11 +17,12 @@ const MILESTONES = {
 };
 const STAT = { pts: 'points', ast: 'assists', sv: 'saves', int: 'interceptions' };
 const owns = (name) => `${name}${/s$/i.test(name) ? "'" : "'s"}`;
-/** "7.5 points, 2 assists and 3 takeaways a game", with the season when it's an older one. */
+/** "7.5 points, 2 assists and 3 takeaways a game, with a 21.5 PER", with the season when it's an older one. */
 export function perGame(star) {
-  const parts = star.stats.filter((s) => s.key !== 'svp' && s.value > 0).map((s) => `${s.value} ${s.value === 1 ? s.label.toLowerCase().replace(/^goals /, 'goal ').replace(/s$/, '') : s.label.toLowerCase()}`);
+  const parts = star.stats.filter((s) => s.key !== 'svp' && s.key !== 'per' && s.value > 0).map((s) => `${s.value} ${s.value === 1 ? s.label.toLowerCase().replace(/^goals /, 'goal ').replace(/s$/, '') : s.label.toLowerCase()}`);
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join('');
-  return `${list} a game${star.season ? ` in ${star.season}` : ''}`;
+  const per = star.stats.find((s) => s.key === 'per')?.value;
+  return `${list} a game${star.season ? ` in ${star.season}` : ''}${per != null ? `, with a ${per} PER` : ''}`;
 }
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
