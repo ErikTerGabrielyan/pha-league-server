@@ -1,4 +1,4 @@
--- {what the script has now, what it becomes}: each text has to be there exactly once
+-- Part 1: a 1v1 size without goalkeepers. {what the script has now, what it becomes}: each text has to be there exactly once
 return {
 	LeagueSetup = {
 		{[[local SCRIM_SIZES = {[2] = true, [3] = true, [4] = true}

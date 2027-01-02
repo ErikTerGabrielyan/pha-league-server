@@ -111,7 +111,7 @@ local Node, meta = {}, {}
 local CLASSES = {Part = {"BasePart", "PVInstance"}, MeshPart = {"BasePart", "PVInstance"}, Model = {"PVInstance"}, Script = {"BaseScript", "LuaSourceContainer"}}
 local DEFAULT = {IntValue = 0, NumberValue = 0, StringValue = "", BoolValue = false, ObjectValue = nil}
 local EVENTS = {Changed = 1, ChildAdded = 1, ChildRemoved = 1, AncestryChanged = 1, DescendantAdded = 1, Touched = 1, OnServerEvent = 1, Event = 1, Chatted = 1, CharacterAdded = 1,
-	CharacterRemoving = 1, CharacterAppearanceLoaded = 1, TeleportInitFailed = 1, OnClientEvent = 1, Activated = 1, PlayerAdded = 1, PlayerRemoving = 1, Heartbeat = 1, Stepped = 1, Triggered = 1, Died = 1, StateChanged = 1, FreeFalling = 1, Jumping = 1}
+	CharacterRemoving = 1, MouseButton1Down = 1, CharacterAppearanceLoaded = 1, TeleportInitFailed = 1, OnClientEvent = 1, Activated = 1, PlayerAdded = 1, PlayerRemoving = 1, Heartbeat = 1, Stepped = 1, Triggered = 1, Died = 1, StateChanged = 1, FreeFalling = 1, Jumping = 1}
 local function new(class, name, parent, props)
 	local n = setmetatable({_c = class, _p = {Name = name or class}, _k = {}, _a = {}, _e = {}, _open = false, _sent = false}, meta)
 	if class:find("Value$") then n._p.Value = DEFAULT[class] end
