@@ -23,13 +23,18 @@
   .chip svg { width: 22px; height: 22px; margin-right: 3px; vertical-align: -3px; }
   .chip.y { border-color: var(--volt); color: var(--volt); }
   .stats { margin-top: auto; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; margin-right: 40px; background: rgba(7,9,13,.72); border-top: 4px solid var(--a); }
-  .stats div { padding: 18px 0 16px 22px; border-right: 1px solid var(--line); }
+  .stats div { min-width: 0; padding: 18px 0 16px var(--pad, 22px); border-right: 1px solid var(--line); }
   .stats div:last-child { border-right: 0; }
   .stats b { display: block; font: 900 62px/1 "Shoulders"; color: #fff; }
   .stats small { font: 700 16px/1 "Barlow"; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
   .stats .cap { grid-column: 1 / -1; padding: 12px 22px; border-right: 0; border-bottom: 1px solid var(--line); font: 800 16px/1 "Barlow"; letter-spacing: 1.8px; color: var(--volt); text-transform: uppercase; }
   .honors { margin: 16px 40px 0 0; font: 700 22px/1.3 "Barlow"; letter-spacing: 2px; color: rgba(255,255,255,.85); text-transform: uppercase; min-height: 28px; }
-  .honors em { font-style: normal; color: var(--volt); }
+  .won { margin: 14px 40px 0 0; display: flex; gap: 24px; transform-origin: left center; }
+  .won .t { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .won img { height: 110px; width: 90px; object-fit: cover; filter: drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
+  .won b { display: block; font: 900 36px/1 "Shoulders"; color: #fff; }
+  .won b i { font-style: normal; color: var(--volt); }
+  .won small { display: block; margin-top: 4px; font: 700 24px/1 "Barlow"; color: rgba(255,255,255,.85); }
 
   /* right: the photo */
   .stage { position: relative; overflow: hidden; }
@@ -76,12 +81,7 @@ const cells = C.gp ? (goalie
   : [[C.seasons, "Seasons"], [C.gp, "Games"], [C.pts, "Points"], [(C.pts / C.gp).toFixed(1), "PPG"], [C.ast, "Assists"], [C.int, "Int"], [C.tka, "Takeaways"]])
   : [["–", "Rookie"], ["0", "Games"], ["–", "Points"]];
 
-const honors = [];
-const count = (list) => { const m = {}; for (const x of list) m[x] = (m[x] || 0) + 1; return m; };
-for (const [aw, n] of Object.entries(count((P.awards || []).map((x) => x.award)))) honors.push(`${n > 1 ? n + "× " : ""}<em>${E(aw)}</em>`);
-if (P.titles?.length) honors.push(`<em>${P.titles.length}× Champion</em>`);
-if (P.allStar) honors.push(`${P.allStar}× All-Star`);
-if (P.hof) honors.push(`<em>Hall of Fame</em>`);
+const won = (P.trophies || []).slice(0, 3).map((x) => `<div class="t">${x.icon ? `<img src="../assets/trophies/${E(x.icon)}.webp">` : ""}<div><b>${x.count > 1 ? `<i>${x.count}x</i> ` : ""}${E(x.label)}</b>${FBL.wonWhen(x) ? `<small>${E(FBL.wonWhen(x))}</small>` : ""}</div></div>`).join("");
 
 const chips = [
   P.stars != null ? `<span class="chip y">${FBL.stars(P.stars, undefined, "rgba(255,255,255,.28)")} ${Number(P.stars)}</span>` : "",
@@ -111,7 +111,7 @@ document.getElementById("card").innerHTML = `
       <div class="sel">${FBL.badge(T, 58)}<span>The ${E(T.name)} select</span></div>
       <div class="name">${E(P.name)}</div>
       <div class="chips">${chips}</div>
-      <div class="honors">${honors.join(" · ") || (C.gp ? "" : "First league season")}</div>
+      ${won ? `<div class="won">${won}</div>` : `<div class="honors">${C.gp ? "" : "First league season"}</div>`}
       <div class="stats"><div class="cap">${C.gp ? "Career in the FBL" : "New to the league"}</div>${cells.map(([v, l]) => `<div><b>${v ?? 0}</b><small>${l}</small></div>`).join("")}</div>
     </div>
     <div class="stage">
@@ -164,5 +164,15 @@ function bodyCrop(img) {
     img.complete && img.naturalWidth ? go() : (img.onload = go, img.onerror = () => done());
   });
 }
-Promise.all([...document.querySelectorAll("img[data-body]")].map(bodyCrop)).then(() => FBL.ready());
+Promise.all([...document.querySelectorAll("img[data-body]")].map(bodyCrop)).then(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => null)))).then(() => {
+  // A long career has wide numbers. They all shrink together until the strip fits its box.
+  const strip = document.querySelector(".stats"), nums = [...strip.querySelectorAll("b")];
+  const tight = () => [...strip.querySelectorAll(":scope > div:not(.cap) > *")].some((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right > x.parentElement.getBoundingClientRect().right - 4; });
+  if (tight()) strip.style.setProperty("--pad", "12px");
+  for (let s = 62; s > 30 && tight(); s -= 2) { for (const b of nums) b.style.fontSize = s + "px"; for (const x of strip.querySelectorAll("div:not(.cap) small")) x.style.cssText = "font-size:14px;letter-spacing:0"; }
+  // Three long award names shrink to fit beside the photo.
+  const row = document.querySelector(".won");
+  if (row) { const w = row.scrollWidth; if (w > row.clientWidth) row.style.transform = `scale(${row.clientWidth / w})`; }
+  FBL.ready();
+});
 </script></body></html>

@@ -107,16 +107,17 @@ The hub (`featured` in `GET /v1/hub`) and the website (`featured` in `GET /publi
 
 ### New owners
 
-`/owner-reveal` announces new team owners one at a time (`server/src/owner-reveal.js`). `add` lines one up and shows staff the graphics in
-private. **Reveal now** under that preview posts them in #franchise-owners (or the channel from `/owner-reveal channel`) and only then
+`/owner-reveal` announces new team owners one at a time (`server/src/owner-reveal.js`). `add` lines one up and shows staff the graphic in
+private. **Reveal now** under that preview posts it in #franchise-owners (or the channel from `/owner-reveal channel`) and only then
 makes the person the team's owner and gives them its role. `/team-owner` shows the new owner in Discord and the hub right away, so don't
 use it first if the reveal should be a surprise.
 
 If Discord times out or the server restarts mid-post, the bot doesn't guess: the preview then asks staff to check the channel and either finish
-it or post it again.
+it or post it again. A copy that discord.js sends by itself after a slow answer is dropped by Discord (`enforceNonce`).
 
-- `owner.png`: the owner in the team's home kit, career numbers with all-time ranks, and up to five trophies.
-- `franchise.png`: titles, Finals, all-time record, awards and all-time leaders. A team without a past season has none.
+One tall picture, `owner.html`, with text big enough to read on a phone: the owner in the team's home kit, career numbers with all-time ranks and
+up to five trophies, then the team's titles, Finals, all-time record, best season, leaders and Hall of Fame. A team without a past season says
+"New franchise" instead.
 
 Everything comes from `GET /public/league`. Test seasons don't count, and a renamed team keeps the history from its old names. Seasons with no
 saved win-loss record are named on the graphic. There are no title rosters for Seasons 28 and 29, so those titles count only for the champion's

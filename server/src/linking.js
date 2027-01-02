@@ -139,7 +139,8 @@ export function createLinking(db, opts = {}) {
         await audit(db, 'code_issued', 'game', { robloxUserId, robloxUsername });
         return { status: 'code', code, expiresAt: t + ttlMs, ttlSeconds: Math.round(ttlMs / 1000) };
       } catch (err) {
-        if (!/unique|duplicate|constraint/i.test(String(err.message))) throw err;
+        // The database puts the whole statement in its error, so keep the code itself out of the logs.
+        if (!/unique|duplicate|constraint/i.test(String(err.message))) throw new Error(String(err.message).replaceAll(code, '*'.repeat(codeLength)));
       }
     }
     throw new LinkError('server_error', 'Could not create a link code. Try again.');
@@ -158,9 +159,19 @@ export function createLinking(db, opts = {}) {
     await db('link_attempts').insert({ discord_user_id: discordUserId, success, attempted_at: now() });
   }
 
-  /** Called by the Discord bot when someone runs /link CODE. */
-  async function redeemCode({ discordUserId, discordUsername, code }) {
-    discordUserId = String(discordUserId ?? '');
+  // One try at a time per Discord user, so a burst of guesses sent together can't all pass the limit check at once.
+  const queue = new Map();
+  function inTurn(discordUserId, work) {
+    const run = (queue.get(discordUserId) ?? Promise.resolve()).then(work);
+    const tail = run.catch(() => {}).then(() => {
+      if (queue.get(discordUserId) === tail) queue.delete(discordUserId);
+    });
+    queue.set(discordUserId, tail);
+    return run;
+  }
+
+  /** The live code's row, or a player-facing error. Wrong codes count toward the limit. */
+  async function findCode(discordUserId, code) {
     if (!/^[0-9]{5,25}$/.test(discordUserId)) throw new LinkError('bad_request', 'Invalid Discord user.');
 
     if ((await recentFailures(discordUserId)) >= maxFailed) {
@@ -184,6 +195,45 @@ export function createLinking(db, opts = {}) {
     if (n(row.expires_at) <= now()) {
       return fail('expired_code', 'That code has expired. Get a fresh one in game.');
     }
+    return row;
+  }
+
+  /** What this Roblox account would be to this Discord user: 'main' or 'alt', or an error when it can't be linked. */
+  async function linkTypeFor(trx, row, discordUserId) {
+    const already = await trx('account_links').where({ roblox_user_id: row.roblox_user_id }).first();
+    if (already) {
+      if (already.discord_user_id === discordUserId) return { already };
+      throw new LinkError('roblox_taken', 'That Roblox account is already linked to a different Discord account. Ask staff to unlink it first.');
+    }
+    const mine = await trx('account_links').where({ discord_user_id: discordUserId });
+    const main = mine.find((r) => r.link_type === 'main');
+    if (!main) return { linkType: 'main', main };
+    if (mine.filter((r) => r.link_type === 'alt').length >= maxAlts) {
+      throw new LinkError(
+        'discord_full',
+        maxAlts === 0
+          ? 'Your Discord is already linked to a Roblox account.'
+          : `Your Discord already has a main and ${maxAlts === 1 ? 'an alt' : `${maxAlts} alts`} linked. Ask staff to unlink one first.`
+      );
+    }
+    return { linkType: 'alt', main };
+  }
+
+  /** Called when someone runs /link CODE: whose code is it? Links nothing, so they can check the account first. */
+  const checkCode = ({ discordUserId, code }) =>
+    inTurn(String(discordUserId ?? ''), async () => {
+      const row = await findCode(String(discordUserId ?? ''), code);
+      const { already, linkType } = await linkTypeFor(db, row, String(discordUserId));
+      return { code: row.code, robloxUserId: row.roblox_user_id, robloxUsername: row.roblox_username, linkType: linkType ?? already.link_type };
+    });
+
+  /** Called once they say the account is theirs. Everything is checked again. */
+  const redeemCode = (args) => inTurn(String(args.discordUserId ?? ''), () => redeem(args));
+
+  async function redeem({ discordUserId, discordUsername, code }) {
+    discordUserId = String(discordUserId ?? '');
+    const row = await findCode(discordUserId, code);
+    const clean = row.code;
 
     const result = await db.transaction(async (trx) => {
       // Claim the code atomically so two people can't use it at the same moment.
@@ -193,29 +243,9 @@ export function createLinking(db, opts = {}) {
         .update({ used_at: now(), used_by_discord_id: discordUserId });
       if (claimed !== 1) throw new LinkError('invalid_code', 'That code was just used. Get a fresh one in game.');
 
-      const already = await trx('account_links').where({ roblox_user_id: row.roblox_user_id }).first();
-      if (already) {
-        if (already.discord_user_id === discordUserId) {
-          return { alreadyLinked: true, link: linkRow(already) };
-        }
-        throw new LinkError('roblox_taken', 'That Roblox account is already linked to a different Discord account. Ask staff to unlink it first.');
-      }
-
-      const mine = await trx('account_links').where({ discord_user_id: discordUserId });
-      const hasMain = mine.some((r) => r.link_type === 'main');
-      const altCount = mine.filter((r) => r.link_type === 'alt').length;
-      let linkType = 'main';
-      if (hasMain) {
-        if (altCount >= maxAlts) {
-          throw new LinkError(
-            'discord_full',
-            maxAlts === 0
-              ? 'Your Discord is already linked to a Roblox account.'
-              : `Your Discord already has a main and ${maxAlts === 1 ? 'an alt' : `${maxAlts} alts`} linked. Ask staff to unlink one first.`
-          );
-        }
-        linkType = 'alt';
-      }
+      const { already, linkType, main } = await linkTypeFor(trx, row, discordUserId);
+      if (already) return { alreadyLinked: true, link: linkRow(already) };
+      await trx('link_codes').where({ roblox_user_id: row.roblox_user_id }).whereNull('used_at').del(); // no spare codes left behind
 
       const link = {
         roblox_user_id: row.roblox_user_id,
@@ -228,7 +258,6 @@ export function createLinking(db, opts = {}) {
       await trx('account_links').insert(link);
 
       // Register the player in the league table too (alts point at the main for stat credit).
-      const main = mine.find((r) => r.link_type === 'main');
       const existingPlayer = await trx('players').where({ roblox_user_id: row.roblox_user_id }).first();
       if (!existingPlayer) {
         await trx('players').insert({
@@ -281,5 +310,5 @@ export function createLinking(db, opts = {}) {
     return existing;
   }
 
-  return { issueCode, redeemCode, unlink, getLinkByRoblox, getLinkByUsername, getLinksByDiscord, getStatuses };
+  return { issueCode, checkCode, redeemCode, unlink, getLinkByRoblox, getLinkByUsername, getLinksByDiscord, getStatuses };
 }

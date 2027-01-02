@@ -35,6 +35,8 @@ Everything one Front Office screen needs, for one player.
     "week": 3,                   // the season week, or null for a game added by hand
     "status": "scheduled",       // "scheduled" | "live" | "final"
     "homeScore": null, "awayScore": null, "venue": null,
+    "primetime": false,          // a primetime game: teams may wear an alternate or color rush
+    "jerseys": { "home": "home", "away": "away" },   // what each side wears: "home" | "away" | "alternate" | "color_rush". Both missing on older servers
     "move": null                 // or { "id": 7, "at": 1767312000000, "byTeamId": "NYH" } when a move request is pending.
                                  // The move also has "postpone" (true: no new time wanted, "at" is the old time) and
                                  // "instead" (the time this one answers, or null for a first request)
@@ -110,7 +112,7 @@ Failure: `4xx { "error": "<code>", "message": "..." }`, where the message is rea
 | `offer_trade` | `teamId`, `giveIds[]`, `getIds[]`, `fromTeamId`? | owner/coach, staff | Pending offer for the other team's owner/coaches. Refused with `over_cap` if either team would be over the star cap afterwards. |
 | `offer_move` | `gameId`, `at` or `postpone: true`, `fromTeamId`? | owner/coach of either team, staff | Pending request for the other team. `postpone` asks to put the game off without a new time. For a postponed game, `at` offers its new time. If the other team already asked, this answers them with another time. |
 | `counter` | `offerId`, `at` or `postpone: true` | whoever has `canAnswer` on a move or game request | Answers with another time. The old request closes and a new one goes the other way, as many rounds as it takes. |
-| `offer_game` | `teamId`, `at`, `venue`?, `fromTeamId`? | owner/coach, staff | Pending request for the other team. Accepting puts the game on the schedule with the asking team at home. |
+| `offer_game` | `teamId`, `at`, `venue`?, `fromTeamId`? | owner/coach, staff | Pending request for the other team. Accepting puts the game on the schedule, at home for the team that is short of home games. When that's equal, the asking team is at home. |
 | `team_edit` | any of `name`, `color`, `color2` (`#RRGGBB`), `logo` (Roblox image ID or link), `fromTeamId`? | owner/coach, staff | Pending request that only league staff can answer. Accepting changes the team everywhere and renames its Discord role. |
 | `answer` | `offerId`, `accept` (bool) | whoever has `canAnswer` | Accepting carries it out and posts to Discord (#transactions, or for moves #game-times, or #schedule while no game times channel is set). |
 | `withdraw` | `offerId` | the sender (`canWithdraw`) | Offer withdrawn. |
@@ -153,7 +155,7 @@ Made-up transactions sent to Discord, to see how they look and that the game rea
 ## Discord side
 - `/gm offers|sign|trade|game|move|release|team` does the same things as the actions above for owners and coaches. Trade, game and move requests are also sent to the other team's owner and coaches as a DM with Accept/Decline buttons, and whoever asked hears the answer.
 - Team change requests go to `STAFF_CHANNEL_ID` (or the link log) with buttons for staff; staff also see them in `/gm offers`.
-- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule postpone game`, `/schedule cancel game` (changes are staff only).
+- `/schedule list [team]`, `/schedule add home away when [venue]`, `/schedule move game when`, `/schedule postpone game`, `/schedule cancel game`, `/schedule edit game [swap_sides] [primetime]`, `/schedule jersey game team jersey`, `/schedule balance` (changes are staff only). Owners and coaches pick their own jersey with `/gm jersey`. `/public/live` games have `primetime` and `jerseys` too.
 - Weeks built with "Save and release week by week" are hidden here, in `/public/live` and from `/schedule list` until staff release them (`/schedule weeks` or `/schedule auto-release`). `games.status` is `planned` until then.
 - `/team-owner team member|roblox_id` (admin only).
 - `/team add|edit|remove` manages teams (admin). New teams show up in `teams` right away.

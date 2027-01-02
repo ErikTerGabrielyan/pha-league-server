@@ -368,6 +368,14 @@ test('stats: season, best season, awards, and what stands in for missing ones', 
   assert.equal(card('career', false).cells[1][1], 'Saves'); // a goalkeeper trying the field
   assert.equal(card('career').honors, '2x champion  /  Goalkeeper of the Year (S2)  /  2x All-Star');
   assert.match(card('awards').lines[0], /2x champion/);
+  // The picture shows each trophy once, with how many and which seasons. The page is newest first, the trophies oldest first.
+  page.titles.reverse();
+  page.allStarSeasons = ['S1', 'S2'];
+  assert.deepEqual(card('career').trophies, [
+    { icon: 'champion', label: 'Champion', count: 2, seasons: ['S1', 'S2'] },
+    { icon: 'gkoty', label: 'Goalkeeper', count: 1, seasons: ['S2'] },
+    { icon: 'all_star', label: 'All-Star', count: 2, seasons: ['S1', 'S2'] },
+  ]);
   assert.equal(statCard(null, { show: 'career' }).title, 'New to the league');
 });
 

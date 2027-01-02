@@ -16,6 +16,7 @@ const moveOption = (o) => o.setName('move').setDescription('Only for one kind of
 const whichMove = (o) => moveOption(o).setDescription('Which kind of move').setRequired(true);
 const spotOption = (name, text, list, required = false) => (o) => o.setName(name).setDescription(text).setRequired(required).addChoices(...list.map((p) => ({ name: p, value: p })));
 const noteOption = (o) => o.setName('message').setDescription('A short message, no links').setMaxLength(NOTE_MAX);
+const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').setRequired(true).addChoices({ name: 'Alternate', value: 'alternate' }, { name: 'Color rush', value: 'color_rush' }, { name: 'Normal home or away', value: 'normal' });
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
@@ -26,7 +27,7 @@ export const commandDefinitions = [
     .setDescription(`Link your Roblox account using the code shown in the ${config.leagueShort} game`)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((o) =>
-      o.setName('code').setDescription('The 6-character code from the game, e.g. K7QX2M').setRequired(true).setMinLength(4).setMaxLength(16)
+      o.setName('code').setDescription('Your 6-character code from the game, e.g. K7QX2M. Never share it with anyone').setRequired(true).setMinLength(4).setMaxLength(16)
     ),
 
   new SlashCommandBuilder()
@@ -150,8 +151,28 @@ export const commandDefinitions = [
         .addIntegerOption((o) => o.setName('per_night').setDescription('Most games a team plays in a night (default: 1)').setMinValue(1).setMaxValue(10))
         .addIntegerOption((o) => o.setName('at_once').setDescription('Most games at the same time (default: no limit)').setMinValue(1).setMaxValue(50))
         .addStringOption((o) => o.setName('skip').setDescription('Dates with no games, e.g. 2027-02-14, 2027-03-07').setMaxLength(500))
+        .addStringOption((o) => o.setName('primetime').setDescription('Which of those times are primetime, e.g. Sat 9pm (default: nearest 8pm each night)').setMaxLength(100))
+        .addIntegerOption((o) => o.setName('primetime_per_week').setDescription('Primetime games a week (default: 1). Every team gets at least one a season').setMinValue(1).setMaxValue(20))
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('edit')
+        .setDescription('Staff: switch home and away, or make a game primetime')
+        .addStringOption((o) => o.setName('game').setDescription('The game (pick one, or paste its ID)').setRequired(true).setAutocomplete(true))
+        .addBooleanOption((o) => o.setName('swap_sides').setDescription('The home team becomes the away team'))
+        .addBooleanOption((o) => o.setName('primetime').setDescription('In primetime, teams can wear an alternate or color rush'))
+    )
+    .addSubcommand((s) => s.setName('balance').setDescription("Staff: each team's home, away and primetime games, and what isn't even"))
+    .addSubcommand((s) =>
+      s
+        .setName('jersey')
+        .setDescription('Staff: pick what a team wears in a primetime game')
+        .addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true))
+        .addStringOption((o) => o.setName('team').setDescription('The team').setRequired(true).setAutocomplete(true))
+        .addStringOption(jerseyOption)
     )
     .addSubcommand((s) => s.setName('postpone').setDescription('Staff: postpone a game until the teams agree on a new time').addStringOption((o) => o.setName('game').setDescription('The game').setRequired(true).setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('join-opens').setDescription("Staff: how long before a game its arena opens").addIntegerOption((o) => o.setName('minutes').setDescription('Minutes before game time (default: 60)').setRequired(true).setMinValue(5).setMaxValue(1440)))
     .addSubcommand((s) => s.setName('weeks').setDescription("Staff: weeks that aren't released yet, and a button to release the next one"))
     .addSubcommand((s) =>
       s
@@ -245,6 +266,14 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) =>
       s
+        .setName('jersey')
+        .setDescription('Wear your alternate or color rush in a primetime game')
+        .addStringOption((o) => o.setName('game').setDescription('Your primetime game').setRequired(true).setAutocomplete(true))
+        .addStringOption(jerseyOption)
+        .addStringOption(myTeamOption)
+    )
+    .addSubcommand((s) =>
+      s
         .setName('release')
         .setDescription('Release one of your players')
         .addStringOption((o) => o.setName('player').setDescription('Your player').setRequired(true).setAutocomplete(true))
@@ -287,7 +316,7 @@ export const commandDefinitions = [
     .addSubcommand((s) =>
       s
         .setName('add')
-        .setDescription('Line up an owner and see the graphics, only you. Nothing changes until you reveal it')
+        .setDescription('Line up an owner and see the graphic, only you. Nothing changes until you reveal it')
         .addStringOption((o) => o.setName('team').setDescription('Team').setRequired(true).setAutocomplete(true))
         .addUserOption((o) => o.setName('member').setDescription('Discord member (uses their linked Roblox account)'))
         .addStringOption((o) => o.setName('roblox_id').setDescription("Or a Roblox user ID (leave both empty for the team's owner now)"))
@@ -460,6 +489,15 @@ export const commandDefinitions = [
     )
     .addSubcommand((s) => s.setName('owners').setDescription('Read who applied to own a team').addStringOption((o) => o.setName('player').setDescription('Show one application in full').setMaxLength(20)))
     .addSubcommand((s) => s.setName('close').setDescription('Stop signups and make the list the draft pool'))
+    .addSubcommand((s) =>
+      s
+        .setName('add')
+        .setDescription("Sign up a player whose Roblox account can't link Discord")
+        .addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(21))
+        .addStringOption((o) => o.setName('position').setDescription('Where they want to play').setRequired(true).addChoices(...POSITIONS.map((p) => ({ name: p, value: p }))))
+        .addStringOption((o) => o.setName('backup').setDescription('A second position').addChoices(...BACKUPS.map((p) => ({ name: p, value: p }))))
+        .addBooleanOption((o) => o.setName('played_before').setDescription('Have they played in the league before? (default no)'))
+    )
     .addSubcommand((s) =>
       s.setName('remove').setDescription('Take someone off the list').addStringOption((o) => o.setName('player').setDescription('Roblox username').setRequired(true).setMaxLength(20))
     ),

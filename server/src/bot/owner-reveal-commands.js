@@ -34,7 +34,7 @@ async function showPreview(interaction, reveals, team, lead = '') {
   try {
     return await interaction.editReply({
       content: [lead, `**${p.team.name}: ${p.owner.name}**`, where, ...bullets(p.notes)].filter(Boolean).join('\n').slice(0, 2000),
-      files: p.files.map(attach),
+      files: [attach(p.file)],
       components: buttons.length ? [new ActionRowBuilder().addComponents(...buttons)] : [],
       allowedMentions: { parse: [] },
     });
@@ -93,11 +93,10 @@ export async function handleRevealButton(interaction, { reveals, league, linking
     const channel = await findChannel(interaction.guild, reveals);
     if (!channel) throw new LeagueError('not_found', 'I need a channel to post in. Pick one with `/owner-reveal channel`.');
     const notes = [];
-    const post = async ([first, second], { team, owner }) => {
+    const post = async (file, { team, owner }) => {
       const link = await linking.getLinkByRoblox(owner.id).catch(() => null);
-      await channel.send({ content: `**NEW OWNER** · ${link ? `<@${link.discordUserId}>` : `**${owner.name}**`} takes over the **${team.name}**`, files: [attach(first)], allowedMentions: { parse: [] } });
-      // Its own message, so Discord shows it full size. The reveal is out by now, so a problem here doesn't undo it.
-      if (second) await channel.send({ files: [attach(second)] }).catch((err) => notes.push(`The team history picture didn't post: ${err.message}`));
+      // discord.js sends again by itself after a slow answer. The nonce makes Discord drop that copy.
+      await channel.send({ content: `**NEW OWNER** · ${link ? `<@${link.discordUserId}>` : `**${owner.name}**`} takes over the **${team.name}**`, files: [attach(file)], allowedMentions: { parse: [] }, nonce: interaction.id, enforceNonce: true });
     };
     const r = how === 'finish' ? await reveals.finish(code, Number(started)) : await reveals.reveal(code, post, { again: how === 'again' ? Number(started) : null });
     if (r.problem) notes.push(`The post is up, but I couldn't finish saving it (${r.problem}). Open \`/owner-reveal preview\` and press "It's there, finish".`);

@@ -8,6 +8,7 @@ import { LeagueError, teamRecords } from './league.js';
 import { fmtTime } from './office.js';
 import { BACKUPS, POSITIONS } from './signups.js';
 import { addUp } from './stats.js';
+import { trophyCase } from './trophies.js';
 
 const DAY = 24 * 3600_000;
 export const EVERY = { lft: 7 * DAY, lfp: DAY }; // how often one person can post
@@ -46,7 +47,7 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** What a player chose to show, from their stats page (stats.js). page is null for someone without any. */
 export function statCard(page, { show, goalie, currentSeason }) {
-  const NEW = { title: 'New to the league', side: '', cells: [], lines: ['Looking for a first season in the league'], honors: '' };
+  const NEW = { title: 'New to the league', side: '', cells: [], lines: ['Looking for a first season in the league'], honors: '', trophies: [] };
   if (!page) return NEW;
   const count = new Map();
   for (const a of page.awards) count.set(a.award, [...(count.get(a.award) ?? []), a.season]);
@@ -57,10 +58,12 @@ export function statCard(page, { show, goalie, currentSeason }) {
     page.allStar > 0 && `${page.allStar}x All-Star`,
   ].filter(Boolean);
   const line = honors.slice(0, 3).join('  /  ');
+  // The picture shows these. The words stand in on posts saved before there were trophies.
+  const trophies = trophyCase({ ...page, titles: page.titles.map((t) => t.season), allStars: page.allStarSeasons });
   if (show === 'awards' && honors.length) {
     const rows = [];
     for (let i = 0; i < honors.length && rows.length < 3; i += 2) rows.push(honors.slice(i, i + 2).join('  /  '));
-    return { title: SHOWS.awards, side: plural(page.seasons, 'season'), cells: [], lines: rows, honors: '' };
+    return { title: SHOWS.awards, side: plural(page.seasons, 'season'), cells: [], lines: rows, honors: '', trophies };
   }
 
   const cells = (o, kept) => (kept
@@ -84,14 +87,14 @@ export function statCard(page, { show, goalie, currentSeason }) {
   for (const what of order) {
     for (const { kept, part } of sides) {
       const list = bySeason(part, kept);
-      if (what === 'career' && part.career) return { title: 'Career', side: plural(list.filter((s) => !s.test).length, 'season'), cells: cells(part.career, kept), lines: [], honors: line };
+      if (what === 'career' && part.career) return { title: 'Career', side: plural(list.filter((s) => !s.test).length, 'season'), cells: cells(part.career, kept), lines: [], honors: line, trophies };
       if (what === 'season') {
         const now = list.find((s) => s.n === currentSeason && s.gp > 0);
-        if (now) return { title: 'This season', side: now.label, cells: cells(now, kept), lines: [], honors: line };
+        if (now) return { title: 'This season', side: now.label, cells: cells(now, kept), lines: [], honors: line, trophies };
       }
       if (what === 'best') {
         const best = list.filter((s) => !s.test).sort((a, b) => worth(b, kept) - worth(a, kept))[0];
-        if (best && worth(best, kept) > 0) return { title: 'Best season', side: best.label, cells: cells(best, kept), lines: [], honors: line };
+        if (best && worth(best, kept) > 0) return { title: 'Best season', side: best.label, cells: cells(best, kept), lines: [], honors: line, trophies };
       }
     }
   }

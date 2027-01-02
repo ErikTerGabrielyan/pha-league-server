@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { wasDeleted } from './delete-season.js';
+import { jerseysFor } from './kits.js';
 import { mergeAccounts } from './merge-accounts.js';
 import { createNameResolver } from './roblox.js';
 import { applyStars } from './star-votes.js';
@@ -90,6 +91,13 @@ export const TO_PLAY = ['scheduled', 'planned', 'postponed'];
 
 /** Leaves out /schedule entries that already have a result. */
 export const notPlayedYet = (db) => (q) => q.whereNotIn('id', db('games').whereNotNull('schedule_id').select('schedule_id'));
+
+/** primetime and jerseys of a game, or of a result and the schedule entry it was played for. */
+const kitOut = (g, entry) => {
+  const same = !entry || entry.home === g.home;
+  const j = jerseysFor(entry ?? g);
+  return { primetime: !!(entry ?? g).primetime, jerseys: same ? j : { home: j.away, away: j.home } };
+};
 
 export function createLeague(db, opts = {}) {
   const now = opts.now ?? (() => Date.now());
@@ -284,6 +292,14 @@ export function createLeague(db, opts = {}) {
     return row ? Number(row.stars) : null;
   }
 
+  /** lastStars for many names at once: name -> stars or null. Two lookups, however many people are asked about. */
+  async function lastStarsOf(season) {
+    const by = new Map();
+    for (const row of await db('roster').where({ season }).whereNotNull('stars').orderBy('joined_at')) by.set(row.player_key, Number(row.stars));
+    for (const row of await db('ratings').where({ season })) by.set(row.player_key, Number(row.stars));
+    return (name) => by.get(keyOf(name)) ?? null;
+  }
+
   async function capUsed(season, team, trx = db) {
     const row = await trx('roster').where({ season, team }).whereNull('left_at').sum({ s: 'stars' }).first();
     return Number(row?.s ?? 0);
@@ -330,6 +346,9 @@ export function createLeague(db, opts = {}) {
     if (!ROLES.includes(role)) throw new LeagueError('bad_role', 'Role must be P (player), HC or AHC.');
     const t = await getTeam(team);
     const { number: season, cap } = await currentSeason();
+
+    // Somebody staff signed up without a Discord link is known by their signup.
+    if (!robloxUserId) robloxUserId = (await db('signups').whereRaw('lower(player_name) = ?', [keyOf(player)]).orderBy('updated_at', 'desc').first())?.roblox_user_id ?? null;
 
     return db.transaction(async (trx) => {
       // By ID too: they may have changed their username since they signed.
@@ -649,7 +668,12 @@ export function createLeague(db, opts = {}) {
       throw new LeagueError('deleted_season', "This game was part of a test season that has been deleted, so it isn't saved again.");
     }
     // A game read again stays in its season: /import-results run in a new season must not pull old games into it.
-    const season = Number(r.season ?? existing?.season ?? seasonOverride ?? cur.number);
+    // The label is compared with this season's name first: FBL's "Season 1" has number 31, because the history already
+    // has seasons 1 to 30. The arena may write "Season 1" or just "1".
+    const same = (v) => String(v ?? '').toLowerCase().replace(/^season\s+/, '').replace(/[^a-z0-9]/g, '');
+    const curName = (await db('seasons').where({ number: cur.number }).first())?.name;
+    const isCurrent = !!same(r.seasonLabel) && same(r.seasonLabel) === same(curName);
+    const season = Number((isCurrent ? existing?.season ?? cur.number : r.season) ?? existing?.season ?? seasonOverride ?? cur.number);
     if ((opts.leagueTeamsOnly ?? config.leagueTeamsOnly) && season === cur.number) {
       for (const name of r.teams) {
         if (!(await currentTeam(name))) throw new LeagueError('not_league_game', `${name} isn't in the league now, so this game doesn't count.`);
@@ -788,6 +812,8 @@ export function createLeague(db, opts = {}) {
       .whereNotIn('status', ['planned', 'postponed'])
       .where(notPlayedYet(db))
       .orderBy('starts_at', 'asc');
+    // A result is its own row: what was special about the game is on the schedule entry it was played for.
+    const entries = new Map((await db('games').whereIn('id', games.map((g) => g.schedule_id).filter(Boolean))).map((g) => [g.id, g]));
     const box = await boxFor(games.filter((g) => g.status !== 'scheduled').map((g) => g.id));
     const txs = await db('transactions').where({ season }).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(200);
     // A finished test season's stories don't belong next to the real season's.
@@ -812,6 +838,7 @@ export function createLeague(db, opts = {}) {
           home: g.home,
           away: g.away,
           status: g.status,
+          ...kitOut(g, entries.get(g.schedule_id)),
         };
         if (g.status !== 'scheduled') {
           out.score = { [g.home]: Number(g.home_score), [g.away]: Number(g.away_score) };
@@ -878,6 +905,9 @@ export function createLeague(db, opts = {}) {
     for (const t of await listTeams()) {
       base.teams[t.code] = { ...(base.teams[t.code] ?? {}), name: t.name, primary: t.primary, secondary: t.secondary, city: t.city, nick: t.nick, ...(t.logo ? { logo: t.logo } : {}) };
     }
+
+    // The history names teams in words, so a team that got a new name keeps its old ones here.
+    for (const n of await db('team_names')) ((base.pastNames ??= {})[n.code] ??= []).push(n.name_key);
 
     // Current roster from the database.
     const roster = await activeRoster(season);
@@ -1098,6 +1128,7 @@ export function createLeague(db, opts = {}) {
   return {
     currentSeason,
     lastStars,
+    lastStarsOf,
     ratePlayer,
     setCap,
     addTeam,

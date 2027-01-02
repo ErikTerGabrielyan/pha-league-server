@@ -1,5 +1,5 @@
 // Discord bot: /link, /whois, /unlink. Runs in the same process as the API and shares the database.
-import { Client, Events, GatewayIntentBits, EmbedBuilder, MessageFlags, REST, Routes } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, Events, GatewayIntentBits, EmbedBuilder, MessageFlags, REST, Routes } from 'discord.js';
 import { commandDefinitions, STAFF_LEAGUE_COMMANDS } from './commands.js';
 import { config } from '../config.js';
 import { LinkError } from '../linking.js';
@@ -108,20 +108,49 @@ async function staffLog(client, text) {
   }
 }
 
-async function handleLink(interaction, linking, league, logger) {
+/** /link CODE: show whose code it is. Nothing is linked until they say the account is theirs. */
+export async function handleLink(interaction, linking) {
   const go = linkElsewhere(interaction);
   if (go) {
     return interaction.reply({
-      content: `Use \`/link\` in <#${go.id}>. Your code still works there.`,
+      content: `Use \`/link\` in <#${go.id}>. Your code still works there. Never share it with anyone.`,
       flags: MessageFlags.Ephemeral,
     });
   }
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
+    const who = await linking.checkCode({ discordUserId: interaction.user.id, code: interaction.options.getString('code', true) });
+    const headshot = await robloxHeadshot(who.robloxUserId);
+    const embed = new EmbedBuilder()
+      .setColor(theme.accent)
+      .setAuthor({ name: `${theme.brand}  ·  ACCOUNT LINK` })
+      .setTitle('Is this your Roblox account?')
+      .setDescription(
+        `**[${who.robloxUsername}](${profileUrl(who.robloxUserId)})**\n` +
+          (who.linkType === 'alt' ? 'It will be linked as your **alt**.\n' : '') +
+          'Only say yes if you got this code yourself, in the game. Never use a code someone sent you, and never give out or share yours.'
+      )
+      .setFooter({ text: theme.footer });
+    if (headshot) embed.setThumbnail(headshot);
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`link:yes:${who.code}`).setLabel("Yes, it's mine").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('link:no').setLabel('Not mine').setStyle(ButtonStyle.Secondary)
+    );
+    await interaction.editReply({ embeds: [embed], components: [row] });
+  } catch (err) {
+    if (err instanceof LinkError) return interaction.editReply({ embeds: [errorEmbed(err)] });
+    throw err;
+  }
+}
+
+export async function handleLinkButton(interaction, linking, league, logger) {
+  if (interaction.customId === 'link:no') return interaction.update({ content: 'Nothing was linked.', embeds: [], components: [] });
+  await interaction.deferUpdate();
+  try {
     const { link, alreadyLinked } = await linking.redeemCode({
       discordUserId: interaction.user.id,
       discordUsername: interaction.user.username,
-      code: interaction.options.getString('code', true),
+      code: interaction.customId.split(':')[2],
     });
     const [notes, headshot] = await Promise.all([
       alreadyLinked ? [] : applyMemberUpdates(interaction, link, league, logger),
@@ -145,12 +174,12 @@ async function handleLink(interaction, linking, league, logger) {
       .setTimestamp(new Date(link.linkedAt));
     if (headshot) embed.setThumbnail(headshot);
     if (notes.length) embed.addFields({ name: 'Heads up', value: notes.map((n) => `• ${n}`).join('\n') });
-    await interaction.editReply({ embeds: [embed] });
+    await interaction.editReply({ embeds: [embed], components: [] });
     if (!alreadyLinked) {
       await staffLog(interaction.client, `🔗 <@${interaction.user.id}> linked **${link.robloxUsername}** (\`${link.robloxUserId}\`, ${link.linkType})`);
     }
   } catch (err) {
-    if (err instanceof LinkError) return interaction.editReply({ embeds: [errorEmbed(err)] });
+    if (err instanceof LinkError) return interaction.editReply({ embeds: [errorEmbed(err)], components: [] });
     throw err;
   }
 }
@@ -321,6 +350,12 @@ export async function startBot({ linking, league, db, office, backups = null, me
         return interaction.reply({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
+    if (interaction.isButton() && interaction.customId.startsWith('link:')) {
+      return handleLinkButton(interaction, linking, league, logger).catch((err) => {
+        logger.error('[bot] link button failed', err);
+        return interaction.followUp({ content: 'Something went wrong on the league server. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      });
+    }
     if (interaction.isButton() && interaction.customId.startsWith('delseason:') && seasonDelete) {
       return handleDeleteSeasonButton(interaction, { seasonDelete, portal, block }).catch((err) => logger.error('[bot] delete season button failed', err));
     }
@@ -360,7 +395,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
     }
     try {
       if (interaction.commandName === 'channel-lock' && guard) return await handleChannelLock(interaction, { guard });
-      if (interaction.commandName === 'link') return await handleLink(interaction, linking, league, logger);
+      if (interaction.commandName === 'link') return await handleLink(interaction, linking);
       if (interaction.commandName === 'whois') return await handleWhois(interaction, linking);
       if (interaction.commandName === 'unlink') return await handleUnlink(interaction, linking);
       if (interaction.commandName === 'import-results' && league) return await handleImportResults(interaction, { league, onFinal: (r) => office?.announceFinal(r, { source: 'post', backfill: true }) });
@@ -373,7 +408,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       if (['lft', 'lfp'].includes(interaction.commandName) && portalBot) return await portalBot.command(interaction);
       if (interaction.commandName === 'portal' && portalBot) return await portalBot.staff(interaction);
       if (interaction.commandName === 'trade-block' && blockBot) return await blockBot.command(interaction);
-      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard });
+      if (interaction.commandName === 'schedule' && office) return await handleSchedule(interaction, { office, league, guard, settings });
       if (interaction.commandName === 'team') return await handleTeam(interaction, { league });
       if (interaction.commandName === 'rate') return await handleRate(interaction, { league, linking });
       if (interaction.commandName === 'gm' && office) return await handleGm(interaction, { office, league, linking });

@@ -18,6 +18,7 @@ import { createSettings, cardWanted } from './settings.js';
 import { createLogos } from './logos.js';
 import { createStats } from './stats.js';
 import { createStorylines } from './storylines.js';
+import { trophyCase } from './trophies.js';
 import { createWatch } from './watch.js';
 
 const require = createRequire(import.meta.url);
@@ -366,8 +367,8 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
   }
 
   /**
-   * The graphics for one new owner (src/owner-reveal.js): { files: [owner, franchise?], inUniform, clean }. They live apart from the
-   * pictures /media serves, since nobody outside staff may see them before the reveal. Each drawing has a folder of its own, so
+   * The graphic for one new owner (src/owner-reveal.js): { file, inUniform, clean }. It lives apart from the
+   * pictures /media serves, since nobody outside staff may see it before the reveal. Each drawing has a folder of its own, so
    * a preview never changes a picture that is being posted. clean() deletes it.
    */
   async function renderOwner(card) {
@@ -380,19 +381,15 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const data = { ...card, teams: { [t.code]: team }, avatar: worn?.src ?? null, kit: kitOf(t.code, 'home'), face };
     const out = path.join(dir, 'owner-reveals', crypto.randomUUID());
     const clean = () => fs.rmSync(out, { recursive: true, force: true });
-    const files = [];
+    const file = path.join(out, `${t.code}-owner.png`);
     try {
       fs.mkdirSync(out, { recursive: true });
-      for (const template of card.franchise ? ['owner', 'franchise'] : ['owner']) {
-        const file = path.join(out, `${t.code}-${template}.png`);
-        await r().render(template, data, file, { avatars: false, timeout: 60_000 }); // a drawn figure takes a few seconds
-        files.push(file);
-      }
+      await r().render('owner', data, file, { avatars: false, timeout: 60_000 }); // a drawn figure takes a few seconds
     } catch (err) {
       clean();
       throw err;
     }
-    return { files, inUniform: !!worn, clean };
+    return { file, inUniform: !!worn, clean };
   }
 
   /** The two images of the weekly roundup: Players of the Week from these games, and the standings. */
@@ -433,7 +430,8 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const t = teamsList.find((x) => x.code === row.team) ?? { code: row.team, name: row.team };
     const { code: _c, ...team } = adapter().lookupTeam(t.name, { [t.name.toLowerCase()]: t });
     const { buildProfiles } = await import('./profiles.js');
-    const prof = buildProfiles(await league.publicLeague()).find({ id: row.roblox_user_id, name: row.player_name });
+    const feed = await league.publicLeague();
+    const prof = buildProfiles(feed).find({ id: row.roblox_user_id, name: row.player_name });
     const pref = row.roblox_user_id ? await db('player_positions').where({ roblox_user_id: row.roblox_user_id }).first().catch(() => null) : null;
     const lastRow = prof?.rows?.length ? [...prof.rows].sort((a, b) => b.s - a.s)[0] : null;
     const perRound = (await league.listTeams()).length; // teams drafting now, not every team in the history
@@ -453,6 +451,13 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
       allStar: prof?.allStar ?? 0,
       hof: prof?.hof ?? null,
     };
+    const short = (s) => feed.seasons?.find((x) => Number(x.n) === Number(s))?.short ?? `S${s}`;
+    player.trophies = prof ? trophyCase({
+      titles: prof.titles.map((x) => short(x.s)),
+      awards: [...prof.finalsMvp.map((s) => ({ award: 'Finals MVP', season: short(s) })), ...prof.awards.map((x) => ({ award: x.award, season: short(x.s) }))],
+      allStars: prof.allStars.map(short),
+      hof: prof.hof,
+    }) : [];
     const pose = poseFor(row.player_name);
     if (pose) player.avatarUrl = pose;
     return {
@@ -527,7 +532,7 @@ export function createMedia({ db, league, logger = console, dir = mediaDir(), re
     const data = { kind, logo: config.leagueShort.toUpperCase() === 'FBL', note, background: background.startsWith('pic:') ? { src: `../assets/post-backgrounds/${background.slice(4)}.jpg` } : background };
     if (kind !== 'lfp') {
       const [avatar] = await look.headshots([{ id: card.playerId, name: card.name }], { body: true });
-      Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors });
+      Object.assign(data, { player: card.name, avatar, stars: card.stars, position: card.position, backup: card.backup, stats: card.stats, honors: card.stats.honors, trophies: card.stats.trophies });
       if (team) data.team = teamLook((await league.listTeams(db, { all: true })).find((x) => x.code === team)); // the trade block
     } else {
       const t = (await league.listTeams(db, { all: true })).find((x) => x.code === team);

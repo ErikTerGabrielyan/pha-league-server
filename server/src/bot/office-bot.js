@@ -3,8 +3,10 @@
 // Also /schedule and /team-owner.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { config } from '../config.js';
+import { JERSEYS, SPECIAL } from '../kits.js';
 import { LeagueError } from '../league.js';
 import { offerEnded } from '../office.js';
+import { setOpenMinutes } from '../arena-games.js';
 import { moveOf, postMove, postSignup, tradeMoves } from './move-bars.js';
 import { syncTeamRoles } from './team-roles.js';
 import { quietHere } from './channel-guard.js';
@@ -269,13 +271,13 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
 
   office.events.on('schedule', async (ev) => {
     try {
-      if (ev.action === 'cleared' || (['season', 'week'].includes(ev.action) && !ev.announce)) return;
+      if (['cleared', 'jersey'].includes(ev.action) || (['season', 'week'].includes(ev.action) && !ev.announce)) return;
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
       if (ev.action === 'season') return void (await send(client, config.scheduleChannelId, seasonPost(ev.games, teams)));
       if (ev.action === 'week') return void (await send(client, config.scheduleChannelId, weekPost(ev, teams)));
       const g = ev.game;
       const title = `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`;
-      const what = { added: ev.agreed ? 'Game agreed' : 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled', postponed: 'Game postponed' }[ev.action] ?? 'Schedule update';
+      const what = { added: ev.agreed ? 'Game agreed' : 'Game scheduled', moved: 'Game moved', cancelled: 'Game cancelled', postponed: 'Game postponed', edited: ev.swapped ? 'Home and away switched' : ev.primetime ? 'Primetime game' : 'Game changed' }[ev.action] ?? 'Schedule update';
       const desc =
         ev.action === 'moved'
           ? `Now ${ts(g.startsAt)} (${ts(g.startsAt, 'R')})\n~~${ts(ev.from)}~~`
@@ -283,21 +285,31 @@ export function wireOfficeEvents(client, { office, league, linking, settings = n
             ? `~~${ts(g.startsAt)}~~\nNew time to be agreed.`
           : ev.action === 'cancelled'
             ? `~~${ts(g.startsAt)}~~`
-            : `${ts(g.startsAt)} (${ts(g.startsAt, 'R')})${g.venue ? `\n${g.venue}` : ''}`;
+            : ev.action === 'edited'
+              ? [g.status === 'postponed' ? 'Waiting for a new time' : ts(g.startsAt), ev.swapped && `**${teams[g.home]?.name ?? g.home}** are now at home.`, ev.primetime === true && 'Now a primetime game: teams can wear an alternate or color rush.', ev.primetime === false && 'No longer a primetime game.'].filter(Boolean).join('\n')
+            : `${ts(g.startsAt)} (${ts(g.startsAt, 'R')})${g.primetime ? '\n⭐ Primetime' : ''}${g.venue ? `\n${g.venue}` : ''}`;
       await send(client, ev.action === 'added' && !ev.agreed ? config.scheduleChannelId : await changesChannel(), {
         embeds: [new EmbedBuilder().setColor(ev.action === 'cancelled' ? theme.danger : hex(teams[g.home]?.primary)).setAuthor({ name: `${theme.brand}  ·  ${what.toUpperCase()}` }).setTitle(title).setDescription(desc).setFooter({ text: `${theme.footer} · ${g.id}` })],
       });
+      // Two teams agreed on a game themselves, so no league staff saw the warning.
+      if (ev.agreed && ev.warnings?.length) await send(client, config.staffChannelId, { content: `After the extra game **${title}**:\n${ev.warnings.map((w) => `• ${w}`).join('\n')}\nSee everyone's count with \`/schedule balance\`.` });
     } catch (e) {
       logger.warn('[bot] schedule post failed', e.message);
     }
   });
 }
 
+/** " ⭐ Primetime", and who wears something special. */
+const primetimeText = (g, teams = {}) => {
+  if (!g.primetime) return '';
+  const worn = ['home', 'away'].filter((s) => SPECIAL.includes(g.jerseys?.[s])).map((s) => `${teams[g[s]]?.name ?? g[s]} in ${JERSEYS[g.jerseys[s]].toLowerCase()}`);
+  return ` ⭐ Primetime${worn.length ? ` (${worn.join(', ')})` : ''}`;
+};
 const ONE_POST = 40;
 /** One post for a week that was just released. */
 function weekPost({ week, games }, teams) {
   const name = (c) => teams[c]?.name ?? c;
-  const lines = games.slice(0, ONE_POST).map((g) => `${ts(g.startsAt, 'f')} · **${name(g.away)} @ ${name(g.home)}**`);
+  const lines = games.slice(0, ONE_POST).map((g) => `${ts(g.startsAt, 'f')} · **${name(g.away)} @ ${name(g.home)}**${primetimeText(g, teams)}`);
   if (games.length > lines.length) lines.push(`and ${games.length - lines.length} more`);
   return {
     embeds: [
@@ -315,7 +327,7 @@ function weekPost({ week, games }, teams) {
 function seasonPost(games, teams) {
   const name = (c) => teams[c]?.name ?? c;
   const opening = games.filter((g) => g.week === games[0].week);
-  const lines = opening.slice(0, 20).map((g) => `${ts(g.startsAt, 'f')} · **${name(g.away)} @ ${name(g.home)}**`);
+  const lines = opening.slice(0, 20).map((g) => `${ts(g.startsAt, 'f')} · **${name(g.away)} @ ${name(g.home)}**${primetimeText(g, teams)}`);
   if (opening.length > lines.length) lines.push(`and ${opening.length - lines.length} more`);
   return {
     embeds: [
@@ -360,7 +372,14 @@ const timeForm = (id) =>
     .setTitle('Offer another time')
     .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('when').setLabel('New time, in Eastern time').setPlaceholder('2027-02-06 8:30 pm').setStyle(TextInputStyle.Short).setMaxLength(30).setRequired(true)));
 
-export async function handleSchedule(interaction, { office, league, guard = null }) {
+/** "Kyoto Kitsune wear their alternate at home, Toronto Wizards their away jersey." */
+export async function wearText(league, g) {
+  const name = async (c) => (await league.getTeam(c)).name;
+  const what = (j) => `their ${JERSEYS[j].toLowerCase()} jersey`;
+  return `${g.primetime ? '⭐ Primetime. ' : ''}At home, ${await name(g.home)} wear ${what(g.jerseys.home)}. Away, ${await name(g.away)} wear ${what(g.jerseys.away)}.`;
+}
+
+export async function handleSchedule(interaction, { office, league, guard = null, settings = null }) {
   const sub = interaction.options.getSubcommand();
   try {
     if (sub === 'list') {
@@ -369,16 +388,35 @@ export async function handleSchedule(interaction, { office, league, guard = null
       const games = await office.upcoming({ team, season, limit: 15 });
       const late = (await office.upcoming({ team, season, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').slice(0, 10);
       const teams = Object.fromEntries((await league.listTeams()).map((t) => [t.code, t]));
-      const list = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
+      const list = games.length ? games.map((g) => `${ts(g.startsAt, 'f')} · **${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}**${primetimeText(g, teams)}${g.status === 'live' ? ' · 🔴 LIVE' : ''}\n\`${g.id}\``).join('\n') : 'Nothing scheduled yet.';
       const text = [list, ...(late.length ? ['', '**Postponed, waiting for a new time**', ...late.map((g) => `${teams[g.away]?.name ?? g.away} @ ${teams[g.home]?.name ?? g.home}`)] : [])].join('\n').slice(0, 4000);
       return interaction.reply({ embeds: [new EmbedBuilder().setColor(theme.accent).setAuthor({ name: `${theme.brand}  ·  SCHEDULE` }).setDescription(text).setFooter({ text: `${theme.footer} · times show in your own time zone` })], ...(await quietHere(interaction, guard)) });
     }
     if (!isStaff(interaction)) {
       return interaction.reply({ content: `Only ${config.transactionRoleNames.join(' or ')} can change the schedule here. Teams can ask to move a game in the Front Office.`, flags: MessageFlags.Ephemeral });
     }
+    if (sub === 'join-opens') {
+      const minutes = interaction.options.getInteger('minutes', true);
+      await setOpenMinutes(settings, minutes);
+      return interaction.reply({ content: `Each game's arena now opens ${minutes} minutes before game time. Staff can go in any time.`, flags: MessageFlags.Ephemeral });
+    }
     const actor = { discordUserId: interaction.user.id, staff: true };
+    if (sub === 'balance') {
+      const b = await office.balance();
+      if (!b.teams.length) return interaction.reply({ content: 'There are no games this season yet.', flags: MessageFlags.Ephemeral });
+      const rows = b.teams.map((t) => `${t.name.slice(0, 24).padEnd(24)} ${String(t.home).padStart(4)} ${String(t.away).padStart(4)} ${String(t.primetime).padStart(9)}`);
+      const text = `\`\`\`\n${'Team'.padEnd(24)} Home Away Primetime\n${rows.join('\n')}\n\`\`\``;
+      const fix = b.problems.length ? `**Not even**\n${b.problems.map((p) => `• ${p}`).join('\n')}\n\nSwitch home and away or add primetime with \`/schedule edit\`.` : `Home and away are even${b.primetime ? ', and every team has a primetime game' : '. There are no primetime games yet'}.`;
+      return interaction.reply({ embeds: [new EmbedBuilder().setColor(b.problems.length ? theme.warning : theme.accent).setAuthor({ name: `${theme.brand}  ·  HOME, AWAY AND PRIMETIME` }).setDescription(`${text}\n${fix}`.slice(0, 4000)).setFooter({ text: 'Counts weeks that are not released yet. Only you can see this' })], flags: MessageFlags.Ephemeral });
+    }
+    if (sub === 'jersey') {
+      const g = await office.chooseJersey({ id: interaction.options.getString('game', true), team: interaction.options.getString('team', true), jersey: interaction.options.getString('jersey', true), actor });
+      return interaction.reply({ content: await wearText(league, g), flags: MessageFlags.Ephemeral });
+    }
     let game;
-    if (sub === 'add') {
+    if (sub === 'edit') {
+      game = await office.editGame({ id: interaction.options.getString('game', true), swap: interaction.options.getBoolean('swap_sides') ?? false, primetime: interaction.options.getBoolean('primetime'), actor });
+    } else if (sub === 'add') {
       game = await office.scheduleGame({ home: interaction.options.getString('home', true), away: interaction.options.getString('away', true), startsAt: interaction.options.getString('when', true), venue: interaction.options.getString('venue'), actor });
     } else if (sub === 'move') {
       game = await office.rescheduleGame({ id: interaction.options.getString('game', true), startsAt: interaction.options.getString('when', true), actor });
@@ -387,8 +425,9 @@ export async function handleSchedule(interaction, { office, league, guard = null
     } else if (sub === 'cancel') {
       game = await office.cancelGame({ id: interaction.options.getString('game', true), actor });
     }
-    const verb = { add: 'Scheduled', move: 'Moved', postpone: 'Postponed', cancel: 'Cancelled' }[sub];
-    return interaction.reply({ content: `${verb} \`${game.id}\` (${ts(game.startsAt)}).`, flags: MessageFlags.Ephemeral });
+    const verb = { add: 'Scheduled', move: 'Moved', postpone: 'Postponed', cancel: 'Cancelled', edit: 'Changed' }[sub];
+    const warn = game.warnings?.length ? `\n⚠️ ${game.warnings.join('\n⚠️ ')}\nSee everyone's count with \`/schedule balance\`, and switch home and away or add primetime with \`/schedule edit\`.` : '';
+    return interaction.reply({ content: `${verb} \`${game.id}\` (${ts(game.startsAt)}).${sub === 'edit' ? ` ${await wearText(league, game)}` : ''}${warn}`.slice(0, 2000), flags: MessageFlags.Ephemeral });
   } catch (err) {
     if (!(err instanceof LeagueError)) throw err;
     return interaction.reply({ content: err.message, flags: MessageFlags.Ephemeral });

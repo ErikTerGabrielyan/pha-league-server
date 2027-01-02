@@ -27,7 +27,7 @@ export function buildWelcomeEmbed(cfg = config) {
     {
       name: `2️⃣  Join the ${game}`,
       value: cfg.gameUrl
-        ? `${cfg.gameUrl}\nJust joining signs you up. You join the league in step 3.`
+        ? `${cfg.gameUrl}\nLinking your Discord in step 3 puts you in the league. To play this season, also fill in the **Sign up** form there.`
         : 'The game link is posted here as soon as it opens.',
     },
     {
@@ -35,7 +35,8 @@ export function buildWelcomeEmbed(cfg = config) {
       value:
         `When you join the game, a card shows your **link code** (6 letters and numbers). ` +
         `Type \`/link\` followed by the code in ${linkChannel} within ${ttl} minutes. ` +
-        'The card in game flips to "You\'re linked" a few seconds later.',
+        'The card in game flips to "You\'re linked" a few seconds later.\n' +
+        '**Never give out or share your code.** Anyone who has it could link your account to theirs.',
     },
     {
       name: "4️⃣  You're in",

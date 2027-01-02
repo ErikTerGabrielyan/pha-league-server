@@ -3,6 +3,10 @@
 // Every change also fires an event ('schedule', 'offer', 'transaction') that the bot turns into Discord posts and DMs.
 import { EventEmitter } from 'node:events';
 import { LeagueError, TO_PLAY, notPlayedYet } from './league.js';
+import { JERSEYS, SPECIAL, jerseysFor, whyNot } from './kits.js';
+import { createSettings } from './settings.js';
+import { openMinutes } from './arena-games.js';
+import { tally, unfair } from './season-balance.js';
 
 export const LEAGUE_TZ = process.env.LEAGUE_TZ || 'America/New_York';
 const MAX_OPEN_REQUESTS = 10;
@@ -82,6 +86,8 @@ export function createOffice(db, league, linking, opts = {}) {
       awayScore: Number(g.away_score),
       venue: g.venue,
       startsAt: n(g.starts_at),
+      primetime: !!g.primetime,
+      jerseys: jerseysFor(g),
     };
 
   // ---------------------------------------------------------------- who may act for a team
@@ -131,7 +137,7 @@ export function createOffice(db, league, linking, opts = {}) {
   // ---------------------------------------------------------------- schedule
   const gameId = (season, home, away, at) => `S${season}-${home}-${away}-${Math.floor(at / 60000).toString(36)}`.slice(0, 32);
 
-  async function scheduleGame({ home, away, startsAt, venue, week, agreed = false, actor = {} }) {
+  async function scheduleGame({ home, away, startsAt, venue, week, agreed = false, primetime = false, actor = {} }) {
     const h = await league.getTeam(home);
     const a = await league.getTeam(away);
     if (h.code === a.code) throw new LeagueError('bad_game', 'Home and away must be different teams.');
@@ -144,16 +150,90 @@ export function createOffice(db, league, linking, opts = {}) {
     const { number: season } = await league.currentSeason();
     const id = gameId(season, h.code, a.code, when);
     if (await db('games').where({ id }).first()) throw new LeagueError('duplicate', 'That game is already on the schedule.');
-    const row = { id, season, week: week ?? null, home: h.code, away: a.code, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: venue ? String(venue).slice(0, 40) : null, starts_at: when, updated_at: now() };
+    const was = await tally(db, season);
+    const row = { id, season, week: week ?? null, home: h.code, away: a.code, status: 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: venue ? String(venue).slice(0, 40) : null, starts_at: when, updated_at: now(), primetime: !!primetime };
     await db('games').insert(row);
     const game = gameOut(row);
-    emit('schedule', { action: 'added', game, agreed, by: byLabel(actor) });
+    const warnings = await worse(season, was);
+    emit('schedule', { action: 'added', game, agreed, warnings, by: byLabel(actor) });
+    return { ...game, warnings };
+  }
+
+  const teamNames = async () => {
+    const names = Object.fromEntries((await db('teams').select('code', 'name')).map((t) => [t.code, t.name]));
+    return (code) => names[code] ?? code;
+  };
+  /** What a change just made unfair, in sentences for league staff. A test season doesn't have to be fair. */
+  const worse = async (season, was) => (await db('seasons').where({ number: season, is_test: true }).first()) ? [] : unfair(await tally(db, season), { was, name: await teamNames() });
+
+  /** Every team's home, away and primetime games this season, and what isn't fair. Counts hidden weeks: staff only. */
+  async function balance() {
+    const { number: season } = await league.currentSeason();
+    const now = await tally(db, season);
+    const name = await teamNames();
+    return { teams: [...now.teams].map(([code, t]) => ({ code, name: name(code), ...t })).sort((a, b) => a.name.localeCompare(b.name)), primetime: now.any, problems: unfair(now, { name }) };
+  }
+
+  const openGame = async (id) => {
+    const g = await db('games').where({ id: String(id ?? '') }).first();
+    if (!g) throw new LeagueError('no_game', `No game ${id}.`);
+    if (!TO_PLAY.includes(g.status) || (await db('games').where({ schedule_id: g.id }).first())) throw new LeagueError('game_started', 'That game has already been played or is on now.');
+    return g;
+  };
+
+  const ARENA_DAY_MS = 24 * 3600_000;
+  /** A running arena keeps the sides it started with. Staff can go in early, so a server made lately counts as open too. */
+  async function arenaIsOpen(g) {
+    const early = await db('arena_servers').where({ game_id: g.id }).where('created_at', '>', now() - ARENA_DAY_MS).first();
+    const opensAt = Number(g.starts_at) - (await openMinutes(createSettings(db))) * 60_000;
+    return !!early || (now() >= opensAt && (g.status !== 'postponed' || now() < Number(g.starts_at) + ARENA_DAY_MS));
+  }
+
+  /** Staff: turn home and away around, or make a game primetime or a normal one. */
+  async function editGame({ id, swap = false, primetime = null, actor = {} }) {
+    if (!actor.staff) throw new LeagueError('forbidden', 'Only league staff can do that.');
+    const g = await openGame(id);
+    const flag = primetime ?? !!g.primetime;
+    if (swap && (await arenaIsOpen(g))) throw new LeagueError('game_started', "That game's arena is already open, and it can't switch sides any more. Switch home and away before the arena opens.");
+    if (!swap && flag === !!g.primetime) throw new LeagueError('bad_request', primetime === null ? 'Choose what to change: swap_sides or primetime.' : `That game ${flag ? 'is already' : "isn't"} primetime.`);
+    const was = await tally(db, Number(g.season));
+    // A chosen jersey stays with its team, and goes when the game is no longer primetime.
+    const [home, away] = swap ? [g.away, g.home] : [g.home, g.away];
+    let worn = swap ? [g.away_jersey, g.home_jersey] : [g.home_jersey, g.away_jersey];
+    // Fine against their white isn't fine against their black: a choice the new sides don't allow goes.
+    const next = { home, away, primetime: flag, homeJersey: worn[0], awayJersey: worn[1] };
+    if (['home', 'away'].some((side) => whyNot(next, side, next[`${side}Jersey`] ?? 'normal') && flag)) worn = [null, null];
+    await db('games').where({ id: g.id }).update({ home, away, primetime: flag, home_jersey: flag ? worn[0] : null, away_jersey: flag ? worn[1] : null, updated_at: now() });
+    const game = gameOut(await db('games').where({ id: g.id }).first());
+    const warnings = await worse(Number(g.season), was);
+    if (g.status !== 'planned') emit('schedule', { action: 'edited', game, swapped: swap, primetime: flag === !!g.primetime ? null : flag, warnings, by: byLabel(actor) });
+    return { ...game, warnings };
+  }
+
+  /** A team picks what it wears in a primetime game: 'alternate', 'color_rush', or 'normal' to go back. */
+  async function chooseJersey({ id, team, jersey, actor = {} }) {
+    const g = await openGame(id);
+    const code = (await league.getTeam(team)).code;
+    if (g.status === 'planned' && !actor.staff) throw new LeagueError('no_game', 'That game is not on the schedule.');
+    if (code !== g.home && code !== g.away) throw new LeagueError('bad_game', `${code} don't play in that game.`);
+    await assertCanManage(actor, code);
+    if (g.status === 'scheduled' && n(g.starts_at) <= now()) throw new LeagueError('game_started', 'That game has started. Jerseys can change until game time.');
+    const side = code === g.home ? 'home' : 'away';
+    if (jersey !== 'normal' && !SPECIAL.includes(jersey)) throw new LeagueError('bad_request', `Pick ${SPECIAL.map((j) => JERSEYS[j].toLowerCase()).join(', ')} or normal.`);
+    const no = whyNot(g, side, jersey, await teamNames());
+    if (no) throw new LeagueError('bad_jersey', no);
+    // Only if the game is still as it was checked: the other team may have chosen at the same moment.
+    const other = side === 'home' ? 'away_jersey' : 'home_jersey';
+    const saved = await db('games').where({ id: g.id, home: g.home, primetime: g.primetime, [other]: g[other] ?? null }).update({ [`${side}_jersey`]: jersey === 'normal' ? null : jersey, updated_at: now() });
+    if (!saved) throw new LeagueError('bad_request', 'That game just changed. Try again.');
+    const game = gameOut(await db('games').where({ id: g.id }).first());
+    if (g.status !== 'planned') emit('schedule', { action: 'jersey', game, team: code, by: byLabel(actor) });
     return game;
   }
 
   /**
    * Put a whole season's games on the schedule in one go: all of them or none. One event for the lot, so Discord gets
-   * one post when announce is true and nothing when it isn't. games: [{ home, away, at, week }]
+   * one post when announce is true and nothing when it isn't. games: [{ home, away, at, week, primetime }]
    * weekly: keep them hidden until each week is released. Nobody but staff hears about them.
    */
   async function scheduleSeason({ games, announce = false, weekly = false, actor = {}, trx: outer = db }) {
@@ -162,7 +242,7 @@ export function createOffice(db, league, linking, opts = {}) {
     // A season built in parts keeps counting its weeks.
     const before = await outer('games').where({ season }).where('starts_at', '<', games[0].at).max({ w: 'week' }).first();
     const offset = Number(before?.w ?? 0);
-    const rows = games.map((g) => ({ id: gameId(season, g.home, g.away, g.at), season, week: g.week ? g.week + offset : null, home: g.home, away: g.away, status: weekly ? 'planned' : 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: null, starts_at: g.at, updated_at: now() }));
+    const rows = games.map((g) => ({ id: gameId(season, g.home, g.away, g.at), season, week: g.week ? g.week + offset : null, home: g.home, away: g.away, status: weekly ? 'planned' : 'scheduled', home_score: 0, away_score: 0, period: null, clock: null, venue: null, starts_at: g.at, updated_at: now(), primetime: !!g.primetime }));
     await outer.transaction(async (trx) => {
       const taken = await trx('games').where({ season }).select('id');
       const ids = new Set(taken.map((g) => g.id));
@@ -266,11 +346,13 @@ export function createOffice(db, league, linking, opts = {}) {
       const mine = await teamsManagedBy(actor);
       if (!mine.includes(g.home) && !mine.includes(g.away)) throw new LeagueError('forbidden', "Only league staff or the two teams' owners and coaches can cancel this game.");
     }
+    const was = await tally(db, Number(g.season));
     await db('games').where({ id }).del();
     await dropRequests([id]);
     const game = gameOut(g);
-    if (g.status !== 'planned') emit('schedule', { action: 'cancelled', game, by: byLabel(actor) });
-    return game;
+    const warnings = await worse(Number(g.season), was);
+    if (g.status !== 'planned') emit('schedule', { action: 'cancelled', game, warnings, staff: !!actor.staff, by: byLabel(actor) });
+    return { ...game, warnings };
   }
 
   /** Upcoming games (and ones live now), soonest first. team = code to filter. also: 'postponed', or 'planned' for staff only. season = its number to filter. */
@@ -691,7 +773,12 @@ export function createOffice(db, league, linking, opts = {}) {
       message = p.postpone ? 'Game postponed. Either team can offer a new time.' : `Game moved to ${fmtTime(p.at)}.`;
     } else if (o.kind === 'game') {
       await goodTime(p.at, [o.from_team, o.to_team]);
-      const home = p.home ?? o.from_team; // the team that asked first, also after other times were offered
+      // The team that is short of home games plays at home. When it's even, the one that asked first does.
+      const first = p.home ?? o.from_team;
+      const other = first === o.from_team ? o.to_team : o.from_team;
+      const { teams: so } = await tally(db, (await league.currentSeason()).number);
+      const ahead = (t) => (so.get(t)?.home ?? 0) - (so.get(t)?.away ?? 0);
+      const home = ahead(other) < ahead(first) ? other : first;
       const game = await scheduleGame({ home, away: home === o.from_team ? o.to_team : o.from_team, startsAt: p.at, venue: p.venue, agreed: true, actor: { staff: true } });
       const name = async (code) => (await league.getTeam(code)).name;
       message = `Game on: ${await name(game.away)} at ${await name(game.home)}, ${fmtTime(game.startsAt)}.`;
@@ -799,6 +886,9 @@ export function createOffice(db, league, linking, opts = {}) {
     teamsManagedBy,
     setOwner,
     scheduleGame,
+    editGame,
+    chooseJersey,
+    balance,
     scheduleSeason,
     clearGames,
     planned,

@@ -23,6 +23,7 @@ function check(p, { perWeek = 1, perNight = 1, atOnce = Infinity } = {}) {
     const h = p.games.filter((g) => g.home === t).length, a = p.games.filter((g) => g.away === t).length;
     assert.ok(Math.abs(h - a) <= 1, `${t} has ${h} home and ${a} away`);
     assert.equal(h + a, p.perTeam[t]);
+    if (h + a) assert.ok(p.games.some((g) => g.primetime && (g.home === t || g.away === t)), `${t} has no primetime game`);
   }
   return p;
 }
@@ -107,4 +108,42 @@ test('a big league plans quickly', () => {
   const t = performance.now();
   check(plan({ groups: [T(30)], timesEach: 1, perWeek: 2, nights: 'Fri 8pm, Sat 8pm' }), { perWeek: 2 });
   assert.ok(performance.now() - t < 3000);
+});
+
+const prime = (p) => p.games.filter((g) => g.primetime);
+test('primetime is the start time nearest 8 PM unless staff choose, and at least one a week', () => {
+  const at = (nights, primetime) => plan({ nights, primetime, timesEach: 2 }).primetimeAt.map((t) => `${t.day}@${t.time}`).join(' ');
+  assert.equal(at('Fri 6pm 7:30pm 10pm, Sat 7pm 9pm'), '5@19:30 6@21:00');
+  assert.equal(at('Sat 2pm 11:30pm'), '6@23:30');
+  assert.equal(at('Fri 6pm 9pm, Sat 8pm', 'Fri 9pm'), '5@21:00');
+  assert.throws(() => plan({ nights: 'Fri 8pm', primetime: 'Sat 8pm' }), /Sat 8 PM isn't/);
+  const p = check(plan({ nights: 'Fri 7pm 8pm 9pm', atOnce: 2, timesEach: 2 }), { atOnce: 2 });
+  assert.equal(prime(p).length, p.weeks);
+  assert.ok(prime(p).every((g) => et(g.at).includes('8:00')));
+});
+
+test('a team that never plays at the primetime hour trades places to get its game', () => {
+  for (let i = 0; i < 20; i++) {
+    const p = check(plan({ groups: [T(6)], nights: 'Fri 7pm 8pm 9pm', atOnce: 1, timesEach: 1 }), { atOnce: 1 });
+    assert.equal(prime(p).length, 5);
+    assert.ok(prime(p).every((g) => et(g.at) === 'Fri 8:00 PM' || et(g.at) === 'Fri, 8:00 PM'), et(prime(p)[0].at));
+  }
+  // One week only: everybody needs theirs at once.
+  assert.equal(prime(check(plan({ gamesPerTeam: 1 }))).length, 4);
+  // No room for all of them in the one slot: the plan says who is left out.
+  const p = plan({ gamesPerTeam: 1, nights: 'Fri 7pm 8pm 9pm 10pm', atOnce: 1 });
+  assert.equal(prime(p).length, 1);
+  assert.equal(p.noPrimetime.length, 6);
+});
+
+test('a season built in parts comes out even over the whole of it', () => {
+  for (let n = 4; n <= 9; n++) for (let g = 1; g <= 5; g++) for (let i = 0; i < 5; i++) {
+    const one = plan({ groups: [T(n)], gamesPerTeam: g });
+    const ahead = new Map(T(n).map((t) => [t, 0]));
+    const count = (p) => { for (const x of p.games) { ahead.set(x.home, ahead.get(x.home) + 1); ahead.set(x.away, ahead.get(x.away) - 1); } };
+    count(one);
+    const two = plan({ groups: [T(n)], gamesPerTeam: g, start: '2027-06-04', before: new Map(ahead), had: new Set(T(n)) });
+    count(two);
+    assert.ok([...ahead.values()].every((x) => Math.abs(x) <= 1), `${n} teams, ${g} and ${g}: ${[...ahead.values()]}`);
+  }
 });

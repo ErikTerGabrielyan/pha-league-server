@@ -1,6 +1,8 @@
 // /signups: staff open, close, read and tidy the season signups players send from the Front Office game.
 import { AttachmentBuilder, EmbedBuilder, MessageFlags, escapeMarkdown } from 'discord.js';
 import { config } from '../config.js';
+import { LeagueError } from '../league.js';
+import { createNameResolver } from '../roblox.js';
 import { OWNED, oldNamesOf } from '../signups.js';
 import { isStaff } from './office-bot.js';
 import { profileUrl, theme } from './theme.js';
@@ -35,7 +37,27 @@ async function owners({ signups, league, db, rows, season, player }) {
   return { content: head.length + list.length < 1900 ? `${head}\n${list}` : head, files: [new AttachmentBuilder(Buffer.from(text), { name: 'owner-applications.txt' })] };
 }
 
-export async function handleSignups(interaction, { signups, settings, league, db }) {
+/** /signups add: for a player whose Roblox account can't link Discord. Only their Roblox account is used. */
+async function addPlayer(interaction, { signups, db, resolveNames }) {
+  const typed = interaction.options.getString('player', true).trim().replace(/^@/, '');
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(typed)) return 'Type a Roblox username, 3 to 20 letters, numbers or underscores.';
+  const found = (await resolveNames([typed])).get(typed.toLowerCase());
+  if (found === undefined) return "Roblox isn't answering right now, so I couldn't check that name. Try again in a minute.";
+  if (!found) return `There's no Roblox account called ${escapeMarkdown(typed)}. Check the spelling.`;
+  try {
+    const { season } = await signups.add({
+      user: found.id, name: found.name, position: interaction.options.getString('position', true), backup: interaction.options.getString('backup') ?? undefined,
+      experience: interaction.options.getBoolean('played_before') ? 'Veteran' : 'New',
+    }, { byStaff: true });
+    const linked = await db('account_links').where({ roblox_user_id: found.id }).first();
+    return `**[${escapeMarkdown(found.name)}](<${profileUrl(found.id)}>)** is signed up for ${escapeMarkdown(season)} and can be drafted.${linked ? '' : "\nThey have no Discord linked, so I can't message them or give them roles, and teams can't send them contract offers. If nobody drafts them, use `/sign` with their Roblox username. Don't ask them to join Discord if Roblox won't let their account link it."}`;
+  } catch (err) {
+    if (err instanceof LeagueError) return err.message;
+    throw err;
+  }
+}
+
+export async function handleSignups(interaction, { signups, settings, league, db, resolveNames = createNameResolver(db, config.robloxLookup ? {} : { fetchImpl: null }) }) {
   const say = (m) => interaction.reply({ ...(typeof m === 'string' ? { content: m } : m), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   if (!isStaff(interaction)) return say(`Only ${config.transactionRoleNames.join(' or ')} can use /signups.`);
   const sub = interaction.options.getSubcommand();
@@ -49,6 +71,10 @@ export async function handleSignups(interaction, { signups, settings, league, db
     // Closing means the list is final, so the draft uses it. With nobody on it, that would leave the draft hall empty.
     if (count) await settings.setDraftPool('signups');
     return say(`Signups for **${escapeMarkdown(season)}** are closed with ${count} player${count === 1 ? '' : 's'}.${count ? ' Only they can be drafted now. `/draft-pool` changes that.' : ''}`);
+  }
+  if (sub === 'add') {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral }); // Roblox can be slow to answer
+    return interaction.editReply({ content: await addPlayer(interaction, { signups, db, resolveNames }), allowedMentions: { parse: [] } });
   }
   const { season, open } = await signups.round();
   const rows = await signups.rows(season);
@@ -66,7 +92,7 @@ export async function handleSignups(interaction, { signups, settings, league, db
   const linked = new Set((await db('account_links').select('roblox_user_id')).map((r) => String(r.roblox_user_id)));
   const onTeam = rows.filter((r) => teamOf[r.roblox_user_id]).length;
   const applied = new Set((await signups.applications()).map((a) => a.id));
-  const line = (r) => [r.player_name, playsAs(r), r.experience, oldNamesOf(r).length && `was ${oldNamesOf(r).join(', ')}`, applied.has(r.roblox_user_id) && 'wants to own a team', linked.has(r.roblox_user_id) ? 'Discord linked' : 'not linked', teamOf[r.roblox_user_id] && `on ${teamOf[r.roblox_user_id]}`, r.note && `"${r.note}"`].filter(Boolean).join(' · ');
+  const line = (r) => [r.player_name, playsAs(r), r.experience, oldNamesOf(r).length && `was ${oldNamesOf(r).join(', ')}`, applied.has(r.roblox_user_id) && 'wants to own a team', linked.has(r.roblox_user_id) ? 'Discord linked' : 'no Discord linked', teamOf[r.roblox_user_id] && `on ${teamOf[r.roblox_user_id]}`, r.note && `"${r.note}"`].filter(Boolean).join(' · ');
   const head = `**${escapeMarkdown(season)}** signups are ${open ? 'open' : 'closed'}: ${rows.length} player${rows.length === 1 ? '' : 's'}.${onTeam ? ` ${onTeam} can't be drafted yet because they're on a roster now.` : ''}`;
   const list = rows.map((r) => escapeMarkdown(line(r))).join('\n');
   if (head.length + list.length < 1900) return say(`${head}\n${list}`.trim());

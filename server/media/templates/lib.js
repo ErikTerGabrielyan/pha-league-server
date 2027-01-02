@@ -207,5 +207,8 @@ const FBL = (() => {
   const star = (part = 1, on = "currentColor", off = "#4a4a4a") => `<svg viewBox="0 0 38 38">${part < 1 ? `<path d="${STAR}" fill="${off}"/>` : ""}<path d="${STAR}" fill="${on}" style="clip-path:inset(0 ${100 - part * 100}% 0 0)"/></svg>`;
   const stars = (n, on, off) => [0, 1, 2, 3, 4].map((i) => star(Math.max(0, Math.min(1, n - i)), on, off)).join("");
 
-  return { statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
+  /** When a trophy was won, from trophies.js: every season if they fit, or else how recent the last one is. */
+  const wonWhen = (t) => t.note || (t.seasons.length > 4 ? `Last in ${t.seasons.at(-1)}` : t.seasons.join(", "));
+
+  return { wonWhen, statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
 })();

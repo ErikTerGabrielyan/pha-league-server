@@ -9,6 +9,7 @@ import { createSignups } from './signups.js';
 import { createHistory } from './history.js';
 import { createVenues } from './venues.js';
 import { createBoard } from './board.js';
+import { createArenaGames } from './arena-games.js';
 import { createSettings } from './settings.js';
 import { createStarVotes } from './star-votes.js';
 import { createStats } from './stats.js';
@@ -16,7 +17,7 @@ import { createPortal } from './portal.js';
 import { createTradeBlock } from './trade-block.js';
 import { createSeasonSchedule } from './season-schedule.js';
 
-export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
+export function createHub({ db, league, office, linking, signups = createSignups({ db }), history = createHistory({ db, league }), venues = createVenues({ db, league }), arenaGames = createArenaGames({ db, league, office, settings: createSettings(db) }), stats = createStats({ league }), stars = createStarVotes({ db, league, linking, signups, settings: createSettings(db), stats }), portal = createPortal({ db, league, office, linking, stars, stats }), block = createTradeBlock({ db, league, office, stars, stats }), featured = null }) {
   const weeks = createSeasonSchedule({ db, league, office, settings: createSettings(db) });
 
   const board = createBoard({ db, league, venues, signups, weeks });
@@ -84,10 +85,8 @@ export function createHub({ db, league, office, linking, signups = createSignups
     const ownerIds = teams.map((t) => t.ownerRobloxId).filter(Boolean);
     const ownerNames = Object.fromEntries(await Promise.all(ownerIds.map(async (id) => [id, await office.nameOf(id)])));
 
-    const freeAgents = [];
-    for (const fa of await office.freeAgents()) {
-      freeAgents.push({ id: fa.robloxUserId, name: fa.name, stars: await league.lastStars(season, fa.name) });
-    }
+    const starsOf = await league.lastStarsOf(season);
+    const freeAgents = (await office.freeAgents()).map((fa) => ({ id: fa.robloxUserId, name: fa.name, stars: starsOf(fa.name) }));
 
     // Only this season's games, so a new season doesn't open with the last one's results.
     const games = [...(await office.upcoming({ season, limit: 30 })), ...(await office.recentResults({ season, limit: 10 }))];
@@ -119,7 +118,7 @@ export function createHub({ db, league, office, linking, signups = createSignups
 
     const transactions = (await office.recentTransactions(15)).map((t) => ({ at: t.at, text: txText(t, teamName) }));
 
-    const gameRow = (g) => ({ id: g.id, at: g.startsAt, week: g.week, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, move: moveFor[g.id] ?? null });
+    const gameRow = (g) => ({ id: g.id, at: g.startsAt, week: g.week, homeId: g.home, awayId: g.away, status: g.status, homeScore: g.homeScore, awayScore: g.awayScore, venue: g.venue, primetime: g.primetime, jerseys: g.jerseys, move: moveFor[g.id] ?? null });
     const schedule = games.map(gameRow);
     // Games without a time are on their own: an older hub would show them as played.
     const postponed = (await office.upcoming({ season, limit: 100, includeLive: false, also: ['postponed'] })).filter((g) => g.status === 'postponed').map(gameRow);
@@ -267,5 +266,5 @@ export function createHub({ db, league, office, linking, signups = createSignups
     }
   }
 
-  return { view, act, board, venues, stats, stars, portal, block };
+  return { view, act, board, venues, arenaGames, stats, stars, portal, block };
 }
