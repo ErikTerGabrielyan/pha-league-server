@@ -23,7 +23,10 @@ export function createSignups({ db, settings = createSettings(db), now = () => D
 
   async function setOpen(open, season = null) {
     const cur = await round();
-    const next = { season: String(season ?? cur.season).trim().slice(0, 40) || cur.season, open };
+    const typed = clean(season ?? cur.season).slice(0, 40) || cur.season;
+    // "season 1" is the list people are already on, not a new one.
+    const known = [cur.season, ...(await db('signups').distinct('round')).map((r) => r.round)].find((r) => r.toLowerCase() === typed.toLowerCase());
+    const next = { season: known ?? typed, open };
     await settings.set('signups', next);
     return next;
   }

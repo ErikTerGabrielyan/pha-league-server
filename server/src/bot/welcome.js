@@ -27,7 +27,7 @@ export function buildWelcomeEmbed(cfg = config) {
     {
       name: `2️⃣  Join the ${game}`,
       value: cfg.gameUrl
-        ? `${cfg.gameUrl}\nJust joining signs you up. You join the league in step 3.`
+        ? `${cfg.gameUrl}\nLinking your Discord in step 3 puts you in the league. To play this season, also fill in the **Sign up** form there.`
         : 'The game link is posted here as soon as it opens.',
     },
     {

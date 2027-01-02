@@ -292,6 +292,14 @@ export function createLeague(db, opts = {}) {
     return row ? Number(row.stars) : null;
   }
 
+  /** lastStars for many names at once: name -> stars or null. Two lookups, however many people are asked about. */
+  async function lastStarsOf(season) {
+    const by = new Map();
+    for (const row of await db('roster').where({ season }).whereNotNull('stars').orderBy('joined_at')) by.set(row.player_key, Number(row.stars));
+    for (const row of await db('ratings').where({ season })) by.set(row.player_key, Number(row.stars));
+    return (name) => by.get(keyOf(name)) ?? null;
+  }
+
   async function capUsed(season, team, trx = db) {
     const row = await trx('roster').where({ season, team }).whereNull('left_at').sum({ s: 'stars' }).first();
     return Number(row?.s ?? 0);
@@ -1117,6 +1125,7 @@ export function createLeague(db, opts = {}) {
   return {
     currentSeason,
     lastStars,
+    lastStarsOf,
     ratePlayer,
     setCap,
     addTeam,
