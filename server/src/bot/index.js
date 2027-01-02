@@ -33,6 +33,7 @@ import { handleOwnerReveal, handleRevealButton } from './owner-reveal-commands.j
 import { handleHistory } from './history-commands.js';
 import { handleSignups } from './signup-commands.js';
 import { handleWelcome, syncWelcomeOnStart } from './welcome.js';
+import { handleGuides, refreshGuides } from './guides.js';
 import { wireOfficeEvents, postPlainPick, handleOfferButton, handleSchedule, handleTeamOwner, handleRate, handleCap, handleTeam, isStaff } from './office-bot.js';
 
 const ERROR_TITLES = {
@@ -304,6 +305,10 @@ export async function startBot({ linking, league, db, office, backups = null, me
     logger.log(`[bot] logged in as ${c.user.tag}`);
     await registerCommands(c);
     if (db) await syncWelcomeOnStart(c, db, logger);
+    if (settings && config.leagueShort === 'FBL') {
+      const home = await c.guilds.fetch(config.discordGuildId).catch(() => null);
+      if (home) await refreshGuides(home, { settings, logger });
+    }
     if (league) await ensureTeamRoles(c, league, logger);
   });
 
@@ -427,6 +432,7 @@ export async function startBot({ linking, league, db, office, backups = null, me
       }
       if (interaction.commandName === 'team-owner' && office) return await handleTeamOwner(interaction, { office, league, linking });
       if (interaction.commandName === 'owner-reveal') return await handleOwnerReveal(interaction, { reveals, linking });
+      if (interaction.commandName === 'welcome' && settings && config.leagueShort === 'FBL') return await handleGuides(interaction, { settings });
       if (interaction.commandName === 'welcome' && db) return await handleWelcome(interaction, { db });
       if (interaction.commandName === 'export-history') return await handleExportHistory(interaction);
       const leagueHandler = league && leagueHandlers[interaction.commandName];

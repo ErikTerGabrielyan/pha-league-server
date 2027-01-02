@@ -7,7 +7,7 @@ import { BACKUPS, POSITIONS } from '../signups.js';
 
 // Commands that change the whole league. Normally for people with Manage Server or Administrator. With STAFF_RUN_LEAGUE
 // on they show to anyone with Manage Roles, and the bot then checks for a league staff role before running them.
-export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team'];
+export const STAFF_LEAGUE_COMMANDS = ['import-results', 'new-season', 'delete-season', 'team-owner', 'owner-reveal', 'team', ...(config.leagueShort === 'FBL' ? ['welcome'] : [])];
 const leagueWide = (perm) => (config.staffRunLeague ? PermissionFlagsBits.ManageRoles : perm);
 
 const pictureOption = (o) => o.setName('what').setDescription('Which posts').setRequired(true).addChoices({ name: 'Score graphics and recaps', value: 'recaps' }, { name: 'Draft pick cards', value: 'picks' });
@@ -20,6 +20,16 @@ const jerseyOption = (o) => o.setName('jersey').setDescription('What to wear').s
 const myTeamOption = (o) => o.setName('my_team').setDescription('Only if you run more than one team').setAutocomplete(true);
 
 const oldNameOption = (o) => o.setName('old-name').setDescription('Which old account, if they named more than one').setMaxLength(20);
+
+const guideOption = (o) => o.setName('which').setDescription('Which post').setRequired(true).addChoices({ name: 'Welcome guide (#things-to-know)', value: 'guide' }, { name: 'How to link (#bot-commands)', value: 'linking' });
+const guidesCommand = new SlashCommandBuilder()
+  .setName('welcome')
+  .setDescription("Staff: the League Office's welcome guide and how-to-link post")
+  .setContexts(InteractionContextType.Guild)
+  .setDefaultMemberPermissions(leagueWide(PermissionFlagsBits.ManageGuild))
+  .addSubcommand((s) => s.setName('preview').setDescription('See it, only you, without posting').addStringOption(guideOption))
+  .addSubcommand((s) => s.setName('post').setDescription('Post and pin it, or update the one already there').addStringOption(guideOption)
+    .addChannelOption((o) => o.setName('channel').setDescription('Default: the channel named in the choice').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)));
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
@@ -508,6 +518,7 @@ export const commandDefinitions = [
     .setContexts(InteractionContextType.Guild)
     .addNumberOption((o) => o.setName('stars').setDescription('Total stars a team may carry').setRequired(true).setMinValue(1).setMaxValue(1000)),
 
+  config.leagueShort === 'FBL' ? guidesCommand :
   new SlashCommandBuilder()
     .setName('welcome')
     .setDescription('Admin: post or refresh the #getting-started welcome message')
