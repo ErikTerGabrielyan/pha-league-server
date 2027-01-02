@@ -155,8 +155,8 @@ export function createStats({ league, now = () => Date.now() }) {
     return out;
   }
 
-  function leaders(b, s, per) {
-    return LEADERS.map(({ key: k, from }) => {
+  function leaders(b, s, per, withPer = false) {
+    return LEADERS.filter((l) => withPer || l.key !== 'per').map(({ key: k, from }) => {
       const keys = from === 'gk' ? GOAL : FIELD;
       const rows = [];
       const pick = (list) => list.filter((r) => (s === 'all' ? b.counts(r.s) : Number(r.s) === s));
@@ -186,13 +186,15 @@ export function createStats({ league, now = () => Date.now() }) {
   };
 
   /** season: a number, "all" (every season that counts) or nothing for the current one. */
-  async function leadersView({ season, per } = {}) {
+  async function leadersView({ season, per, with: extra } = {}) {
+    // The PER list only for hubs that ask (with=per): older hubs break on a list they don't know.
+    const withPer = String(extra ?? '').split(',').map((x) => x.trim().toLowerCase()).includes('per');
     const b = await book();
     const perGame = per === true || /^(1|true|game)$/i.test(String(per ?? ''));
     let s = season === 'all' ? 'all' : season === undefined || season === null || season === '' ? b.current : Number(season);
     if (s !== 'all' && s !== b.current && !b.played.includes(s)) throw new LeagueError('bad_request', "There are no stats for that season.");
-    return once(b, `leaders|${s}|${perGame}`, () => {
-      const lists = leaders(b, s, perGame);
+    return once(b, `leaders|${s}|${perGame}|${withPer}`, () => {
+      const lists = leaders(b, s, perGame, withPer);
       return {
         season: s,
         name: s === 'all' ? 'All-time' : b.byN.get(s)?.name ?? `Season ${s}`,
