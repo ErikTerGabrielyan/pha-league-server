@@ -68,19 +68,17 @@ const FBL = (() => {
   const pct = (m, a) => (a ? Math.round((m / a) * 100) : 0);
   const sv = (s, ga) => (s + ga ? (s / (s + ga)) : 0);
 
-  // FBL game rating. Tunable weights; grade scale below.
-  function rating(p) {
-    if (p.pos === "GK") {
-      return p.sv * 0.9 - p.ga * 0.45 + (p.ast || 0) * 0.8 + (p.int || 0) * 0.5 - (p.to || 0) * 0.6;
-    }
-    const miss = (p.sa || 0) - (p.sm || 0);
-    // field players who also took a turn in goal get partial keeper credit
-    const gk = (p.sv || 0) * 0.6 - (p.ga || 0) * 0.3;
-    const raw = gk + p.pts * 1.25 + p.ast * 0.9 + p.tka * 0.75 + p.int * 0.75 - p.to * 0.8 - miss * 0.3;
-    const min = Math.max(p.min || 20, 5);
-    return raw * Math.sqrt(20 / min); // partial credit for short shifts
+  // FBL PER and game rating, fitted on Test Season 0 (24 games) so the average player scores 15, keepers and fielders alike.
+  // value(): one game's worth. PER is that per 20 minutes; the game rating gives partial credit for short shifts.
+  function value(p) {
+    const miss = Math.max(0, (p.sa || 0) - (p.sm || 0));
+    return 2.7 * (p.pts || 0) + 1.9 * (p.ast || 0) + 1.6 * (p.tka || 0) + 1.6 * (p.int || 0) - 1.6 * (p.to || 0) - 0.8 * miss
+      + 2.75 * (p.sv || 0) - 1.65 * (p.ga || 0);
   }
-  const SCALE = [[14, "A+"], [11, "A"], [9, "A-"], [7.5, "B+"], [6, "B"], [4.5, "B-"], [3, "C+"], [1.5, "C"], [0, "C-"], [-2, "D"], [-1e9, "F"]];
+  const per = (p) => (value(p) * 20) / Math.max(p.min || 20, 8);
+  const rating = (p) => value(p) * Math.sqrt(20 / Math.max(p.min || 20, 5));
+  // Grades by where a game sits among all FBL games: A+ is the top 3%, A the next 7%, A- the next 10% (see docs/PER.md).
+  const SCALE = [[39, "A+"], [31, "A"], [24, "A-"], [19, "B+"], [15, "B"], [11, "B-"], [8, "C+"], [4, "C"], [1, "C-"], [-4, "D"], [-1e9, "F"]];
   const grade = (p) => SCALE.find(([t]) => rating(p) >= t)[1];
   const gradeColor = (g) => g.startsWith("A") ? "var(--volt)" : g.startsWith("B") ? "#6fd3ff" : g.startsWith("C") ? "#ffb547" : "var(--loss)";
 
@@ -210,5 +208,5 @@ const FBL = (() => {
   /** When a trophy was won, from trophies.js: every season if they fit, or else how recent the last one is. */
   const wonWhen = (t) => t.note || (t.seasons.length > 4 ? `Last in ${t.seasons.at(-1)}` : t.seasons.join(", "));
 
-  return { wonWhen, statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, grade, gradeColor, ready };
+  return { wonWhen, statline, star, stars, keeps, ball, shp, esc, team, badge, logo, pitch, figure, shade, ink, lum, accent, wash, pct, sv, rating, per, value, grade, gradeColor, ready };
 })();
