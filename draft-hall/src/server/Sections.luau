@@ -200,6 +200,23 @@ local function guard(seat: Seat, section: number)
 	end)
 end
 
+-- Gets someone off their seat before they're moved. While the seat still holds them, moving them moves the seat too.
+local function letGo(humanoid: Humanoid)
+	local seat = humanoid.SeatPart
+	humanoid.Sit = false
+	if not seat then
+		return
+	end
+	local patience = 0.5
+	while patience > 0 and (humanoid.SeatPart or seat:FindFirstChild("SeatWeld")) do
+		patience -= task.wait()
+	end
+	local weld = seat:FindFirstChild("SeatWeld") :: Weld?
+	if weld and weld.Part1 and weld.Part1:IsDescendantOf(humanoid.Parent :: Instance) then
+		weld:Destroy()
+	end
+end
+
 -- Takes someone to a free seat in their team's section.
 function Sections.seat(player: Player): (boolean, string?)
 	local code = api.teamOf(player)
@@ -227,7 +244,7 @@ function Sections.seat(player: Player): (boolean, string?)
 	if not free then
 		return false, "Every seat in your section is taken. The rows behind it are open to everyone."
 	end
-	humanoid.Sit = false
+	letGo(humanoid)
 	character:PivotTo(free.CFrame * CFrame.new(0, 3, 0))
 	task.wait(0.15)
 	if character.Parent and not free.Occupant then
@@ -258,7 +275,7 @@ function Sections.crowd(player: Player): (boolean, string?)
 	if not free then
 		return false, "Every seat is taken."
 	end
-	humanoid.Sit = false
+	letGo(humanoid)
 	character:PivotTo(free.CFrame * CFrame.new(0, 3, 0))
 	task.wait(0.15)
 	if character.Parent and not free.Occupant then
@@ -276,7 +293,7 @@ function Sections.stage(player: Player): (boolean, string?)
 	if not pad or not character or not humanoid then
 		return false, "Wait until your character has loaded."
 	end
-	humanoid.Sit = false
+	letGo(humanoid)
 	character:PivotTo(CFrame.new(pad.Position + Vector3.new(14, 2, 28)) * CFrame.Angles(0, math.pi, 0))
 	return true
 end

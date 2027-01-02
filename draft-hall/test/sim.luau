@@ -813,6 +813,15 @@ check(not w.act(fan, "section"), "a fan has no section")
 check(w.act(fan, "crowd"), "but can take a seat in the rows")
 local taken = fan.Character.Humanoid.SeatPart
 check(taken and taken.Parent.Name == "Seats" and math.abs(taken.Position.X) < 60 and taken.CFrame.LookVector.Z < -0.9, "near the middle, facing the stage")
+local where = taken.CFrame
+check(w.act(fan, "crowd") and taken.CFrame == where and fan.Character.Humanoid.SeatPart, "moving to another seat leaves the first one where it was")
+local eyes, me = fc.workspace.CurrentCamera, Mock.data(fc.game:GetService("Players").LocalPlayer).extra
+me.Character = fan.Character
+eyes.CameraType, eyes.CFrame = roblox.Enum.CameraType.Custom, roblox.CFrame.new(0, 60, 200) * roblox.CFrame.Angles(0, math.pi, 0)
+press(fc.gui, "Take a seat")
+Mock.advance(2)
+check(eyes.CFrame.LookVector.Z < -0.9, "the camera turns to the stage")
+me.Character = nil
 check(not ec.gui.DraftScreenFarLeft:FindFirstChild("nothing") and texts(ec.gui.DraftScreenFarRight):find("LATEST PICKS") and texts(ec.gui.DraftScreenFarLeft):find("STAR CAP"), "the two far screens have views of their own")
 check(w.act(erik, "set", { key = "farleft", value = "callers" }) and w.screen.farleft == "callers", "which the host can change")
 check(w.act(erik, "set", { key = "farleft", value = "roster" }), "and change back")
@@ -1514,6 +1523,7 @@ check(not two.server.workspace.DraftHall:FindFirstChild("LotterySet") and two.dr
 local target = one.prospects[1]
 local caller = one.join(6, "FanTwo")
 check(one.act(caller, "call", target.id) and not two.act(viewer, "call", target.id), "calls are made in the main room")
+check(two.act(viewer, "crowd") and viewer.Character.Humanoid.SeatPart, "but anyone there can take a seat")
 Mock.advance(4)
 check(two.calls.total == 1 and two.calls.top[1].id == target.id, "and shown in the other one")
 check(one.act(boss, "pick", { id = target.id, override = true }), "pick")

@@ -15,7 +15,7 @@ local C = Ui.color
 local Fame = {}
 
 local SCALE = 1.7 -- larger than life
-local BALL = 1.9 -- before scaling
+local BALL = 1.6 -- before scaling
 
 local function comma(n: number): string
 	local s = tostring(math.floor(n))

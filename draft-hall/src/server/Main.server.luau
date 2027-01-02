@@ -1161,7 +1161,7 @@ ActionFunction.OnServerInvoke = function(player: Player, name: any, arg: any): (
 	local role = Access.role(player, Config)
 
 	-- Another server is running the draft: this one only shows it.
-	if not Mirror.hosting() and name ~= "hello" and name ~= "list" and name ~= "saveList" and name ~= "section" then
+	if not Mirror.hosting() and name ~= "hello" and name ~= "list" and name ~= "saveList" and name ~= "section" and name ~= "crowd" then
 		if name == "call" then
 			return false, "Calls are only open in the main room."
 		end

@@ -10,7 +10,8 @@ local champions = require("./champions")
 local UP = A(0, 0, math.pi / 2) -- cylinders lie along X; this stands them up
 
 local C = {
-	red = rgb(150, 18, 26), redDark = rgb(104, 14, 22), glassRed = rgb(188, 30, 44), cream = rgb(232, 222, 198), creamDark = rgb(204, 192, 166),
+	-- The reds are only used on cloth, which comes out about half as bright in Roblox.
+	red = rgb(244, 16, 28), redDark = rgb(190, 20, 34), glassRed = rgb(188, 30, 44), cream = rgb(232, 222, 198), creamDark = rgb(204, 192, 166),
 	tile = rgb(238, 238, 234), gold = rgb(188, 140, 38), brass = rgb(206, 164, 84), wood = rgb(150, 104, 66), woodDark = rgb(92, 58, 38),
 	black = rgb(20, 20, 20), night = rgb(24, 23, 27), white = rgb(240, 240, 236), yellow = rgb(251, 227, 12), gray = rgb(120, 120, 124), warm = rgb(255, 226, 170),
 }
@@ -248,7 +249,7 @@ return function(part, arena, addSeat)
 	function F.proscenium(stage)
 		for i = 0, 39 do
 			local white = i // 2 % 2 == 0
-			local p = deco(stage, "Drape", V(122, 6.4, 6.4), CFrame.new((i - 19.5) * 5.75, 65, -112.6) * UP, if white then C.white else rgb(44, 44, 47), M.Fabric, "Cylinder")
+			local p = deco(stage, "Drape", V(122, 6.4, 6.4), CFrame.new((i - 19.5) * 5.75, 65, -112.6) * UP, if white then C.white else rgb(38, 38, 41), M.SmoothPlastic, "Cylinder")
 			p.CastShadow = false
 		end
 	end
@@ -339,7 +340,7 @@ return function(part, arena, addSeat)
 			deco(parent, "Handrail", V(math.sqrt(HIGH ^ 2 + long ^ 2), 0.6, 0.6), CFrame.new(s * 14.2, HIGH / 2 + 4, mid) * A(slope, 0, 0) * A(0, math.pi / 2, 0), C.brass, M.Metal, "Cylinder")
 			glow(parent, V(0.3, 0.3, math.sqrt(HIGH ^ 2 + long ^ 2)), CFrame.new(s * 14.8, HIGH / 2 + 3.4, mid) * A(slope, 0, 0))
 		end
-		part(parent, "StairCeiling", V(34, 2, math.sqrt(HIGH ^ 2 + long ^ 2) + 24), CFrame.new(0, HIGH / 2 + 31, mid) * A(slope, 0, 0), C.cream)
+		part(parent, "StairCeiling", V(34, 2, math.sqrt(HIGH ^ 2 + long ^ 2) + 1), CFrame.new(0, HIGH / 2 + 31, mid) * A(slope, 0, 0), C.cream)
 		for k = 0, 3 do
 			light(parent, V(0, 16 + k * HIGH / 4, STAIR1 - (k + 0.5) * long / 4), 34, 0.9)
 		end
@@ -369,11 +370,11 @@ return function(part, arena, addSeat)
 			part(parent, "LobbyWall", V(W - 16, H, 2), V(s * (16 + (W - 16) / 2), H / 2, STAIR1 - 1), C.cream, M.Plaster)
 			-- Round columns.
 			for _, z in { STAIR1 + 34, STAIR1 + 86 } do
-				local p = part(parent, "Column", V(H, 5, 5), CFrame.new(s * 46, H / 2, z) * UP, C.cream)
+				local p = part(parent, "Column", V(H, 5, 5), CFrame.new(s * 30, H / 2, z) * UP, C.cream)
 				p.Shape = Enum.PartType.Cylinder
-				disc(parent, "ColumnBase", 6.6, 2, CFrame.new(s * 46, 2, z), C.brass, M.Metal)
-				disc(parent, "ColumnCap", 7.4, 1.2, CFrame.new(s * 46, H, z), C.brass, M.Metal, false)
-				deco(parent, "Glow", V(0.4, 6.2, 6.2), CFrame.new(s * 46, H - 1.6, z) * UP, C.warm, M.Neon, "Cylinder")
+				disc(parent, "ColumnBase", 6.6, 2, CFrame.new(s * 30, 2, z), C.brass, M.Metal)
+				disc(parent, "ColumnCap", 7.4, 1.2, CFrame.new(s * 30, H, z), C.brass, M.Metal, false)
+				deco(parent, "Glow", V(0.4, 6.2, 6.2), CFrame.new(s * 30, H - 1.6, z) * UP, C.warm, M.Neon, "Cylinder")
 			end
 		end
 		part(parent, "LobbyWall", V(34, H - 28, 2), V(0, 28 + (H - 28) / 2, STAIR1 - 1), C.cream, M.Plaster)
@@ -469,7 +470,7 @@ return function(part, arena, addSeat)
 	function F.plaza(parent)
 		local z0, z1 = LOBBY1, LOBBY1 + 110
 		local mid = (z0 + z1) / 2
-		part(parent, "Plaza", V(190, 2, 112), V(0, -1.02, mid), C.creamDark, M.Concrete)
+		part(parent, "Plaza", V(190, 2, 118), V(0, -1.02, mid + 3), C.creamDark, M.Concrete)
 		deco(parent, "Carpet", V(24, 0.12, 74), V(0, 0.04, z0 + 37), C.red, M.Fabric)
 		for _, s in { -1, 1 } do
 			deco(parent, "CarpetEdge", V(0.5, 0.16, 74), V(s * 12.1, 0.05, z0 + 37), C.brass, M.Metal)
@@ -500,12 +501,12 @@ return function(part, arena, addSeat)
 		end
 		-- The league's name on a curved wall with water in front, across from the doors.
 		for i = -5, 5 do
-			local at = CFrame.new(0, 0, z1 - 52) * A(0, i * 0.11, 0) * CFrame.new(0, 0, 48)
-			part(parent, "Monument", V(5.5, 14 - math.abs(i) * 0.7, 2), at * CFrame.new(0, (14 - math.abs(i) * 0.7) / 2, 0), C.cream, M.Plaster)
+			local at = CFrame.new(0, 0, z1 - 46) * A(0, i * 0.11, 0) * CFrame.new(0, 0, 48)
+			part(parent, "Monument", V(5.5, 10 - math.abs(i) * 0.5, 2), at * CFrame.new(0, (10 - math.abs(i) * 0.5) / 2, 0), C.cream, M.Plaster)
 			deco(parent, "Pool", V(5, 0.5, 7), at * CFrame.new(0, 0.3, -5), rgb(120, 176, 200), M.Glass).Transparency = 0.2
 			part(parent, "PoolEdge", V(4.8, 1, 0.8), at * CFrame.new(0, 0.5, -8.6), C.creamDark, M.Concrete)
 		end
-		arena.nameplate(parent, "MonumentSign", V(26, 6, 0.6), CFrame.new(0, 8, z1 - 5.6) * A(0, math.pi, 0), "FLICKBALL LEAGUE", false)
+		arena.nameplate(parent, "MonumentSign", V(24, 5.2, 0.6), CFrame.new(0, 6, z1 + 0.4) * A(0, math.pi, 0), "FLICKBALL LEAGUE", false)
 		local stop = part(parent, "Edge", V(190, 60, 2), V(0, 30, z1 + 1), C.black)
 		stop.Transparency, stop.CanQuery = 1, false
 		-- Hills around the back, as the old place had.

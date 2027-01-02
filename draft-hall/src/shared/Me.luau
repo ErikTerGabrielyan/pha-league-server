@@ -19,11 +19,12 @@ local gui: ScreenGui
 local toast: (string, Color3) -> ()
 local seatButton: TextButton? = nil
 local crowdButton: TextButton? = nil
+local STAGE = Vector3.new(0, 45, -106) -- the middle of the main screen
 local positionButton: TextButton? = nil
 local card: Frame? = nil
 local chooser: Frame? = nil
 
-local function ask(name: string, arg: any?)
+local function ask(name: string, arg: any?, after: (() -> ())?)
 	task.spawn(function()
 		local sent, ok, text = pcall(function()
 			return ActionFunction:InvokeServer(name, arg)
@@ -33,7 +34,30 @@ local function ask(name: string, arg: any?)
 		elseif text then
 			toast(text, if ok then C.good else C.bad)
 		end
+		if sent and ok and after then
+			after()
+		end
 	end)
+end
+
+-- The camera keeps its direction when someone is moved, which could leave them looking at the back wall from their seat.
+local function faceStage()
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not root then
+		return
+	end
+	local patience = 1
+	while not humanoid.Sit and patience > 0 do -- the seat is on its way from the server
+		patience -= task.wait()
+	end
+	local camera = workspace.CurrentCamera
+	if humanoid.Sit and camera and camera.CameraType == Enum.CameraType.Custom then
+		local eye = root.Position + Vector3.new(0, 2, 0)
+		local way = (STAGE - eye).Unit
+		camera.CFrame = CFrame.lookAt(eye - way * 11, eye + way)
+	end
 end
 
 local function button(parent: Instance, text: string, x: number, y: number, w: number, h: number, color: Color3, click: () -> ()): TextButton
@@ -74,7 +98,7 @@ function Me.drafted(last: any, team: any)
 		ask("stage")
 	end)
 	button(f, "Sit with your team", 316, 190, 280, 54, C.dark, function()
-		ask("section")
+		ask("section", nil, faceStage)
 		closeCard()
 	end)
 	local close = button(f, "Close", 24, 254, 572, 32, C.light, closeCard)
@@ -139,11 +163,11 @@ function Me.start(screen: ScreenGui, addButton: (string, () -> ()) -> TextButton
 	gui = screen
 	toast = say
 	seatButton = addButton("Go to your section", function()
-		ask("section")
+		ask("section", nil, faceStage)
 	end);
 	(seatButton :: TextButton).Visible = false
 	crowdButton = addButton("Take a seat", function()
-		ask("crowd")
+		ask("crowd", nil, faceStage)
 	end)
 	positionButton = addButton("Set your position", toggleChooser);
 	(positionButton :: TextButton).Visible = false
